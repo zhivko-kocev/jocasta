@@ -131,8 +131,15 @@ fn jocasta_diagnose_writes_the_state_and_the_log_and_runs_a_read_only_omp_in_the
 			"Jocasta's state and recent log, attached, go to the model provider with this message. Diagnose Jocasta with the diagnose skill from them. Change nothing.".to_owned(),
 		]
 	);
-	// No phone configured: nothing printed.
-	assert!(out.is_empty(), "{out:?}");
+	// No phone configured: only the inventory line is printed (0728).
+	assert_eq!(out, ["inventory: none approved yet"]);
+	fs::write(
+		fixture.data().join("inventory.json"),
+		r#"{"version":1,"approvedAt":"2026-12-01T09:00:00.000Z","entries":{"/a":"x","/b":"y"}}"#,
+	)
+	.unwrap();
+	let (_, again) = run(&deps);
+	assert_eq!(again, ["inventory: 2 files, approved 2026-12-01"]);
 
 	let state = fixture.state();
 	assert!(state.contains("(2026-10-23T10:30:00.000Z)"));

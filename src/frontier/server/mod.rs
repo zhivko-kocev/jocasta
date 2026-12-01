@@ -53,6 +53,7 @@ pub(crate) mod helpers;
 mod helpers_procs;
 pub mod history;
 pub mod instance;
+pub mod inventory;
 pub mod journal;
 pub mod keys;
 pub mod launch;

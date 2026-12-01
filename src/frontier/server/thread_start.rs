@@ -384,6 +384,8 @@ impl ThreadStarts {
 				return Ok(Started { text, done: true, task_id: None });
 			}
 		};
+		// A file omp would load that is new or changed holds the start until his Allow (0728); nothing is made before.
+		c.panes.inventory_gate(Some((&project.id, &project.main_path))).await?;
 		let overlay = ensure_overlay(&project.id).await?;
 		let mut command = c.panes.pane_omp().to_vec();
 		command.extend(["--config".to_owned(), overlay.display().to_string()]);

@@ -21,6 +21,7 @@ use crate::frontier::server::checks::{Admission, CheckRunner, CheckRunnerOptions
 use crate::frontier::server::day::{Day, SharedCatalog};
 use crate::frontier::server::events::{BossPane, Events};
 use crate::frontier::server::finish::Finisher;
+use crate::frontier::server::inventory::Inventory;
 use crate::frontier::server::journal::Journal;
 use crate::frontier::server::omp_processes::OmpTracker;
 use crate::frontier::server::pane_launch::PaneLauncher;
@@ -232,6 +233,8 @@ pub struct ServiceContext {
 	pub thread_facts: ThreadFacts,
 	/// The orchestrator's events, one line each (0688).
 	pub journal: Journal,
+	/// What omp would load from outside its install, and what he approved (0728).
+	pub inventory: Inventory,
 	/// Each open thread's phase as the refresh tick last saw it, for the board's phase lines (0718).
 	pub phase_lines: PhaseLines,
 }
@@ -289,6 +292,7 @@ impl ServiceContext {
 			sleep: PaneSleeps::new(link.clone()),
 			thread_facts: ThreadFacts::new(),
 			journal: Journal::default(),
+			inventory: Inventory::default(),
 			phase_lines: PhaseLines::default(),
 			catalog,
 			options,

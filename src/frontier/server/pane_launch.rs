@@ -14,6 +14,7 @@ use crate::frontier::protocol::js_number_text;
 use crate::frontier::server::boss::{EnsureBossOptions, PANE_KEY_ENV, boss_command, ensure_boss_pane, new_pane_key};
 use crate::frontier::server::context::{Link, Shared};
 use crate::frontier::server::events::BossPane;
+use crate::frontier::server::inventory::Scope;
 use crate::frontier::server::mise::{Mise, mise_env, trust_copies};
 use crate::frontier::server::overlay::ensure_overlay;
 use crate::frontier::server::service::ServiceOptions;
@@ -31,7 +32,7 @@ use crate::shared::install::{self_command, shipped_config_dir};
 use crate::shared::layer::LAYER_ENV;
 use crate::shared::log::{LogLevel, log};
 use crate::shared::pathkey::{path_key, real_path};
-use crate::shared::paths::{config_dir, data_dir};
+use crate::shared::paths::{config_dir, data_dir, omp_agent_dir};
 #[cfg(windows)]
 use crate::shared::process::on_path;
 
@@ -284,6 +285,20 @@ impl PaneLauncher {
 		self.state.lock().unwrap_or_else(PoisonError::into_inner)
 	}
 
+	/// Holds a launch of omp until every file it would load is approved (0728): omp's agent folder's, and the project's
+	/// own (`.omp/**`, `.mcp.json`) under `project`'s folder. A new or changed one asks him; his Deny, or no answer,
+	/// refuses with `nothing was started`.
+	pub async fn inventory_gate(&self, project: Option<(&str, &Path)>) -> Result<()> {
+		let c = self.link.ctx();
+		let scope = Scope {
+			agent_dir: &omp_agent_dir(None),
+			project,
+			assets_dir: &shipped_config_dir(None),
+			config_dir: &config_dir(),
+		};
+		c.inventory.gate(&c.allow, &c.journal, &scope).await
+	}
+
 	/// How omp starts: `["omp"]` by default.
 	pub fn omp(&self) -> &[String] {
 		&self.config().omp
@@ -339,6 +354,11 @@ impl PaneLauncher {
 	/// once it isn't working or asking him.
 	pub async fn ensure_boss(&self, adopt: bool) -> Result<()> {
 		let c = self.link.ctx();
+		// A changed file omp would load holds the boss pane too: it is not started until he allows it (0728).
+		if let Err(held) = self.inventory_gate(None).await {
+			log(LogLevel::Warn, "service", &format!("the boss pane wasn't started: {held}"), None);
+			return Ok(());
+		}
 		let command = c.options.boss_command.clone().unwrap_or_else(|| boss_command(self.omp(), None));
 		let mut options = EnsureBossOptions::new(command, &c.launched);
 		let mut boss_env: Env = vec![(BOSS_KEY_ENV.to_owned(), self.boss_key().to_owned())];
@@ -387,6 +407,7 @@ impl PaneLauncher {
 	pub async fn respawn(&self, pane_id: &str, how: Respawn<'_>) -> Result<String> {
 		let c = self.link.ctx();
 		let Respawn { cwd, project_id, env, restore, thread } = how;
+		self.inventory_gate(Some((project_id, cwd))).await?;
 		let overlay = ensure_overlay(project_id).await?;
 		let task = thread.and_then(|thread| thread.with(|thread| thread.task.clone()));
 		let pane = if thread.is_some() {

@@ -146,6 +146,7 @@ impl WeeklyReviews {
 		fs::create_dir_all(&dir)?;
 		let production = self.production(project)?;
 		let scorecard = self.scorecard(c, project).await?;
+		c.panes.inventory_gate(Some((&project.id, main))).await?;
 		let overlay = ensure_overlay(&project.id).await?;
 		let prompt = review_prompt(project, &week, &production, &scorecard);
 		let argv: Vec<String> = c

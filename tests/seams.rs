@@ -291,6 +291,11 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"presence",
 		"read by `mise run smoke` (the live smoke test), not by a binary; mise.toml carries it",
 	),
+	(
+		"file:<data>/inventory.json",
+		"presence",
+		"written by the running service when he allows a changed file; the binary carries the name",
+	),
 	("file:<data>/jocasta-service.json", "live", ""),
 	("file:~/.jocasta/agent/projects.yaml", "live", ""),
 	(
