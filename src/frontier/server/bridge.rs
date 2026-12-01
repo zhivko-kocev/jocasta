@@ -679,6 +679,12 @@ impl Bridge {
 		Ok(())
 	}
 
+	/// Gives a bridge that never listens the address a listening one would have, for tests of what is placed beside it.
+	#[cfg(all(test, unix))]
+	pub(crate) fn pretend_address(&self, address: String) {
+		*locked(&self.inner.address) = Some(address);
+	}
+
 	/// Stops listening and closes every connection.
 	pub fn stop(&self) {
 		for task in locked(&self.inner.tasks).drain(..) {

@@ -135,7 +135,6 @@ async fn fake_service(reply: Value) -> (u16, Calls) {
 	let port = crate::shared::fsx::free_port().unwrap();
 	let calls = Calls::default();
 	let seen = Arc::clone(&calls);
-	let server = ServerOptions::new().first_pipe_instance(true).create(bridge_address(port)).unwrap();
 	tokio::spawn(async move {
 		server.connect().await.unwrap();
 		serve(Box::new(server), reply, seen).await;

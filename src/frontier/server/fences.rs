@@ -35,16 +35,8 @@ use crate::shared::projects::Project;
 use crate::shared::settings::read_max_memory_gb;
 
 /// Whether this system can fence a pane, and whether it has user scopes: probed once per run.
-#[cfg(not(test))]
 fn system() -> (bool, bool) {
 	(matches!(crate::shared::fence::probe(), Fence::Bubblewrap { .. }), crate::shared::fence::scopes_work())
-}
-
-/// In tests the service never wraps a pane with the host's tools: a Linux machine with bubblewrap or systemd would
-/// change every pane's command line. The wrapping itself is tested through its argv builders.
-#[cfg(test)]
-fn system() -> (bool, bool) {
-	(false, false)
 }
 
 #[cfg(test)]
@@ -87,9 +79,17 @@ struct Cache {
 }
 
 /// The fence's state in the service.
-#[derive(Default)]
 pub struct Fences {
 	cache: Mutex<Cache>,
+	/// Whether a pane can be fenced and put in a scope, when not the system's (probed on first use). Tests start with
+	/// both off: a Linux machine with bubblewrap or systemd would change every test pane's command line.
+	fixed: Option<(bool, bool)>,
+}
+
+impl Default for Fences {
+	fn default() -> Self {
+		Self { cache: Mutex::default(), fixed: cfg!(test).then_some((false, false)) }
+	}
 }
 
 /// A fenced pane's refusals: journaled, and asked about once per host (0730).
@@ -133,7 +133,7 @@ impl Fences {
 	pub fn wrap(&self, link: &Link, spot: &Spot<'_>, command: Vec<String>) -> Vec<String> {
 		let mut argv = command.clone();
 		let mut fenced = false;
-		let (can_fence, has_scopes) = system();
+		let (can_fence, has_scopes) = self.fixed.unwrap_or_else(system);
 		if let (true, Some(task)) = (can_fence, spot.task) {
 			match fenced_argv(link, spot, task, &command) {
 				Ok(wrapped) => {
