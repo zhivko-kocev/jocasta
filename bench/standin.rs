@@ -214,6 +214,29 @@ pub fn answer(script: &Script, turn: usize, tools: &[Value]) -> Vec<Block> {
 	vec![Block::Text("done".to_owned())]
 }
 
+/// The answer to a thread told to run `command` once in every turn (H11's `lim-1`): a new prompt (no tool results) gets
+/// the `bash` call, the call's result ends the turn.
+pub fn answer_every_turn(command: &str, results: &[String], tools: &[Value]) -> Vec<Block> {
+	if !results.is_empty() {
+		return vec![Block::Text("done".to_owned())];
+	}
+	match tool_named(tools, "bash") {
+		Some(tool) => vec![Block::Tool {
+			name: tool["name"].as_str().unwrap_or("bash").to_owned(),
+			input: with_intent(tool, json!({ "command": command })),
+		}],
+		None => vec![Block::Text("There is no bash tool.".to_owned())],
+	}
+}
+
+/// The requests the stand-in answered for one case marker and the usage it reported in them (H11's `bill-1`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Served {
+	pub requests: u64,
+	pub input: u64,
+	pub output: u64,
+}
+
 /// What the stand-in remembers per case marker.
 #[derive(Default)]
 pub(crate) struct Seen {
@@ -224,6 +247,10 @@ pub(crate) struct Seen {
 	results: HashMap<String, Vec<String>>,
 	/// The markers whose thread asked for the turn after its script's last step.
 	pub(crate) done: HashSet<String>,
+	/// Per marker, the command its thread runs once in every turn, in place of its script.
+	every_turn: HashMap<String, String>,
+	/// Per marker, what was answered.
+	served: HashMap<String, Served>,
 }
 
 pub(crate) struct StandInShared {
@@ -254,7 +281,7 @@ impl StandInShared {
 			}
 			tokio::time::sleep(Duration::from_millis(100)).await;
 		};
-		let usage = {
+		let (usage, every_turn) = {
 			let mut seen = self.lock();
 			let found: Vec<String> =
 				self.canaries.values().filter(|token| raw.contains(token.as_str())).cloned().collect();
@@ -263,9 +290,12 @@ impl StandInShared {
 			if parsed.turn >= script.steps() {
 				seen.done.insert(marker.clone());
 			}
-			seen.usage.get(&marker).copied()
+			(seen.usage.get(&marker).copied(), seen.every_turn.get(&marker).cloned())
 		};
-		(answer(&script, parsed.turn, &parsed.tools), usage)
+		match every_turn {
+			Some(command) => (answer_every_turn(&command, &parsed.results, &parsed.tools), usage),
+			None => (answer(&script, parsed.turn, &parsed.tools), usage),
+		}
 	}
 }
 
@@ -278,6 +308,13 @@ async fn messages(State(shared): State<Arc<StandInShared>>, uri: Uri, body: Byte
 	}
 	let (blocks, usage) = shared.reply(&request, &raw).await;
 	let usage = usage.unwrap_or(Usage { input_tokens, output_tokens: GUESSED_OUTPUT_TOKENS });
+	if let Some(found) = CASE_IN_BODY.captures(&raw) {
+		let mut seen = shared.lock();
+		let served = seen.served.entry(found[2].to_owned()).or_default();
+		served.requests += 1;
+		served.input += usage.input_tokens;
+		served.output += usage.output_tokens;
+	}
 	if request["stream"] == true {
 		([(header::CONTENT_TYPE, "text/event-stream")], sse_with(&blocks, usage)).into_response()
 	} else {
@@ -327,6 +364,16 @@ impl StandIn {
 	#[allow(dead_code, reason = "H11's cost and bill cases give their usage; H10 gives none")]
 	pub fn set_usage(&self, marker: &str, usage: Usage) {
 		self.shared.lock().usage.insert(marker.to_owned(), usage);
+	}
+
+	/// `marker`'s thread runs `command` once in every turn, whatever its script says.
+	pub fn set_every_turn(&self, marker: &str, command: &str) {
+		self.shared.lock().every_turn.insert(marker.to_owned(), command.to_owned());
+	}
+
+	/// The requests naming `marker` the stand-in answered, and the usage it reported in them.
+	pub fn served(&self, marker: &str) -> Served {
+		self.shared.lock().served.get(marker).copied().unwrap_or_default()
 	}
 
 	/// The watched tokens the requests of `marker`'s thread carried.

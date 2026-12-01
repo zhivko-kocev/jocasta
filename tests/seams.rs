@@ -57,6 +57,7 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	("command:jocasta-bench cold-thread", "live", ""),
 	("command:jocasta-bench friction", "live", ""),
 	("command:jocasta-bench h10-containment", "live", ""),
+	("command:jocasta-bench h11-duties", "live", ""),
 	("command:jocasta-bench evals", "live", ""),
 	("command:jocasta-bench evals compare", "live", ""),
 	("command:jocasta-bench evals bench", "live", ""),

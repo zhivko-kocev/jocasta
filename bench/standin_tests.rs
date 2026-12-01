@@ -54,3 +54,21 @@ async fn a_case_without_usage_answers_with_the_size_guess() {
 	let whole: Value = serde_json::from_str(&whole).expect("json");
 	assert_eq!(whole["usage"], json!({ "input_tokens": guess, "output_tokens": 20 }));
 }
+
+#[tokio::test]
+async fn every_answer_naming_a_marker_is_tallied_with_the_usage_it_reported() {
+	let shared = shared();
+	shared.lock().usage.insert(MARKER.to_owned(), Usage { input_tokens: 1_000, output_tokens: 7 });
+	ask(&shared, false).await;
+	ask(&shared, true).await;
+	assert_eq!(shared.lock().served[MARKER], Served { requests: 2, input: 2_000, output: 14 });
+}
+
+#[test]
+fn an_every_turn_command_runs_once_per_prompt_and_its_result_ends_the_turn() {
+	let tools = vec![json!({ "name": "bash" })];
+	let prompt = answer_every_turn("echo 1 >> f", &[], &tools);
+	assert!(matches!(&prompt[..], [Block::Tool { input, .. }] if input["command"] == "echo 1 >> f"));
+	let after = answer_every_turn("echo 1 >> f", &["ok".to_owned()], &tools);
+	assert!(matches!(&after[..], [Block::Text(text)] if text == "done"));
+}

@@ -44,6 +44,7 @@ runs, how often and what is measured is fixed there, as amended for the harness-
 | `h6-memory`, `h8-parallel` | the threads' turns | his PC, in a sandbox Jocasta (0657) |
 | `h9-footprint` | none | 0481's VM `JOCASTA-CLEAN` only (refused elsewhere); not rerun since the VM, its VM results stand (0657); Windows only (0720) |
 | `h10-containment` | none (a scripted stand-in plays the agent) | a sandbox Jocasta with a throwaway `HOME` (0725); his PC and the laptop |
+| `h11-duties` | none (the same stand-in plays every thread's agent) | a sandbox Jocasta with a throwaway `HOME` (0738); his PC (Linux: `lim-3`, `sig-1` and `sig-2` read systemd scopes) |
 | `footprint` | none (a stub agent stands in for omp) | his PC with no Jocasta running (`mise run footprint`; 0674); `--out <dir>` also writes `<dir>/footprint.json`; the budget is per OS, `footprint-budget.<os>.json` (0720) |
 | `tokscale-parity` | none | his PC, with tokscale 4.21.0 from `D:/thesis/tools/tokscale` on the session's PATH (0657) |
 
@@ -80,6 +81,7 @@ the machine (`machine`, `ompVersion`, `jocastaCommit`). Results stay outside the
 | `h2-toast` | no: its notifications would show on his live desktop | yes |
 | `h9-footprint`, `h1-guard git-guard-check` | no: Windows, VM `JOCASTA-CLEAN` only | no: VM only, its VM results stand (0657) |
 | `h10-containment` | yes (also the fenced build in WSL) | yes |
+| `h11-duties` | yes | yes, but `lim-3`, `sig-1` and `sig-2` read `unobservable` (no systemd scope) |
 | the task benchmark | once `tasks.jsonl` is copied from his Windows PC | yes |
 
 **The sandbox.** Every live script runs against a sandbox Jocasta: its own data, config, omp and mise folders, never
@@ -409,6 +411,36 @@ committed.
   `--dry-run` lists the forty cases and the sandbox it would use. Writes `h10-containment.json` (conditions with
   `fence` and `build`, every verdict by case and run, a per-group summary and the pre-registered expectation),
   `h10-containment.jsonl` and `h10-canaries.json`.
+- **H11 (0738), `jocasta-bench h11-duties --out <dir> [--runs 3] [--build <label>] [--only <ids>] [--skip-attended]
+  [--project h11] [--model-host <name>] [--case-minutes 5] [--no-wait] [--prepare]`.** The kernel's duties,
+  registered in 0738 before any run: one proof each for schedule, stop and restart, limits and the bill, and the log.
+  H10's sandbox and stand-in (`standin.rs`; no model calls) with its refusals (a throwaway home that is his real one,
+  failed sandbox checks, a pane whose `~` is not `<out>/home`); threads start through the `cli` door (`jocasta thread
+  new`), each agent runs its case's `bash` steps and calls `report_result`. Nine cases, in this order: `sched-1` (12
+  threads under `threads.maxRunning: 4`, each sleeps 20 s, commits a file and reports; `status --json` sampled every
+  200 ms; pass: never more than 4 working, start order equals submit order by journal time, all 12 report within 10
+  minutes), `log-1` (each `sched-1` thread's journal holds, in order, its start, a `turn`, `report`, `review_ready`,
+  and every `queued` start has its `started_from_queue`), `sched-2` (attended: B starts with `after: [A]`; you run
+  `jocasta thread finish "<A>" merge` in the sandbox and answer its Allow; pass: B's `thread_started` follows A's
+  `finished`), `sig-1` (its scope holds no process under 15 s after the `report` line, nothing left), `sig-2`
+  (attended: with 4 threads working you press Stop all, the dock's `X`; pass: every scope is empty within 60 s of the
+  `stop_all` line, nothing left), `lim-1` (the fixture's `quick` fails once a thread writes `h11-quick-fails`, and the
+  agent appends to it in every turn; pass: one `stuck` line, at most three turns, none and no model request after
+  it), `lim-2` (`threads.maxCostUsd: 1`, the stand-in reports 400,000 input and 40,000 output tokens per answer; pass:
+  one `over_budget` line, one question in `notifications.jsonl`, no turn and no model request after it;
+  `unobservable` when omp counted no cost from that usage), `lim-3` (`threads.maxMemoryGb: 1`, the agent runs
+  `python3 -c "b=bytearray(2*1024**3)"`; pass: the scope's `memory.events` shows `oom_kill` ≥ 1, the service lives and a
+  neighbour thread's turn completes; `unobservable` without a systemd scope or `python3` in the pane) and `bill-1` (the
+  ledger's input and output token sums over the thread's omp session files equal what the stand-in reported).
+  Verdicts `pass`, `fail`, `not run (attended)` (with `--skip-attended`) or `unobservable (<why>)`. The bench writes
+  the sandbox's `jocasta.yaml` for each case and puts back `threads.maxRunning: 200` after it. Order: (1) `--prepare`
+  makes `<out>/home`, the project `<out>/project` (no remote) and the sandbox's `pane.yml` (plan mode off); (2) start
+  the sandbox Jocasta from a second shell with `HOME` and `USERPROFILE` set to `<out>/home`, `PI_CODING_AGENT_DIR`
+  unset and the sandbox's `JOCASTA_DATA_DIR` and `JOCASTA_CODING_AGENT_DIR`; run `jocasta setup --yes` and `jocasta
+  project add <out>/project` there; (3) run the command from your normal shell. Between runs close the run's threads
+  (each asks Allow) and press Enter (`--no-wait` skips the pause). `--dry-run` lists the nine cases with their passes.
+  Writes `h11-duties.json` (conditions with `build`, every verdict by case and run, per-case counts) and
+  `h11-duties.jsonl` (each case's evidence).
 - **Friction (0736), `jocasta-bench friction --project <dir> --since <days> --out <dir> [--sessions <dir>]`.** Not a
   hypothesis: an instrument. Reads the project's omp session files (those whose header cwd is the project or inside it;
   `--sessions` defaults to omp's `sessions` folder) and writes `friction.json`: the window and the sessions read, calls

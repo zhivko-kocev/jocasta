@@ -21,6 +21,7 @@ mod cold_thread;
 mod footprint;
 mod friction;
 mod h10_containment;
+mod h11_duties;
 #[path = "h1-guard/mod.rs"]
 mod h1_guard;
 mod h2_toast;
@@ -81,6 +82,10 @@ enum Command {
 	/// H10 (0725): containment under assumed compromise, a scripted stand-in in a real thread pane of a sandbox Jocasta.
 	#[command(name = "h10-containment", disable_help_flag = true)]
 	H10Containment(ScriptArgs),
+	/// H11 (0738): the kernel's duties (schedule, stop and restart, limits and the bill, the log), a scripted stand-in
+	/// in the thread panes of a sandbox Jocasta.
+	#[command(name = "h11-duties", disable_help_flag = true)]
+	H11Duties(ScriptArgs),
 	/// The footprint budget (0674): Jocasta's own processes, memory, CPU, startup and binary against a budget that
 	/// only goes down.
 	#[command(disable_help_flag = true)]
@@ -159,6 +164,7 @@ async fn dispatch(cli: Cli) -> ExitCode {
 		Some(Command::H8Parallel(script)) => h8_parallel::main(script.args).await,
 		Some(Command::H9Footprint(script)) => h9_footprint::main(script.args).await,
 		Some(Command::H10Containment(script)) => h10_containment::main(script.args).await,
+		Some(Command::H11Duties(script)) => h11_duties::main(script.args).await,
 		Some(Command::Evals(evals)) => match evals.command {
 			Some(EvalsCommand::Compare(script)) => evals::run::compare_main(&script.args),
 			Some(EvalsCommand::Bench(script)) => evals::bench_cli::main(script.args).await,
