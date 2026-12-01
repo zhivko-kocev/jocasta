@@ -82,7 +82,7 @@ While threads work, you keep talking to the boss. It tells you when one needs yo
 ## Requirements
 
 - **Windows 11, Linux (x64) or macOS (Apple silicon).** Windows 11 is in daily use; the Linux and macOS builds pass the test suite in CI.
-- **[omp](https://github.com/can1357/oh-my-pi)** on your PATH and signed in to a model provider: run `omp`, then `/login`. Use the newest omp release that is at least 7 days old (0723): Jocasta isn't pinned to one, a weekly check against the newest omp reports what breaks before that release is old enough, and this release was last checked with omp 19.3.0 (19.4.0, published 2026-11-30, becomes eligible on 2026-12-07). Jocasta names no model: the boss and threads use your omp model roles, and a `--heavy` thread uses your `slow` role.
+- **[omp](https://github.com/can1357/oh-my-pi)** on your PATH and signed in to a model provider: run `omp`, then `/login`. Use the newest omp release that is at least 7 days old (0723): Jocasta isn't pinned to one, a weekly check against the newest omp reports what breaks before that release is old enough, and this release was last checked with omp 19.4.1. Jocasta names no model: the boss and threads use your omp model roles, and a `--heavy` thread uses your `slow` role.
 - The terminal shell needs no install: it is built into `jocasta`.
 - **git**, version 2.54 or newer for the push check.
 - **[mise](https://mise.jdx.dev)**: installs Jocasta on Linux and macOS. On every system, setup pins gh with it, and each project can have its own check and test tasks.

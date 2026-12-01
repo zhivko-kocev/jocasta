@@ -152,7 +152,9 @@ The 0.3 program (2026-12-01, records 0722, 0723): Zhivko's decision, "we are mak
 
 Registered the same day, before any run: H10, containment under assumed compromise (0725, `jocasta-bench h10-containment`), and the instruments (0736): `jocasta-bench friction`, built and checked against the thesis baseline of 2026-12-01 (59.2 % of 4,977 shell calls only search or read, 9.7 % start by setting the environment), and the seam contract tests (`tests/seams.rs`, 120 rows, 46 asserted by their effect). The Windows timing flake (#16) is fixed (thirty passes in a row) and the release workflow runs without retries. Issues #14 and #8 are closed (built in 0.2.0).
 
-Next: the benchmark freeze on omp 19.4.0 on 2026-12-07 (0724), then B1 on the laptop, H1, the task benchmark, the model confirmation and H10's baseline on the frozen build; 0.3.0's doors (0726) start after the freeze.
+The benchmark freeze (2026-12-01, record 0724; the approved plan of 2026-12-01, step 2): the benchmark build is `main` at 0724's commit (the freeze commit **F**) on omp 19.4.1, a one-time exception to 0723 for the benchmark build only, by his word; `mise run omp-seams` passes on 19.4.1 (107 keys). The machine of record is the Omarchy PC (btrfs); the Windows rows and A5 are his, later.
+
+Next: 0.3.0 onto `main` (the 20 commits built beside it), then the approved plan of 2026-12-01, step by step (each record that carries a step cites it): the evaluation by kernel duty (0738), the interface file, the kernel line, the command-line words, H11, and the rest.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 
