@@ -8,6 +8,7 @@ pub mod brief_actions;
 pub mod change_surface;
 pub mod check_costs;
 pub mod checks;
+pub mod ci_bisect;
 pub mod ci_fix;
 pub mod cleanroom;
 pub mod close;
@@ -91,6 +92,7 @@ pub mod review_flow;
 pub mod review_notes;
 pub mod review_prompt;
 pub mod review_proof;
+pub mod review_rules;
 pub mod review_system;
 pub mod routes;
 #[allow(clippy::module_inception)]

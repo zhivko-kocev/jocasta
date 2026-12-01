@@ -39,3 +39,12 @@ fn an_azure_run_link_gives_its_org_project_and_build() {
 	);
 	assert_eq!(azure_run("https://example.org/x/_build?buildId=1"), None);
 }
+
+#[test]
+fn the_brief_opens_with_the_reproduce_first_line() {
+	let text = brief_text("build", "feature/x", "https://github.com/acme/app/actions/runs/9", "1111111", "boom");
+	assert!(
+		text.starts_with("Reproduce the failure locally first. If it passes here, report \"cannot reproduce locally\" and change nothing.\n\nFix the failing CI run"),
+		"{text}"
+	);
+}

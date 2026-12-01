@@ -101,3 +101,18 @@ fn the_facts_block_goes_after_the_lead_line() {
 	);
 	assert!(prompt.starts_with("Check this task's work. \n\nFacts as of abc1234"));
 }
+
+#[test]
+fn the_rules_for_the_changed_files_go_in_after_the_lead_and_nothing_is_added_without_them() {
+	let rules =
+		"Rules for the files this change touches (from main):\n## Tests beside the code\nNew behaviour has a test.";
+	let prompt =
+		review_prompt("main...b", &ReviewContext { review_rules: Some(rules.to_owned()), ..ReviewContext::default() });
+	assert!(prompt.contains(&format!("\n\n{rules}\n\n")));
+	assert!(prompt.find("Rules for the files").unwrap() < prompt.find("git diff main...b").unwrap());
+	for none in [None, Some(String::new())] {
+		let plain = review_prompt("main...b", &ReviewContext { review_rules: none, ..ReviewContext::default() });
+		assert!(!plain.contains("Rules for the files"));
+		assert_eq!(plain, review_prompt("main...b", &ReviewContext::default()));
+	}
+}

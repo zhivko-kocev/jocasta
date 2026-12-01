@@ -31,6 +31,7 @@ use crate::frontier::server::report::{ReportedTest, report_line};
 use crate::frontier::server::review_notes::{NoteCounts, ReviewNotes, head_of, review_file};
 use crate::frontier::server::review_prompt::{ReviewContext, review_prompt};
 use crate::frontier::server::review_proof::{ReviewProof, proof_said, review_proof};
+use crate::frontier::server::review_rules::section_for;
 use crate::frontier::server::sessions::{SessionStats, TestsResult, check_exits, checked_tests};
 use crate::frontier::server::task_file::{CheckExit, TaskReview, task_dir};
 use crate::frontier::server::thread::{
@@ -249,6 +250,19 @@ pub(super) fn mise_of(c: &ServiceContext) -> Mise<'_> {
 	}
 }
 
+/// The words of mise's argv as one command prefix, each quoted unless it is plain.
+fn mise_command(mise: Mise<'_>) -> String {
+	let words: Vec<String> = match mise {
+		Mise::Argv(argv) => argv.to_vec(),
+		_ => vec!["mise".to_owned()],
+	};
+	words
+		.into_iter()
+		.map(|word| if PLAIN_WORD.is_match(&word) { word } else { format!("\"{word}\"") })
+		.collect::<Vec<_>>()
+		.join(" ")
+}
+
 /// A plan waits for his approval on the thread (a title that isn't empty).
 fn plan_awaits(thread: &Thread) -> bool {
 	thread.plan.as_ref().is_some_and(|plan| plan.awaiting.as_deref().is_some_and(|title| !title.is_empty()))
@@ -450,6 +464,11 @@ impl ReviewFlow {
 			}
 		});
 		let facts = self.review_facts_for(&t, range, run.as_ref()).await;
+		// The project's own review rules, from trunk and never from this worktree (0733).
+		let review_rules = match c.places.trunk(&t.project).await.ok().flatten().filter(|trunk| !trunk.is_empty()) {
+			Some(trunk) => section_for(&t.path, &trunk, &trunk, range).await,
+			None => None,
+		};
 		let record = t.task.as_ref();
 		let context = ReviewContext {
 			plan: plan.map(PathBuf::from),
@@ -464,6 +483,7 @@ impl ReviewFlow {
 					.map(|report| report_line(&report.value)),
 			),
 			facts: Some(facts),
+			review_rules,
 		};
 		c.bridge.prompt(&t.pane_id, c.bridge.seal(&review_prompt(range, &context)), Deliver::FollowUp).await?;
 		Ok(())
@@ -782,28 +802,21 @@ impl ReviewFlow {
 		};
 		let project =
 			if own { mise_task_among(&place.project.id, &place.path, names, Some(&env), mise).await } else { None };
-		let words: Vec<String> = match mise {
-			Mise::Argv(argv) => argv.to_vec(),
-			_ => vec!["mise".to_owned()],
-		};
-		let argv: Vec<String> = words
-			.into_iter()
-			.map(|word| if PLAIN_WORD.is_match(&word) { word } else { format!("\"{word}\"") })
-			.collect();
+		let mise_command = mise_command(mise);
 		let (task, skipped) = match project {
 			Some(Found::Task(task)) => (Some(task), None),
 			Some(Found::Skipped(why)) => (None, Some(why)),
 			None => (None, None),
 		};
 		let mut specs: Vec<CheckSpec> = task
-			.map(|task| CheckSpec { command: format!("{} run -c {task}", argv.join(" ")), name: task, mise: true })
+			.map(|task| CheckSpec { command: format!("{mise_command} run -c {task}"), name: task, mise: true })
 			.into_iter()
 			.collect();
 		// The door's own task (0726): the project's `prepush`, when it has one, runs after its `verify` or `test`.
 		if depth == Depth::Door && own {
 			let prepush = mise_task_among(&place.project.id, &place.path, &["prepush"], Some(&env), mise).await;
 			if let Some(Found::Task(task)) = prepush {
-				specs.push(CheckSpec { command: format!("{} run -c {task}", argv.join(" ")), name: task, mise: true });
+				specs.push(CheckSpec { command: format!("{mise_command} run -c {task}"), name: task, mise: true });
 			}
 		}
 		let done_when: &[String] = if depth == Depth::Quick { &[] } else { done_when };
@@ -813,6 +826,29 @@ impl ReviewFlow {
 			mise: false,
 		}));
 		Ok((specs, skipped))
+	}
+
+	/// The first of the mise tasks `names` that the folder `path` of `project` defines, as a check on its tree (0733's
+	/// bisect); `None` when mise is absent, may not load the config or the folder defines none of them.
+	pub(super) async fn task_check(
+		&self,
+		project: &crate::shared::projects::Project,
+		path: &Path,
+		names: &[&str],
+	) -> Option<CheckSpec> {
+		let c = self.link.ctx();
+		let mise = mise_of(&c);
+		if matches!(mise, Mise::Absent) {
+			return None;
+		}
+		let env = c.panes.check_env();
+		trust_copies(&project.id, &project.main_path, path, Some(&env), mise).await;
+		match mise_task_among(&project.id, path, names, Some(&env), mise).await {
+			Some(Found::Task(task)) => {
+				Some(CheckSpec { command: format!("{} run -c {task}", mise_command(mise)), name: task, mise: true })
+			}
+			_ => None,
+		}
 	}
 
 	/// Runs `specs` on `place`'s folder through the runner (0542, 0559), with the env its panes get (mise's included,

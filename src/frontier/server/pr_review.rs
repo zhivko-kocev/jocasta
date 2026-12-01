@@ -20,6 +20,7 @@ use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::finish::GhRun;
 use crate::frontier::server::journal::About;
 use crate::frontier::server::review_notes::{ReviewNotes, collapse, git_out_raw, reads, review_file};
+use crate::frontier::server::review_rules::section_for;
 use crate::frontier::server::task_file::TaskRecord;
 use crate::frontier::server::thread::{Phase, ReviewRunning, ThreadRef, ThreadReview, set_phase, show};
 use crate::frontier::server::thread_brief::{DIFF_LINES, parse_diff};
@@ -411,7 +412,7 @@ fn template_text(title: &str, url: &str, base: &str, head: &str) -> Result<Strin
 }
 
 /// The brief of a review thread: the template, the facts code gathered, then the outside text fenced (0681).
-fn brief_text(target: &PrTarget, read: &Read, numstat: &str) -> Result<String> {
+fn brief_text(target: &PrTarget, read: &Read, numstat: &str, rules: Option<&str>) -> Result<String> {
 	let short = |sha: &str| sha[..sha.len().min(7)].to_owned();
 	let mut text = template_text(&target.title, &target.url, &short(&target.base_sha), &short(&target.head_sha))?;
 	let files: Vec<&str> = numstat.lines().filter(|line| !line.trim().is_empty()).collect();
@@ -435,6 +436,9 @@ fn brief_text(target: &PrTarget, read: &Read, numstat: &str) -> Result<String> {
 	}
 	if files.len() > FILES_LISTED {
 		text.push_str(&format!("  … {} more files\n", files.len() - FILES_LISTED));
+	}
+	if let Some(rules) = rules {
+		text.push_str(&format!("\n{rules}\n"));
 	}
 	let source = if target.platform == Platform::Github { "github-pr" } else { "azure-pr" };
 	let title_and_body = format!("{}\n\n{}", read.title, read.body);
@@ -486,7 +490,9 @@ pub async fn start(c: &Arc<ServiceContext>, url: &str) -> Result<String> {
 		ci: read.ci.clone(),
 		threads: read.threads,
 	};
-	let brief = brief_text(&target, &read, &numstat)?;
+	// The project's review rules, from the pull request's base and never from its head (0733).
+	let rules = section_for(&project.main_path, &target.base_sha, &target.base_branch, &range).await;
+	let brief = brief_text(&target, &read, &numstat, rules.as_deref())?;
 	let title = format!("Review: {}", cut(&target.title, 50));
 	let options = StartOptions { start_at: Some(head_sha), pr: Some(target), ..StartOptions::new(Door::Key) };
 	Ok(c.starts.start_with(&project.name, &title, &brief, options).await?.text)

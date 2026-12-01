@@ -32,6 +32,8 @@ pub struct ReviewContext {
 	pub report: Option<Option<String>>,
 	/// The facts block code computed for the range (0685): after the lead line; `None` adds nothing.
 	pub facts: Option<String>,
+	/// The project's `REVIEW.md` rules for the files this change touches, read from trunk (0733); `None` adds nothing.
+	pub review_rules: Option<String>,
 }
 
 /// JavaScript's `\s` (and `trim`): these characters, and none of Rust's others (U+0085).
@@ -97,6 +99,9 @@ pub fn review_prompt(range: &str, context: &ReviewContext) -> String {
 	let mut parts: Vec<String> = vec![REVIEW_LEAD.to_owned()];
 	if let Some(facts) = context.facts.as_deref().filter(|facts| !facts.is_empty()) {
 		parts.push(format!("\n\n{facts}\n\n"));
+	}
+	if let Some(rules) = context.review_rules.as_deref().filter(|rules| !rules.is_empty()) {
+		parts.push(format!("\n\n{rules}\n\n"));
 	}
 	parts.extend(failed);
 	if ran_tests {
