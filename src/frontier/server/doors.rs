@@ -73,7 +73,7 @@ pub const UNTESTED_NOTE: &str = "Untested: this project has no verify or test ta
 /// A crossing refused because its diff holds a secret (0727): there is no Allow box and no override, and the journal gets
 /// a `door` line whose verdict is `secret`. The error is the reason `said`, with the place and never the value.
 pub fn refuse_secret(c: &ServiceContext, leaving: Leaving, about: About<'_>, tree: &str, said: String) -> Error {
-	c.journal.append("door", about, json!({ "door": leaving.as_str(), "tree": tree, "verdict": "secret" }));
+	journal_door(c, leaving, about, tree, "secret");
 	Error::user(said)
 }
 
@@ -81,6 +81,24 @@ pub fn refuse_secret(c: &ServiceContext, leaving: Leaving, about: About<'_>, tre
 #[derive(Default)]
 pub struct Doors {
 	denied: Mutex<HashSet<(Leaving, String)>>,
+}
+
+/// One `door` line of the journal: what crossed or was refused, at which door, with its verdict.
+fn journal_door(c: &ServiceContext, leaving: Leaving, about: About<'_>, tree: &str, verdict: &str) {
+	c.journal.append("door", about, json!({ "door": leaving.as_str(), "tree": tree, "verdict": verdict }));
+}
+
+/// The door with nobody to ask (the merge train, 0751): a pass and a project without checks cross; a failing or missing
+/// check is refused with no Allow box (`None`). Each outcome is a `door` line of the journal.
+pub fn unattended(c: &ServiceContext, leaving: Leaving, about: About<'_>, tested: &Tested) -> Option<Cleared> {
+	let (verdict, cleared) = match &tested.state {
+		TestState::Passed { .. } => ("passed", Some(Cleared::Passed)),
+		TestState::NoChecks => ("no_checks", Some(Cleared::NoChecks)),
+		TestState::Failed { .. } => ("failed", None),
+		TestState::Missing => ("untested", None),
+	};
+	journal_door(c, leaving, about, &tested.tree, verdict);
+	cleared
 }
 
 impl Doors {
@@ -98,13 +116,7 @@ impl Doors {
 		refusal: impl FnOnce() -> Refusal,
 	) -> Result<Cleared> {
 		let Crossing { leaving, about, tested, door } = crossing;
-		let journal = |verdict: &str| {
-			c.journal.append(
-				"door",
-				about,
-				json!({ "door": leaving.as_str(), "tree": tested.tree, "verdict": verdict }),
-			);
-		};
+		let journal = |verdict: &str| journal_door(c, leaving, about, &tested.tree, verdict);
 		let refused = match &tested.state {
 			TestState::Passed { .. } => {
 				journal("passed");

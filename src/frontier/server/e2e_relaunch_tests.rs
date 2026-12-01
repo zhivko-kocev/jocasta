@@ -5,14 +5,13 @@
 use std::fs;
 use std::sync::{Arc, Mutex};
 
-use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::frontier::protocol::Leftover;
 use crate::frontier::server::close::CloseOutcome;
 use crate::frontier::server::helpers::{
-	BRIEF, Msg, TestServer, ThreadOptions, boss_idle, boss_pane, call, commit_in, demo_project, handoff_entry,
-	proposed_plan_file, relaunch_idle, review, session_file, sh, start_thread, to_handoff, until,
+	BRIEF, Msg, TestServer, ThreadOptions, boss_pane, call, commit_in, demo_project, handoff_entry, proposed_plan_file,
+	relaunch_idle, review, session_file, sh, start_thread, to_handoff, until,
 };
 use crate::frontier::server::helpers_procs::{Hooked, with_server_on};
 use crate::frontier::server::server::ServerOptions;
@@ -246,7 +245,7 @@ fn count_prompts(server: &TestServer, pane: &str, text: &str) -> usize {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn thread_finish_merge_after_main_moved_main_is_merged_into_the_branch_tested_and_reviewed_again_and_merged_only_when_that_passes_0453_0454()
+async fn thread_finish_merge_after_main_moved_merges_main_into_the_branch_checks_the_merged_tree_and_lands_with_no_second_review_0751()
  {
 	let j = temp_jocasta();
 	let project = demo_project(j.root(), "demo").await;
@@ -260,71 +259,18 @@ async fn thread_finish_merge_after_main_moved_main_is_merged_into_the_branch_tes
 		let started = start_thread(&server, ThreadOptions::default()).await;
 		let (pane_id, path) = (started.pane_id, started.path);
 		handoff_entry(&to_handoff(&server, &pane_id, &path).await);
-		let range = "main...feature/readme-line";
-		let asked = review(range, Some(BRIEF));
+		let asked = review("main...feature/readme-line", Some(BRIEF));
 		// Another thread's work landed on main meanwhile.
 		fs::write(main.join("other.txt"), "other\n").unwrap();
 		sh(&main, &["add", "other.txt"]);
 		sh(&main, &["commit", "-qm", "Other work"]);
-		assert_eq!(
-			finish(&server).await.text,
-			"main moved since demo/Readme line's review: it was merged into feature/readme-line, which is being tested and reviewed again; it merges into main only when that passes, and you hear either way."
-		);
-		assert!(path.join("other.txt").exists());
-		until(|| count_prompts(&server, &pane_id, &asked) == 2).await;
-		assert_eq!(sh(&main, &["log", "-1", "--format=%s"]), "Other work");
-
-		// The new review's tests fail by their run: nothing is merged, he hears it with why, in one line (P3).
-		let failed = session_file(
-			&path,
-			&[Msg::new("Reviewed.\nTESTS: pass — bun test", 0.0).bash("bun test", false)],
-		);
-		herdr.set_state(&pane_id, AgentState::Working, failed.to_str(), true);
-		herdr.set_state(&pane_id, AgentState::Idle, None, true);
-		let not_merged = Regex::new(
-			r"(?m)^\[event\] demo/Readme line — done and reviewed: main merged in, .*; not merged: its new review after main moved didn't pass \(tests fail\)$",
-		)
-		.unwrap();
-		until(|| {
-			boss_idle(&server);
-			prompts(&herdr).iter().any(|(p, t)| *p == boss && not_merged.is_match(t))
-		})
-		.await;
-		assert_eq!(sh(&main, &["log", "-1", "--format=%s"]), "Other work");
-		assert!(path.exists());
-
-		// main moves again; this time the new review passes: the squash follows, as an event.
-		handoff_entry(&failed);
-		server.service.refresh().await;
-		fs::write(main.join("third.txt"), "third\n").unwrap();
-		sh(&main, &["add", "third.txt"]);
-		sh(&main, &["commit", "-qm", "Third work"]);
-		assert!(finish(&server).await.text.starts_with("main moved since demo/Readme line's review"));
-		until(|| count_prompts(&server, &pane_id, &asked) == 3).await;
-		let passed =
-			session_file(&path, &[Msg::new("Reviewed.\nTESTS: pass — bun test", 0.0).bash("bun test", true)]);
-		herdr.set_state(&pane_id, AgentState::Working, passed.to_str(), true);
-		herdr.set_state(&pane_id, AgentState::Idle, None, true);
-		// One event for the merge: the review's outcome and the merge together, no separate "done and reviewed" (P3).
-		let merged = Regex::new(
-			r"(?m)^\[event\] demo/Readme line — its new review passed \(main merged in, .*tests pass, no report\); merged demo/Readme line into main as [0-9a-f]+",
-		)
-		.unwrap();
-		until(|| {
-			boss_idle(&server);
-			prompts(&herdr).iter().any(|(p, t)| *p == boss && merged.is_match(t))
-		})
-		.await;
-		let reviewed = prompts(&herdr)
-			.into_iter()
-			.filter(|(p, _)| *p == boss)
-			.flat_map(|(_, t)| t.split('\n').map(str::to_owned).collect::<Vec<_>>())
-			.filter(|line| line.contains("done and reviewed: main merged in"))
-			.count();
-		assert_eq!(reviewed, 1);
+		let reply = finish(&server).await.text;
+		assert!(reply.starts_with("Merged demo/Readme line into main as "), "{reply}");
 		assert_eq!(sh(&main, &["log", "-1", "--format=%s"]), "Readme line");
+		assert!(main.join("other.txt").exists());
 		assert_eq!(fs::read_to_string(main.join("README.md")).unwrap().replace("\r\n", "\n"), "demo\nA line.\n");
 		assert!(!path.exists());
+		assert_eq!(count_prompts(&server, &pane_id, &asked), 1, "the review isn't asked again");
 	})
 	.await;
 }

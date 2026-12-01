@@ -425,7 +425,7 @@ impl ReviewFlow {
 		});
 		if let Err(error) = self.begin_review(thread, &range, at).await {
 			c.warn(&error);
-			self.review_failed(thread, commits, &error).await?;
+			self.review_failed(thread, commits).await?;
 		}
 		Ok(())
 	}
@@ -510,15 +510,9 @@ impl ReviewFlow {
 		});
 	}
 
-	/// The review couldn't start: the thread goes back to its task, a merge waiting on it says it isn't made, the task
-	/// is announced done and the handoff follows.
-	async fn review_failed(&self, thread: &ThreadRef, commits: &str, error: &Error) -> Result<()> {
-		let c = self.link.ctx();
+	/// The review couldn't start: the thread goes back to its task, the task is announced done and the handoff follows.
+	async fn review_failed(&self, thread: &ThreadRef, commits: &str) -> Result<()> {
 		thread.with(|t| set_phase(t, Phase::Task, "its review couldn't start"));
-		if thread.with(|t| std::mem::take(&mut t.merge_after_review)) {
-			let what = format!("not merged: its new review couldn't start ({error})");
-			c.events.thread(thread, &what, ToastPriority::Normal, None).await;
-		}
 		self.announce_done(thread, commits).await;
 		self.handoff(thread).await
 	}
@@ -539,8 +533,7 @@ impl ReviewFlow {
 	}
 
 	/// The review turn ended: what it found is collected (`found`), the task is announced done and reviewed in one line,
-	/// toast and sentence (0394, 0405, 0425, UX-21), the commit counts as reviewed, then `/handoff`. A review
-	/// `thread_finish` asked for after main moved (0454) merges when it passed, else says why not. A review that handed
+	/// toast and sentence (0394, 0405, 0425, UX-21), the commit counts as reviewed, then `/handoff`. A review that handed
 	/// in no system view is asked for it once first, and its next turn end comes back here (0710).
 	pub async fn ready(&self, thread: &ThreadRef) -> Result<()> {
 		let c = self.link.ctx();
@@ -558,10 +551,6 @@ impl ReviewFlow {
 		});
 		let said = self.record_result(thread, &found)?;
 		let counted = format!("done and reviewed: {said}");
-		let (merging, failed) = thread.with(|t| {
-			let merging = std::mem::take(&mut t.merge_after_review);
-			(merging, if merging { self.failed(t) } else { None })
-		});
 		// The thread's brief is built by code from the review's result (0678) before anything is said, so no slow step
 		// sits between the line to the boss and the `/handoff`; the toast opens it.
 		let extras = BriefExtras { check_ms: found.check_ms.clone(), gate_tail: Vec::new() };
@@ -569,13 +558,7 @@ impl ReviewFlow {
 			(Some(id), Some(briefs)) => Some(briefs.url(&id)),
 			_ => None,
 		};
-		// A review `thread_finish` asked for after main moved (0454) is said once, with the merge's outcome (beta day P3).
-		if !merging {
-			c.events.thread(thread, &counted, ToastPriority::Normal, None).await;
-		} else if let Some(failed) = &failed {
-			let what = format!("{counted}; not merged: its new review after main moved didn't pass ({failed})");
-			c.events.thread(thread, &what, ToastPriority::Normal, None).await;
-		}
+		c.events.thread(thread, &counted, ToastPriority::Normal, None).await;
 		let (title, pane_id) = thread.with(|t| (subject(t), t.pane_id.clone()));
 		c.events.send(ServerMessage::Toast {
 			reason: ToastReason::Done,
@@ -586,9 +569,6 @@ impl ReviewFlow {
 			url,
 		});
 		c.status.report().await?;
-		if merging && failed.is_none() {
-			return c.finisher.after_review(thread, &said).await;
-		}
 		// It has reported and awaits his review: once its handoff is written and its omp idle, the pane sleeps (0676).
 		thread.with(|t| t.sleep_when_idle = true);
 		self.handoff(thread).await

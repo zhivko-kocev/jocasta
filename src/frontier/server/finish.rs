@@ -12,8 +12,9 @@ use crate::frontier::server::bridge::Deliver;
 use crate::frontier::server::change_surface::{self, Surface};
 use crate::frontier::server::context::{Finishing, Link};
 use crate::frontier::server::day::Landing;
-use crate::frontier::server::doors::{Cleared, Crossing, Leaving, Refusal, UNTESTED_NOTE, refuse_secret};
+use crate::frontier::server::doors::{Cleared, Crossing, Leaving, Refusal, UNTESTED_NOTE, refuse_secret, unattended};
 use crate::frontier::server::journal::{About, WaitedFor, about_thread};
+use crate::frontier::server::pending::door_name;
 use crate::frontier::server::reading::reading;
 use crate::frontier::server::review_flow::{TestState, Tested};
 use crate::frontier::server::status::FileReads;
@@ -178,13 +179,14 @@ impl Finisher {
 		Self { link }
 	}
 
-	/// `thread_finish(thread, how)`, called only on his word: `merge` squash-merges the branch into trunk in the main
-	/// checkout, then removes the worktree and workspace and deletes the branch (when main moved since the review, it is
-	/// merged into the branch, re-tested and re-reviewed first, 0454); `pr` has the thread push its branch and open a PR
-	/// with gh, and its turn's end removes the worktree (`pr_opened`). The reply says when the last review wasn't a pass
-	/// (0453) and names the open threads touching the same files (0456). Every refusal leaves everything in place. The
-	/// boss's call and `jocasta thread finish` wait for his Allow (0484, 0544), then look again, as the rules hold for
-	/// every door (0544, SVC-5); his Finish key's Merge or PR, typed with its code, is his confirmation (0544, 0568).
+	/// `thread_finish(thread, how)`, called only on his word: `merge` joins the project's merge train (0751), which
+	/// squash-merges the branch into trunk in the main checkout, then removes the worktree and workspace and deletes the
+	/// branch (when trunk moved, it is merged into the branch and the door's checks run on the merged tree first); `pr`
+	/// has the thread push its branch and open a PR with gh, and its turn's end removes the worktree (`pr_opened`). The
+	/// reply says when the last review wasn't a pass (0453) and names the open threads touching the same files (0456).
+	/// Every refusal leaves everything in place. The boss's call and `jocasta thread finish` wait for his Allow (0484,
+	/// 0544), then look again, as the rules hold for every door (0544, SVC-5); his Finish key's Merge or PR, typed with
+	/// its code, is his confirmation (0544, 0568).
 	pub async fn finish(&self, thread: &ThreadRef, how: &str, door: Door) -> Result<String> {
 		let mode = match how {
 			"merge" => Mode::Merge,
@@ -226,12 +228,11 @@ impl Finisher {
 			self.no_secret(mode, thread, surface.as_ref()).await?;
 		}
 		let reply = match mode {
-			Mode::Merge => self.merge(thread, &found.trunk).await?,
+			Mode::Merge => Box::pin(c.train.join(thread, door_name(door))).await?,
 			Mode::Pr => self.open_pr(thread, &found.trunk, door).await?,
 		};
-		let merging_again = thread.with(|t| t.merge_after_review);
 		let mut notes = Vec::new();
-		if let Some(failed) = found.failed.as_ref().filter(|_| !merging_again) {
+		if let Some(failed) = &found.failed {
 			notes.push(format!("its last review wasn't a pass ({failed})"));
 		}
 		if !found.overlaps.is_empty() {
@@ -241,11 +242,14 @@ impl Finisher {
 	}
 
 	/// What must hold first besides the thread itself; asked before his Allow and again after it. Only a merge needs
-	/// anything: its main checkout.
+	/// anything: its main checkout, unless the project's merge train is under way, which looks at it as each car lands
+	/// (0751).
 	async fn ready(&self, mode: Mode, thread: &ThreadRef, trunk: &str) -> Result<()> {
 		match mode {
-			Mode::Merge => self.main_ready(thread, trunk).await,
-			Mode::Pr => Ok(()),
+			Mode::Merge if !self.link.ctx().train.busy(&thread.with(|t| t.project.id.clone())) => {
+				self.main_ready(thread, trunk).await
+			}
+			Mode::Merge | Mode::Pr => Ok(()),
 		}
 	}
 
@@ -415,19 +419,25 @@ impl Finisher {
 		Ok(Finishable { name, trunk, ahead, failed, overlaps })
 	}
 
-	/// `thread_finish` merge (0426, 0454): when trunk gained commits the branch doesn't hold, trunk is merged into the
-	/// branch in its worktree and the review step runs again; the squash follows only once that review passes
-	/// (`after_review`). A conflict aborts the merge and stops. Otherwise the branch is squash-merged now.
-	pub async fn merge(&self, thread: &ThreadRef, trunk: &str) -> Result<String> {
+	/// One car of the merge train lands (0751): the thread is looked at again, and a branch with commits it didn't have
+	/// when it joined (`joined`) is refused. When trunk is in the branch it is squash-merged now; otherwise trunk is merged
+	/// into the branch in its worktree (a conflict is aborted, 0454), the door's checks run on the merged tree, and only a
+	/// pass or a project with no checks lands. Nobody is asked: a failing or missing check undoes that merge and refuses.
+	pub async fn land(&self, thread: &ThreadRef, joined: &str, door: Door) -> Result<String> {
 		let c = self.link.ctx();
+		let Finishable { name, trunk, .. } = self.finishable(thread, door).await?;
 		let t = thread.get();
-		let name = subject(&t);
-		self.main_ready(thread, trunk).await?;
-		if git_out(&t.project.main_path, &["merge-base", "--is-ancestor", trunk, &t.branch]).await?.is_some() {
-			return self.squash(thread, trunk).await;
+		if git_out(&t.path, &["rev-parse", "HEAD"]).await?.as_deref() != Some(joined) {
+			return Err(Error::user(format!(
+				"{name} has new commits since it joined the merge train; nothing was merged (finish it again)."
+			)));
+		}
+		self.main_ready(thread, &trunk).await?;
+		if git_out(&t.project.main_path, &["merge-base", "--is-ancestor", &trunk, &t.branch]).await?.is_some() {
+			return self.squash(thread, &trunk).await;
 		}
 		let merged =
-			git_async(&t.path, &["merge", "--no-edit", trunk], MERGE_TIMEOUT_MS, GitOptions::default()).await?;
+			git_async(&t.path, &["merge", "--no-edit", &trunk], MERGE_TIMEOUT_MS, GitOptions::default()).await?;
 		if merged.code != Some(0) {
 			let conflicts = lines_of(git_out(&t.path, &["diff", "--name-only", "--diff-filter=U"]).await?);
 			git_async(&t.path, &["merge", "--abort"], GIT_MS, GitOptions::default()).await?;
@@ -437,16 +447,25 @@ impl Finisher {
 				t.branch
 			)));
 		}
-		let head = git_out(&t.path, &["rev-parse", "HEAD"]).await?;
-		thread.with(|t| {
-			t.merge_after_review = true;
-			t.head = head;
-		});
-		c.review.task_ended(thread, &format!("{trunk} merged in"), None).await?;
-		Ok(format!(
-			"{trunk} moved since {name}'s review: it was merged into {}, which is being tested and reviewed again; it merges into {trunk} only when that passes, and you hear either way.",
+		// The door on the merged tree (0726), with nobody to ask: its checks run now.
+		let (project, task) = about_thread(&t);
+		let about = About { project: &project, thread: task.as_deref() };
+		let refused = match c.review.tested(thread, "HEAD").await {
+			Ok(tested) => match unattended(&c, Leaving::Merge, about, &tested) {
+				Some(_) => None,
+				None => Some(match tested.state {
+					TestState::Failed { reply } => reply,
+					_ => "the checks couldn't run (see Jocasta's log)".to_owned(),
+				}),
+			},
+			Err(error) => Some(error.to_string()),
+		};
+		let Some(why) = refused else { return self.squash(thread, &trunk).await };
+		git_async(&t.path, &["reset", "-q", "--hard", joined], GIT_MS, GitOptions::default()).await?;
+		Err(Error::user(format!(
+			"{trunk} moved since {name} was checked, and the checks fail on {} with {trunk} merged in:\n{why}\nThat merge was undone; nothing was merged.",
 			t.branch
-		))
+		)))
 	}
 
 	/// Refuses when the main checkout has uncommitted changes or isn't on trunk (0426).
@@ -468,49 +487,6 @@ impl Finisher {
 			)));
 		}
 		Ok(())
-	}
-
-	/// The merge once its new review passed (0454): squashed now, unless trunk moved again meanwhile; said as one event
-	/// with what the review found, `reviewed`.
-	pub async fn after_review(&self, thread: &ThreadRef, reviewed: &str) -> Result<()> {
-		let c = self.link.ctx();
-		let trunk = c.places.trunk(&thread.with(|t| t.project.clone())).await?;
-		let passed = format!("its new review passed ({reviewed})");
-		let said = match self.squash_if_still_there(thread, trunk).await {
-			Ok(said) => said,
-			Err(error) => {
-				c.events.thread(thread, &format!("{passed}; not merged: {error}"), ToastPriority::Normal, None).await;
-				return c.review.handoff(thread).await;
-			}
-		};
-		let mut first = said.chars();
-		let lowered = first.next().map(|c| c.to_lowercase().chain(first).collect::<String>()).unwrap_or_default();
-		c.events.thread(thread, &format!("{passed}; {lowered}"), ToastPriority::Normal, None).await;
-		Ok(())
-	}
-
-	/// `after_review`'s try: the squash, unless there is no trunk, the main checkout isn't ready or trunk moved again.
-	async fn squash_if_still_there(&self, thread: &ThreadRef, trunk: Option<String>) -> Result<String> {
-		let Some(trunk) = trunk else {
-			return Err(Error::user("the project has no trunk branch; nothing was merged."));
-		};
-		self.main_ready(thread, &trunk).await?;
-		let (main, branch) = thread.with(|t| (t.project.main_path.clone(), t.branch.clone()));
-		if git_out(&main, &["merge-base", "--is-ancestor", &trunk, &branch]).await?.is_none() {
-			return Err(Error::user(format!(
-				"{trunk} moved again during its review; nothing was merged (finish it again)."
-			)));
-		}
-		// The door again (0726): the tree that merges is the one the new review checked; any other asks him.
-		let surface = Box::pin(self.surface(thread, &trunk)).await;
-		self.no_secret(Mode::Merge, thread, surface.as_ref()).await?;
-		let mut more = format!("The new review passed; branch {branch} is squash-merged into {trunk} next.");
-		for line in surface.as_ref().map(Surface::lines).unwrap_or_default() {
-			more.push('\n');
-			more.push_str(&line);
-		}
-		self.cleared(Mode::Merge, thread, Door::Boss, &more).await?;
-		self.squash(thread, &trunk).await
 	}
 
 	/// Squash-merges the branch into trunk in the main checkout, then removes the thread (0426).

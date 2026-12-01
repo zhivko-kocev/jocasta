@@ -725,7 +725,7 @@
 					},
 					{
 						"name": "thread_finish",
-						"description": "Finish a thread by merge or PR, only on his explicit word.\nOnly a reviewed thread, when he explicitly says to: merge squash-merges its branch into trunk in the main checkout (when trunk moved since its review, trunk is merged into the branch and it is tested and reviewed again first; it merges only when that passes); pr has the thread push its branch and open a PR with gh. Then its worktree and workspace are removed (and the branch after a merge). Jocasta asks him first (Allow / Deny); Deny, or no answer within 2 minutes, refuses it and the reply says so. The reply says when its last review wasn't a pass and which open threads touch the same files. A refusal leaves everything in place and says why.",
+						"description": "Finish a thread by merge or PR, only on his explicit word.\nOnly a reviewed thread, when he explicitly says to: merge joins the project's merge train, which squash-merges branches into trunk in the main checkout one at a time (when trunk moved, trunk is merged into the branch and its checks run on the merged tree first; it merges only when they pass); pr has the thread push its branch and open a PR with gh. Then its worktree and workspace are removed (and the branch after a merge). Jocasta asks him first (Allow / Deny); Deny, or no answer within 2 minutes, refuses it and the reply says so. The reply says when its last review wasn't a pass and which open threads touch the same files. A refusal leaves everything in place and says why.",
 						"inputSchema": {
 							"type": "object",
 							"properties": {

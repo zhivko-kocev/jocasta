@@ -17,17 +17,19 @@ use crate::shared::errors::{Error, Result};
 #[path = "board_tests.rs"]
 mod tests;
 
-/// One open thread's row: the dock's facts, its phase and its pull request's CI from the PR cache.
+/// One open thread's row: the dock's facts, its phase (`landing (<n> in line)` in its project's merge train, 0751) and
+/// its pull request's CI from the PR cache.
 fn row(c: &ServiceContext, thread: &ThreadRef) -> BoardRow {
 	let day = c.status.day_thread(thread);
 	let (phase, pr_url) =
 		thread.with(|t| (phase(t), t.task.as_ref().and_then(|task| task.pr.as_ref()).map(|pr| pr.url.clone())));
+	let phase = c.train.place_of(thread).map_or_else(|| phase.to_owned(), |n| format!("landing ({n} in line)"));
 	let (project, task) = thread.with(|t| (t.project.id.clone(), t.task.as_ref().map(|task| task.id.clone())));
 	BoardRow {
 		pane_id: day.pane_id,
 		project: day.project.unwrap_or_default(),
 		title: day.title,
-		phase: phase.to_owned(),
+		phase,
 		line: day.line,
 		since: day.changed_at,
 		cost: day.cost,

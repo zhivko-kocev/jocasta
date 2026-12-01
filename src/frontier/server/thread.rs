@@ -159,8 +159,6 @@ pub struct Thread {
 	pub review: Option<ThreadReview>,
 	/// When the boss last typed into its pane with `thread_send`: a run after review it started is his relayed word.
 	pub sent_at: Option<i64>,
-	/// `thread_finish` merged main into the branch: the review now running decides the merge (0454).
-	pub merge_after_review: bool,
 	/// Found in herdr rather than started here: once omp is idle, unreviewed commits get their review (0394).
 	pub catch_up: bool,
 	/// Its plan in omp's Plan Review (0405, 0494, 0540).
@@ -220,7 +218,6 @@ impl Thread {
 			spend_said: None,
 			review: None,
 			sent_at: None,
-			merge_after_review: false,
 			catch_up: false,
 			plan: None,
 			session_path: None,

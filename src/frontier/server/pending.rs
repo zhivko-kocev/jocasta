@@ -180,7 +180,8 @@ pub fn door_name(door: Door) -> &'static str {
 	}
 }
 
-fn door_of(name: &str) -> Door {
+/// The door a stored name says; an unknown name is the boss's.
+pub fn door_of(name: &str) -> Door {
 	match name {
 		"cli" => Door::Cli,
 		"key" => Door::Key,

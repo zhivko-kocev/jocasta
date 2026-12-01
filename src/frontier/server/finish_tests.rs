@@ -585,65 +585,34 @@ fn trunk_moves_on(w: &World, name: &str) {
 }
 
 #[tokio::test]
-async fn merge_when_trunk_moved_brings_it_into_the_branch_for_a_new_review_0454() {
+async fn merge_when_trunk_moved_brings_it_into_the_branch_checks_the_merged_tree_and_lands_with_no_new_review_0751() {
 	let w = world(standard);
+	let boss = w.t.with_boss(AgentState::Idle);
 	w.one_commit();
 	trunk_moves_on(&w, "other.txt");
-	let trunk_head = w.head(&w.main);
 	let reply = w.finish("merge").await.unwrap();
-	assert_eq!(
-		reply,
-		"main moved since demo/Readme line's review: it was merged into feature/readme-line, which is being tested and reviewed again; it merges into main only when that passes, and you hear either way."
-	);
-	assert!(w.thread.with(|t| t.merge_after_review));
-	assert_eq!(w.thread.with(|t| t.head.clone()), Some(w.head(&w.path)));
-	assert!(w.path.join("other.txt").exists());
-	assert_eq!(w.head(&w.main), trunk_head);
-	w.assert_in_place();
-}
-
-#[tokio::test]
-async fn after_review_squashes_a_merge_whose_new_review_passed_and_says_it_as_one_event_0454() {
-	let w = world(standard);
-	let boss = w.t.with_boss(AgentState::Idle);
-	w.one_commit();
-	trunk_moves_on(&w, "other.txt");
-	w.t.ctx.finisher.merge(&w.thread, "main").await.unwrap();
-	w.t.ctx.finisher.after_review(&w.thread, "no notes").await.unwrap();
-	let lines = w.boss_lines();
-	assert_eq!(lines.len(), 1, "{lines:?}");
-	let said = "[event] demo/Readme line — its new review passed (no notes); merged demo/Readme line into main as ";
-	assert!(lines[0].starts_with(said), "{}", lines[0]);
-	assert!(lines[0].ends_with("; its worktree, workspace and branch are removed."), "{}", lines[0]);
-	assert!(!w.path.exists());
+	// Its own commit and the merge of main: both squashed.
+	assert_merged(&reply, "2 commits", "; its worktree, workspace and branch are removed.");
 	assert!(w.main.join("other.txt").exists());
-	assert_eq!(sh(&w.main, &["branch", "--list", "feature/readme-line"]), "");
+	assert_eq!(lf(&fs::read_to_string(w.main.join("README.md")).unwrap()), "demo\nA line.\n");
+	assert!(!w.path.exists());
+	assert!(w.t.herdr.of("prompt").iter().all(|call| call[0] == json!("boss-1")), "no review turn is asked");
 	w.boss_idle(&boss);
 }
 
 #[tokio::test]
-async fn after_review_doesnt_merge_when_trunk_moved_again_or_main_isnt_ready_and_asks_for_the_handoff_0454() {
+async fn a_branch_with_new_commits_since_it_joined_the_train_doesnt_land_0751() {
 	let w = world(standard);
-	let boss = w.t.with_boss(AgentState::Idle);
 	w.one_commit();
-	trunk_moves_on(&w, "other.txt");
-	w.t.ctx.finisher.merge(&w.thread, "main").await.unwrap();
-	trunk_moves_on(&w, "third.txt");
-	w.t.ctx.finisher.after_review(&w.thread, "no notes").await.unwrap();
+	let joined = w.head(&w.path);
+	commit_in(&w.path, "demo\nA line.\nLater.\n", "Later");
+	let trunk_head = w.head(&w.main);
+	let said = w.t.ctx.finisher.land(&w.thread, &joined, Door::Boss).await.unwrap_err().to_string();
 	assert_eq!(
-		w.boss_lines(),
-		[
-			"[event] demo/Readme line — its new review passed (no notes); not merged: main moved again during its review; nothing was merged (finish it again)."
-		]
+		said,
+		"demo/Readme line has new commits since it joined the merge train; nothing was merged (finish it again)."
 	);
-	w.boss_idle(&boss);
-	fs::write(w.main.join("README.md"), "edited by hand\n").unwrap();
-	w.t.ctx.finisher.after_review(&w.thread, "no notes").await.unwrap();
-	let lines = w.boss_lines();
-	assert_eq!(
-		lines[1],
-		"[event] demo/Readme line — its new review passed (no notes); not merged: the main checkout of demo has uncommitted changes; nothing was merged."
-	);
+	assert_eq!(w.head(&w.main), trunk_head);
 	w.assert_in_place();
 }
 

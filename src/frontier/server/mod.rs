@@ -124,6 +124,7 @@ pub mod thread_start;
 pub mod timeline;
 pub mod tool_specs;
 pub mod tools;
+pub mod train;
 pub mod turns;
 pub mod watcher;
 pub mod weekly_brief;

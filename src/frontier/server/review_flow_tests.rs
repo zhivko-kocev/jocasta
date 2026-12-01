@@ -597,47 +597,6 @@ async fn the_review_runs_the_done_when_first_gives_the_turn_its_failing_gate_and
 }
 
 #[tokio::test]
-async fn a_review_a_thread_finish_asked_for_after_main_moved_is_said_once_with_the_merges_outcome_0454() {
-	let w = World::new().await;
-	w.first_task().await;
-	w.two_notes();
-	w.thread.with(|t| t.merge_after_review = true);
-	w.flow().ready(&w.thread).await.unwrap();
-	// It didn't pass (tests unverified): one line with why the merge wasn't made, then the handoff.
-	let said = "done and reviewed: 1 new commit «Add a README line», +1/−0 in 1 file, no test files changed, 2 notes, tests unverified, no report";
-	assert_eq!(
-		w.boss_lines(),
-		[format!(
-			"[event] demo/Readme line — {said}; not merged: its new review after main moved didn't pass (tests unverified)"
-		)]
-	);
-	assert!(!w.thread().merge_after_review);
-	assert_eq!(w.typed("t-1").last().map(String::as_str), Some(HANDOFF_PROMPT));
-	// One that passed says nothing of its own here: the merge goes on in `Finisher::after_review` (its outcome is the second line), not `/handoff`.
-	w.thread.with(|t| {
-		t.merge_after_review = true;
-		set_phase(t, Phase::Review, "test");
-	});
-	w.boss_idle();
-	let before = w.typed("t-1").len();
-	w.flow().task_ended(&w.thread, "1 new commit", None).await.unwrap();
-	w.two_notes();
-	w.session(&["bun test"], "Reviewed.\nTESTS: pass — bun test");
-	w.flow().ready(&w.thread).await.unwrap();
-	let lines = w.boss_lines();
-	assert_eq!(lines.len(), 2, "the merge's outcome is the one new line: {lines:?}");
-	let passed = "[event] demo/Readme line — its new review passed (1 new commit, +1/−0 in 1 file, no test files changed, 2 notes, tests pass, no report); merged demo/Readme line into main as ";
-	assert!(lines[1].starts_with(passed), "{}", lines[1]);
-	assert!(
-		lines[1].ends_with(" (1 commit squashed); its worktree, workspace and branch are removed."),
-		"{}",
-		lines[1]
-	);
-	assert_eq!(w.typed("t-1").len(), before + 1, "only the review turn was typed: no /handoff");
-	assert!(!w.thread().merge_after_review);
-}
-
-#[tokio::test]
 async fn p3_a_tasks_review_line_counts_the_threads_own_commits_not_mains_it_merged_in() {
 	let w = World::new().await;
 	w.first_task().await;

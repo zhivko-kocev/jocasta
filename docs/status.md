@@ -190,7 +190,9 @@ Review by risk and mutants (2026-12-01/02, records 0752, 0753): each reviewed ch
 
 The contract block (2026-12-02, record 0746): `thread_start` takes `paths` and `mine` (`--path`, `--mine`), and `task.md` gains `## Contract`. A change outside the paths fails the turn-end check and the full gate; a region between `JOCASTA-MINE-BEGIN/END <name>` is his: the agent's change inside it fails the gate, his change between turns is journalled `by_hand`, and a report while it holds `JOCASTA-MINE-TODO` sleeps the thread with no review until his `thread send`. The classes under `Decisions that are mine` in the project's HUMAN.md become the decisions the thread asks him; answered ones are journalled `decision` and kept in `<thread dir>/decisions.md`; a change that adds dependencies he decides is refused once until he is asked. `contract.rs` joins the kernel's list; the decisions part (`decisions.rs`) stays outside it.
 
-Next: the merge train (0751), budgets and units (0750, 0755), sketches and attention (0756, 0757), the credential broker (0758), take the wheel (0759), the craft pages (0760), then the live check, the demo, the footprint and the release.
+The merge train (2026-12-02, record 0751): a finish by merge joins its project's train (`<data>/projects/<pid>/train.json`, journal `train {pos}`, board `landing (<n> in line)`) after its door, clean room and one Allow; one car lands at a time, trunk merged into the branch and the door's checks run on the merged tree without asking; a failure leaves the train with today's `not merged` line. Builder's reading, for him to confirm: the train's checks on the merged tree replace 0454's second review turn after trunk moved.
+
+Next: budgets and units (0750, 0755), sketches and attention (0756, 0757), the credential broker (0758), take the wheel (0759), the craft pages (0760), then the live check, the demo, the footprint and the release.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

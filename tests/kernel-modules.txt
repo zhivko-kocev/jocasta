@@ -3,6 +3,7 @@ src/frontier/server/thread.rs
 src/frontier/server/thread_start.rs
 src/frontier/server/thread_lifecycle.rs
 src/frontier/server/pending.rs
+src/frontier/server/train.rs
 src/frontier/server/bridge.rs
 src/frontier/server/tool_specs.rs
 src/frontier/server/tools.rs

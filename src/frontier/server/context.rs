@@ -41,6 +41,7 @@ use crate::frontier::server::thread::ThreadRegistry;
 use crate::frontier::server::thread_facts::ThreadFacts;
 use crate::frontier::server::thread_lifecycle::ThreadLifecycle;
 use crate::frontier::server::thread_start::ThreadStarts;
+use crate::frontier::server::train::MergeTrain;
 use crate::frontier::server::weekly_review::WeeklyReviews;
 use crate::frontier::server::worktrees::{ReviewedCommits, ThreadNumbers};
 use crate::shared::layer::{hosts_on, layer_on};
@@ -230,6 +231,8 @@ pub struct ServiceContext {
 	pub starts: ThreadStarts,
 	/// Thread starts that wait for other threads or for room (0687).
 	pub pending: PendingQueue,
+	/// Each project's finishes by merge, landing one at a time (0751).
+	pub train: MergeTrain,
 	pub weekly: WeeklyReviews,
 	/// Panes whose omp sleeps (0676).
 	pub sleep: PaneSleeps,
@@ -300,6 +303,7 @@ impl ServiceContext {
 			lifecycle: ThreadLifecycle::new(link.clone()),
 			starts: ThreadStarts::new(link.clone()),
 			pending: PendingQueue::new(link.clone()),
+			train: MergeTrain::new(link.clone()),
 			weekly: WeeklyReviews::new(link.clone()),
 			sleep: PaneSleeps::new(link.clone()),
 			thread_facts: ThreadFacts::new(),

@@ -432,7 +432,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0423](0423-terminal-bench-after-v1.md) | Terminal-Bench after v1 | process | decided | program | 2026-10-14 |  |
 | [0424](0424-boss-pane-config.md) | The boss pane's own omp config | product | decided | program | 2026-10-14 | 0697 |
 | [0425](0425-tests-in-review-step.md) | Tests run in the review step | product | decided | program | 2026-10-14 | 0453, 0460, 0484 |
-| [0426](0426-thread-finish.md) | thread_finish: merge or PR on his word | product | decided | program | 2026-10-14 | 0453, 0454 |
+| [0426](0426-thread-finish.md) | thread_finish: merge or PR on his word | product | decided | program | 2026-10-14 | 0453, 0454, 0751 |
 | [0427](0427-ponytail-kept.md) | Ponytail kept, easy to remove | product | decided | program | 2026-10-14 | 0469, 0577, 0612 |
 | [0428](0428-companion-is-the-dashboard.md) | The companion is the dashboard on the second screen | product | decided | program | 2026-10-14 | 0439, 0548, 0557 |
 | [0429](0429-dashboard-extras.md) | The dashboard's extra column | product | decided | program | 2026-10-14 | 0439, 0442, 0443, 0444, 0456, 0548, 0555, 0581 |
@@ -460,7 +460,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0451](0451-more-omp-settings.md) | More omp settings for his /settings pass | product | decided | program | 2026-10-23 | 0478, 0479, 0593, 0594 |
 | [0452](0452-spend-counts-every-model-call.md) | The day's spend counts every model call | product | decided | program | 2026-10-23 | 0582 |
 | [0453](0453-proof-before-done.md) | Proof before done | product | decided | program | 2026-10-23 | 0473, 0513, 0583, 0610, 0611 |
-| [0454](0454-merge-after-main-moved.md) | Merging after main moved: bring it in, re-test, re-review | product | decided | program | 2026-10-23 |  |
+| [0454](0454-merge-after-main-moved.md) | Merging after main moved: bring it in, re-test, re-review | product | decided | program | 2026-10-23 | 0751 |
 | [0455](0455-reused-title-new-branch.md) | A reused title gets a new branch | product | decided | program | 2026-10-23 |  |
 | [0456](0456-dashboard-hud-threads-quota.md) | What the dashboard and HUD show about threads and quota | product | decided | program | 2026-10-23 | 0554, 0669 |
 | [0457](0457-worktree-include-and-thread-env.md) | Worktree setup: copied files and per-thread variables | product | decided | program | 2026-10-23 | 0473, 0477 |
@@ -731,7 +731,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0723](0723-omp-is-the-newest-release-that-is-7-days-old.md) | omp is the newest release that is 7 days old | product, process | v1 | 0.3 program | 2026-12-01 | 0724 |
 | [0724](0724-the-benchmark-freeze-on-omp-19-4-1.md) | The benchmark freeze on omp 19.4.1 | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
 | [0725](0725-h10-containment.md) | H10, containment under assumed compromise | benchmark, security | v1 | 0.3 program | 2026-12-01 | 0738 |
-| [0726](0726-the-doors.md) | The doors: the tree that leaves has a passing check on record | product, security | v1 | 0.3 program | 2026-12-01 | 0727, 0735 |
+| [0726](0726-the-doors.md) | The doors: the tree that leaves has a passing check on record | product, security | v1 | 0.3 program | 2026-12-01 | 0727, 0735, 0751 |
 | [0727](0727-the-proof-card.md) | The proof card: what a change can do, shown before it leaves | product, security | v1 | 0.3 program, part one | 2026-12-01 | 0745 |
 | [0728](0728-the-inventory.md) | The inventory: what omp loads from outside its own install | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 | 0748 |
 | [0729](0729-the-network-log.md) | The network log: a proxy per pane and the hosts it reached | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 | 0742 |
@@ -756,3 +756,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0752](0752-review-by-risk.md) | Review by risk: a tier on every reviewed change, nothing skipped before M2 | product, seam, benchmark | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0753](0753-mutants.md) | Mutants: how strong the tests are on the lines a thread changed | product, seam, dependency | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0746](0746-the-contract-block.md) | The contract block: paths, his parts and the decisions that are his | product, seam, file format | v1 | 0.3 program, part six | 2026-12-01 |  |
+| [0751](0751-the-merge-train.md) | The merge train: finishes land one at a time, each tested on trunk | product, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |

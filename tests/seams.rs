@@ -505,6 +505,11 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"written by the running service or by setup; the binary carries the name",
 	),
 	(
+		"file:<data>/projects/<pid>/train.json",
+		"presence",
+		"written by the running service when a finish joins its project's merge train (0751); the binary carries the name",
+	),
+	(
 		"file:<data>/projects/<pid>/schedules.yml",
 		"presence",
 		"written by the running service or by setup; the binary carries the name",

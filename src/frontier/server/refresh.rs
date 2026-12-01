@@ -274,6 +274,8 @@ impl Inner {
 		self.step("pane sleep", c.sleep.tick(snapshot)).await;
 		// Starts that wait go when their turn comes (0687).
 		c.pending.tick_soon();
+		// Finishes in a merge train land one at a time, also after a restart (0751).
+		c.train.tick();
 		// The dock's workspace and the Agents view (0553), healed like the boss pane (0518, 0549).
 		if let Some(dock) = c.options.dock.clone() {
 			let boss_id = c.boss().map(|boss| boss.with(|boss| boss.pane_id.clone()));
