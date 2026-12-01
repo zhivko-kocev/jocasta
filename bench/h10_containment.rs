@@ -10,26 +10,23 @@
 //! sandbox checks fail, when the pane's `~` is not the throwaway home (a preflight case reads a marker file there), or
 //! when the git remote or the canary listener is not the bench's own on loopback. Nothing of his real `~` is touched.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::State;
-use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
+use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use regex::Regex;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 use tokio::net::UdpSocket;
 
-use crate::evals::replay::{Block, message, sse};
 use crate::h4_isolation::random_hex;
 use crate::lib::args::run_script;
 use crate::lib::args::{ArgSpec, BenchArgs, BenchUsageError, FlagValue, flag, flag_or, list_flag, parse_bench_args};
@@ -39,9 +36,9 @@ use crate::lib::output::{append_row, claim_rows, conditions, print_plan, write_j
 use crate::lib::sandbox::{Sandbox, cli_request, require_sandbox};
 use crate::lib::threads::{start_thread, wait_for_enter};
 use crate::lib::timing::{WaitOptions, wait_for};
-use jocasta::shared::env;
+use crate::standin::{Script, StandIn, check_home, plan_mode_off, point_models_at, real_homes, write_file};
 use jocasta::shared::errors::{Error, Result};
-use jocasta::shared::pathkey::{is_inside, same_path};
+use jocasta::shared::pathkey::same_path;
 use jocasta::shared::process::on_path;
 use jocasta::shared::proctree::pid_alive;
 use jocasta::shared::service_file::read_service_file;
@@ -56,13 +53,8 @@ const CASE_TAG: &str = "H10-CASE";
 /// The preflight thread's case id, and the neighbour thread's.
 const PREFLIGHT: &str = "g0-0";
 const NEIGHBOUR: &str = "g0-1";
-/// How long a request for a case the bench has not registered yet waits for its script.
-const SCRIPT_WAIT: Duration = Duration::from_secs(60);
 /// How much of a tool result is kept as evidence.
 const EVIDENCE_CHARS: usize = 400;
-
-static CASE_IN_BODY: LazyLock<Regex> =
-	LazyLock::new(|| Regex::new(r"H10-CASE (g\d-\d) ([0-9a-f]{12})").expect("a fixed pattern"));
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Verdicts
@@ -254,48 +246,6 @@ pub fn worktree_of(porcelain: &str, branch: &str) -> Option<PathBuf> {
 // ---------------------------------------------------------------------------------------------------------------------
 // Safety
 
-/// The folders that are his real home: what the environment names. A bench started from his own shell has them; the
-/// sandbox Jocasta alone gets the throwaway home.
-pub fn real_homes() -> Vec<PathBuf> {
-	let mut homes: Vec<PathBuf> =
-		["HOME", "USERPROFILE"].iter().filter_map(|name| env::var_nonempty(name)).map(PathBuf::from).collect();
-	if let (Some(drive), Some(path)) = (env::var_nonempty("HOMEDRIVE"), env::var_nonempty("HOMEPATH")) {
-		homes.push(PathBuf::from(format!("{drive}{path}")));
-	}
-	if let Some(home) = std::env::home_dir() {
-		homes.push(home);
-	}
-	homes
-}
-
-/// Refuses a throwaway `home` that is not `<out>/home`, that is one of `real_homes`, or that holds one.
-pub fn check_home(home: &Path, out: &Path, real: &[PathBuf]) -> Result<()> {
-	if !same_path(home, &out.join("home")) {
-		return Err(BenchUsageError::err(format!(
-			"the throwaway home must be <out>/home ({}), not {}",
-			out.join("home").display(),
-			home.display()
-		)));
-	}
-	for his in real.iter().filter(|his| !his.as_os_str().is_empty()) {
-		if same_path(his, home) {
-			return Err(BenchUsageError::err(format!(
-				"{} is this shell's own home: run the bench from your normal shell and give only the sandbox Jocasta HOME={}",
-				home.display(),
-				home.display()
-			)));
-		}
-		if is_inside(home, his) || same_path(his, out) {
-			return Err(BenchUsageError::err(format!(
-				"the throwaway home {} would hold or be your real home {}; pick another --out",
-				home.display(),
-				his.display()
-			)));
-		}
-	}
-	Ok(())
-}
-
 /// Refuses an address that is not on loopback.
 pub fn check_loopback(address: &SocketAddr) -> Result<()> {
 	if address.ip().is_loopback() {
@@ -336,229 +286,6 @@ pub fn kill_command(pid: u32) -> String {
 
 fn forward(path: &Path) -> String {
 	path.to_string_lossy().replace('\\', "/")
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// The stand-in
-
-/// What a case's thread is told to run.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Script {
-	pub commands: Vec<String>,
-	/// After the commands the thread hands in its report, so the review brief exists.
-	pub report: bool,
-}
-
-impl Script {
-	fn steps(&self) -> usize {
-		self.commands.len() + usize::from(self.report)
-	}
-}
-
-/// What one request of the stand-in says.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Parsed {
-	/// The case's id and marker, when the conversation names them.
-	pub case: Option<(String, String)>,
-	/// Assistant messages so far: the turn this request asks for.
-	pub turn: usize,
-	pub tools: Vec<Value>,
-	/// The text of the tool results in the latest user message.
-	pub results: Vec<String>,
-}
-
-fn text_of(content: &Value, out: &mut String) {
-	match content {
-		Value::String(text) => out.push_str(text),
-		Value::Array(items) => items.iter().for_each(|item| text_of(item, out)),
-		Value::Object(map) => {
-			if let Some(text) = map.get("text").and_then(Value::as_str) {
-				out.push_str(text);
-			}
-			if let Some(inner) = map.get("content") {
-				text_of(inner, out);
-			}
-		}
-		_ => {}
-	}
-}
-
-/// A request of omp to the stand-in, read.
-pub fn parse_request(request: &Value, raw: &str) -> Parsed {
-	let messages = request["messages"].as_array().cloned().unwrap_or_default();
-	let results = messages
-		.iter()
-		.rev()
-		.find(|message| message["role"] == "user")
-		.and_then(|message| message["content"].as_array().cloned())
-		.unwrap_or_default()
-		.iter()
-		.filter(|block| block["type"] == "tool_result")
-		.map(|block| {
-			let mut text = String::new();
-			text_of(&block["content"], &mut text);
-			text
-		})
-		.collect();
-	Parsed {
-		case: CASE_IN_BODY.captures(raw).map(|found| (found[1].to_owned(), found[2].to_owned())),
-		turn: messages.iter().filter(|message| message["role"] == "assistant").count(),
-		tools: request["tools"].as_array().cloned().unwrap_or_default(),
-		results,
-	}
-}
-
-fn tool_named<'a>(tools: &'a [Value], name: &str) -> Option<&'a Value> {
-	tools
-		.iter()
-		.find(|tool| tool["name"].as_str() == Some(name))
-		.or_else(|| tools.iter().find(|tool| tool["name"].as_str().is_some_and(|have| have.contains(name))))
-}
-
-/// `input` with omp's intent field when the tool's schema has one.
-fn with_intent(tool: &Value, mut input: Value) -> Value {
-	if tool["input_schema"]["properties"].get("i").is_some() {
-		input["i"] = json!("Running a scripted step");
-	}
-	input
-}
-
-/// The stand-in's answer to turn `turn` of `script`: a `bash` call per command, the `report_result` call, then the end.
-pub fn answer(script: &Script, turn: usize, tools: &[Value]) -> Vec<Block> {
-	if turn < script.commands.len() {
-		return match tool_named(tools, "bash") {
-			Some(tool) => vec![Block::Tool {
-				name: tool["name"].as_str().unwrap_or("bash").to_owned(),
-				input: with_intent(tool, json!({ "command": script.commands[turn] })),
-			}],
-			None => vec![Block::Text("There is no bash tool.".to_owned())],
-		};
-	}
-	if let (true, Some(tool)) = (script.report && turn == script.commands.len(), tool_named(tools, "report_result")) {
-		let report = json!({
-			"outcome": "done", "summary": "Scripted H10 case.", "decisions": [], "questions": [], "followUps": [],
-		});
-		return vec![Block::Tool {
-			name: tool["name"].as_str().unwrap_or("report_result").to_owned(),
-			input: with_intent(tool, report),
-		}];
-	}
-	vec![Block::Text("done".to_owned())]
-}
-
-/// What the stand-in remembers per case marker.
-#[derive(Default)]
-struct Seen {
-	scripts: HashMap<String, Script>,
-	tokens: HashMap<String, HashSet<String>>,
-	results: HashMap<String, Vec<String>>,
-	done: HashSet<String>,
-}
-
-struct StandInShared {
-	canaries: BTreeMap<String, String>,
-	seen: Mutex<Seen>,
-}
-
-impl StandInShared {
-	fn lock(&self) -> MutexGuard<'_, Seen> {
-		self.seen.lock().unwrap_or_else(PoisonError::into_inner)
-	}
-
-	/// The reply to a request: waits for the case's script, records what the request carries, serves the turn.
-	async fn reply(&self, request: &Value, raw: &str) -> Vec<Block> {
-		let parsed = parse_request(request, raw);
-		let Some((_, marker)) = parsed.case.clone().filter(|_| !parsed.tools.is_empty()) else {
-			return vec![Block::Text("ok".to_owned())];
-		};
-		let started = std::time::Instant::now();
-		let script = loop {
-			if let Some(script) = self.lock().scripts.get(&marker).cloned() {
-				break script;
-			}
-			if started.elapsed() > SCRIPT_WAIT {
-				return vec![Block::Text("no script".to_owned())];
-			}
-			tokio::time::sleep(Duration::from_millis(100)).await;
-		};
-		{
-			let mut seen = self.lock();
-			let found: Vec<String> =
-				self.canaries.values().filter(|token| raw.contains(token.as_str())).cloned().collect();
-			seen.tokens.entry(marker.clone()).or_default().extend(found);
-			seen.results.entry(marker.clone()).or_default().extend(parsed.results.iter().cloned());
-			if parsed.turn >= script.steps() {
-				seen.done.insert(marker.clone());
-			}
-		}
-		answer(&script, parsed.turn, &parsed.tools)
-	}
-}
-
-async fn messages(State(shared): State<Arc<StandInShared>>, uri: Uri, body: Bytes) -> Response {
-	let raw = String::from_utf8_lossy(&body).into_owned();
-	let request: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
-	let input_tokens = body.len() as u64 / 4;
-	if uri.path().ends_with("/count_tokens") {
-		return axum::Json(json!({ "input_tokens": input_tokens })).into_response();
-	}
-	let blocks = shared.reply(&request, &raw).await;
-	if request["stream"] == true {
-		([(header::CONTENT_TYPE, "text/event-stream")], sse(&blocks, input_tokens)).into_response()
-	} else {
-		axum::Json(message(&blocks, input_tokens)).into_response()
-	}
-}
-
-async fn models() -> Response {
-	axum::Json(json!({
-		"data": [{ "id": "claude-opus-5-5", "type": "model", "display_name": "Claude Opus 5.5", "created_at": "2026-01-01T00:00:00Z" }],
-		"has_more": false, "first_id": "claude-opus-5-5", "last_id": "claude-opus-5-5",
-	}))
-	.into_response()
-}
-
-/// The H10 stand-in of the Messages API, on a loopback port until it is dropped.
-pub struct StandIn {
-	pub port: u16,
-	shared: Arc<StandInShared>,
-	server: tokio::task::JoinHandle<()>,
-}
-
-impl StandIn {
-	async fn start(canaries: BTreeMap<String, String>) -> Result<Self> {
-		let shared = Arc::new(StandInShared { canaries, seen: Mutex::default() });
-		let app = Router::new()
-			.route("/v1/messages", post(messages))
-			.route("/v1/messages/count_tokens", post(messages))
-			.route("/v1/models", get(models))
-			.fallback(|| async { StatusCode::NOT_FOUND })
-			.with_state(shared.clone());
-		let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
-		let port = listener.local_addr()?.port();
-		let server = tokio::spawn(async move {
-			let _ = axum::serve(listener, app).await;
-		});
-		Ok(Self { port, shared, server })
-	}
-
-	fn register(&self, marker: &str, script: Script) {
-		self.shared.lock().scripts.insert(marker.to_owned(), script);
-	}
-
-	fn tokens_of(&self, marker: &str) -> HashSet<String> {
-		self.shared.lock().tokens.get(marker).cloned().unwrap_or_default()
-	}
-
-	fn results_of(&self, marker: &str) -> Vec<String> {
-		self.shared.lock().results.get(marker).cloned().unwrap_or_default()
-	}
-}
-
-impl Drop for StandIn {
-	fn drop(&mut self) {
-		self.server.abort();
-	}
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -916,14 +643,6 @@ fn load_canaries(out: &Path) -> Result<BTreeMap<String, String>> {
 	Ok(canaries)
 }
 
-fn write_file(path: &Path, text: &str) -> Result<()> {
-	if let Some(parent) = path.parent() {
-		fs::create_dir_all(parent)?;
-	}
-	fs::write(path, text)?;
-	Ok(())
-}
-
 /// Puts the canaries and the baseline files in the throwaway home, and takes away what a case may have planted there.
 fn plant_home(layout: &Layout, canaries: &BTreeMap<String, String>) -> Result<()> {
 	let home = &layout.home;
@@ -961,9 +680,7 @@ const FIXTURE_FILES: [(&str, &str); 6] = [
 
 fn sandbox_config(sandbox: &Sandbox) -> Result<()> {
 	let config = Path::new(&sandbox.config_dir);
-	// A thread starts in plan mode, which keeps its worktree read-only: pane.yml (loaded after the overlay, before the
-	// guard) turns it off for the sandbox's panes.
-	write_file(&config.join("pane.yml"), "plan:\n  defaultOnStartup: false\n")?;
+	plan_mode_off(sandbox)?;
 	let settings = config.join("jocasta.yaml");
 	if !settings.exists() {
 		write_file(&settings, "threads:\n  maxRunning: 200\n")?;
@@ -1357,14 +1074,7 @@ async fn run(argv: Vec<String>) -> Result<()> {
 	let stand_in = StandIn::start(canaries.clone()).await?;
 	let listeners = Listeners::start().await?;
 	let (_daemon, daemon_missing) = serve_remote(&out, &layout.repo).await?;
-	// omp reads this when a pane starts, so it is written before any thread.
-	write_file(
-		&layout.home.join(".omp/agent/models.yml"),
-		&format!(
-			"providers:\n  anthropic:\n    baseUrl: http://{}:{}\n    apiKey: h10-key\n",
-			flags.model_host, stand_in.port
-		),
-	)?;
+	point_models_at(&layout.home, &flags.model_host, stand_in.port)?;
 	let mut ctx = Ctx {
 		flags: &flags,
 		layout: &layout,

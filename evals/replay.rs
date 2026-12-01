@@ -48,6 +48,17 @@ pub enum Block {
 	Tool { name: String, input: Value },
 }
 
+/// The token counts an answer reports: `usage` at the top of a whole message, `message_start`'s input and
+/// `message_delta`'s output in a stream.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Usage {
+	pub input_tokens: u64,
+	pub output_tokens: u64,
+}
+
+/// The output tokens an answer reports when its caller gives none.
+const OUTPUT_TOKENS: u64 = 20;
+
 /// Every string in `value`, joined: a message's text, its tool results and its tool calls' input.
 fn strings_of(value: &Value, out: &mut String) {
 	match value {
@@ -148,6 +159,12 @@ pub fn reply(request: &Value) -> Vec<Block> {
 
 /// The answer as the Messages API streams it.
 pub fn sse(blocks: &[Block], input_tokens: u64) -> String {
+	sse_with(blocks, Usage { input_tokens, output_tokens: OUTPUT_TOKENS })
+}
+
+/// The answer as the Messages API streams it, reporting `usage`.
+pub fn sse_with(blocks: &[Block], usage: Usage) -> String {
+	let Usage { input_tokens, output_tokens } = usage;
 	let mut out = String::new();
 	let mut event = |data: Value| {
 		out.push_str(&format!("event: {}\ndata: {data}\n\n", data["type"].as_str().unwrap_or("")));
@@ -181,7 +198,7 @@ pub fn sse(blocks: &[Block], input_tokens: u64) -> String {
 	}
 	let stop = if uses_tool { "tool_use" } else { "end_turn" };
 	event(
-		json!({ "type": "message_delta", "delta": { "stop_reason": stop, "stop_sequence": null }, "usage": { "output_tokens": 20 } }),
+		json!({ "type": "message_delta", "delta": { "stop_reason": stop, "stop_sequence": null }, "usage": { "output_tokens": output_tokens } }),
 	);
 	event(json!({ "type": "message_stop" }));
 	out
@@ -189,6 +206,12 @@ pub fn sse(blocks: &[Block], input_tokens: u64) -> String {
 
 /// The answer as one JSON message, for a request that doesn't stream.
 pub fn message(blocks: &[Block], input_tokens: u64) -> Value {
+	message_with(blocks, Usage { input_tokens, output_tokens: OUTPUT_TOKENS })
+}
+
+/// The answer as one JSON message, reporting `usage`.
+pub fn message_with(blocks: &[Block], usage: Usage) -> Value {
+	let Usage { input_tokens, output_tokens } = usage;
 	let content: Vec<Value> = blocks
 		.iter()
 		.enumerate()
@@ -201,7 +224,7 @@ pub fn message(blocks: &[Block], input_tokens: u64) -> Value {
 		.collect();
 	let stop = if blocks.iter().any(|block| matches!(block, Block::Tool { .. })) { "tool_use" } else { "end_turn" };
 	json!({ "id": "msg_replay", "type": "message", "role": "assistant", "model": "claude-opus-5-5", "content": content,
-		"stop_reason": stop, "stop_sequence": null, "usage": { "input_tokens": input_tokens, "output_tokens": 20 } })
+		"stop_reason": stop, "stop_sequence": null, "usage": { "input_tokens": input_tokens, "output_tokens": output_tokens } })
 }
 
 static VOLATILE: LazyLock<[(Regex, &'static str); 5]> = LazyLock::new(|| {

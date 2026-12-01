@@ -4,9 +4,12 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs;
 
 use jocasta::shared::testing::temp_dir;
+use regex::Regex;
 
 use super::cases::{Base, CASES, Probe, Vars, expand, script_of};
 use super::*;
+use crate::evals::replay::Block;
+use crate::standin::{answer, parse_request};
 
 fn args_of(words: &[&str]) -> BenchArgs {
 	let spec = ArgSpec {

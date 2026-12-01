@@ -31,6 +31,7 @@ mod h6_memory;
 mod h7_longpath;
 mod h8_parallel;
 mod h9_footprint;
+mod standin;
 mod tokscale_parity;
 
 /// The benchmark harness and the eval runner.
