@@ -132,7 +132,18 @@ async fn serve(stream: Stream, reply: Value, seen: Calls) {
 #[cfg(windows)]
 async fn fake_service(reply: Value) -> (u16, Calls) {
 	use tokio::net::windows::named_pipe::ServerOptions;
-	let port = crate::shared::fsx::free_port().unwrap();
+	// A free TCP port names the pipe; a test beside this one may have picked the same port, which makes the pipe refuse
+	// as its first instance, so another port is tried.
+	let (port, server) = (0..20)
+		.find_map(|_| {
+			let port = crate::shared::fsx::free_port().unwrap();
+			ServerOptions::new()
+				.first_pipe_instance(true)
+				.create(bridge_address(port))
+				.ok()
+				.map(|server| (port, server))
+		})
+		.expect("a free pipe name");
 	let calls = Calls::default();
 	let seen = Arc::clone(&calls);
 	tokio::spawn(async move {
