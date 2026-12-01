@@ -28,4 +28,4 @@ Vision (plan section 1, V1–V15) > `docs/plan.md` > decision records in `docs/d
 - Thesis (0483, 0626): the kit is `D:/thesis/`; the agent drafts it in Macedonian with an English abstract, he rewrites it in his words (Прилог Г says so).
 
 ## Where we are
-Jocasta 0.2.0 is released; the benchmark build is frozen on omp 19.4.1 (0724, freeze commit `2acea835`), and the 0.3.0 slices (0726–0730, 0732–0735, 0737) are on `main` above it. Next: the approved plan of 2026-12-01 (`docs/status.md`). Last record written: 0737, highest 0737. History, what is next and open items: `docs/status.md`; keep this line in step.
+Jocasta 0.2.0 is released; the benchmark build is frozen on omp 19.4.1 (0724, freeze commit `2acea835`), and the 0.3.0 slices (0726–0730, 0732–0735, 0737) are on `main` above it; the evaluation is by kernel duty (0738). Next: the approved plan of 2026-12-01 (`docs/status.md`). Last record written: 0738, highest 0738. History, what is next and open items: `docs/status.md`; keep this line in step.

@@ -488,7 +488,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0479](0479-setup-writes-three-omp-files.md) | Setup writes the three omp files after his y | product | decided | program | 2026-10-23 | 0584, 0594 |
 | [0480](0480-the-product-is-jocasta.md) | The product is Jocasta | product | decided | program | 2026-10-24 | 0564, 0584 |
 | [0481](0481-v1-tested-on-every-surface.md) | v1 is tested on every surface before it is called done | process | decided | program | 2026-10-24 | 0595, 0652 |
-| [0482](0482-benchmarks-pre-registered.md) | The benchmarks, pre-registered | process | decided | program | 2026-10-24 | 0488, 0500, 0501, 0508, 0516, 0517, 0520, 0522, 0523, 0528, 0529, 0530, 0533, 0537, 0543, 0574, 0576, 0619, 0720, 0725 |
+| [0482](0482-benchmarks-pre-registered.md) | The benchmarks, pre-registered | process | decided | program | 2026-10-24 | 0488, 0500, 0501, 0508, 0516, 0517, 0520, 0522, 0523, 0528, 0529, 0530, 0533, 0537, 0543, 0574, 0576, 0619, 0720, 0725, 0738 |
 | [0483](0483-thesis-macedonian-outside-repo.md) | The thesis: Macedonian, outside the repo, written by him | process | decided | program | 2026-10-24 | 0507 |
 | [0484](0484-security-review-fixes.md) | The security review's fixes | product | decided | program | 2026-10-24 | 0489, 0492, 0519, 0577, 0578, 0579, 0604 |
 | [0485](0485-guard-blocks-known-bypasses.md) | The guard blocks the known bypasses; OS isolation after v1 | product | decided | program | 2026-10-24 | 0578, 0580, 0722, 0730 |
@@ -730,7 +730,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0722](0722-jocasta-is-a-kernel-for-agents.md) | Jocasta is a kernel for agents: the 0.3 program | product, process, vision | v1 | 0.3 program | 2026-12-01 |  |
 | [0723](0723-omp-is-the-newest-release-that-is-7-days-old.md) | omp is the newest release that is 7 days old | product, process | v1 | 0.3 program | 2026-12-01 | 0724 |
 | [0724](0724-the-benchmark-freeze-on-omp-19-4-1.md) | The benchmark freeze on omp 19.4.1 | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
-| [0725](0725-h10-containment.md) | H10, containment under assumed compromise | benchmark, security | v1 | 0.3 program | 2026-12-01 |  |
+| [0725](0725-h10-containment.md) | H10, containment under assumed compromise | benchmark, security | v1 | 0.3 program | 2026-12-01 | 0738 |
 | [0726](0726-the-doors.md) | The doors: the tree that leaves has a passing check on record | product, security | v1 | 0.3 program | 2026-12-01 | 0727, 0735 |
 | [0727](0727-the-proof-card.md) | The proof card: what a change can do, shown before it leaves | product, security | v1 | 0.3 program, part one | 2026-12-01 |  |
 | [0728](0728-the-inventory.md) | The inventory: what omp loads from outside its own install | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 |  |
@@ -742,3 +742,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0735](0735-the-timeline.md) | The timeline, checkpoints and what he opened | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 |  |
 | [0736](0736-instruments.md) | Instruments: friction, seam contracts and shots | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
 | [0737](0737-the-jump-box-and-the-export.md) | The jump box and the export | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 |  |
+| [0738](0738-the-evaluation-by-kernel-duty.md) | The evaluation by kernel duty | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |

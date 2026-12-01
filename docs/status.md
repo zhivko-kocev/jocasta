@@ -160,7 +160,9 @@ The jump box on `Alt+G`, which replaces goto, and `jocasta brief export <id> [--
 
 The benchmark freeze (2026-12-01, record 0724; the approved plan of 2026-12-01, step 2): the benchmark build is `main` at 0724's commit, the freeze commit **F** = `2acea8355057f485686c6eb53457f644c1eb568c`, on omp 19.4.1, a one-time exception to 0723 for the benchmark build only, by his word; `mise run omp-seams` passes on 19.4.1 (107 keys). The machine of record is the Omarchy PC (btrfs); the Windows rows and A5 are his, later. F is held in a detached worktree `../jocasta-frozen` for the 0.2.x measurements. The 0.3.0 commits were rebased onto F (19 of the 20; the 20th was already on `main`); the remote branch `v030` is left as it was and may be deleted.
 
-Next: the approved plan of 2026-12-01, step by step (each record that carries a step cites it): the evaluation by kernel duty (0738), the interface file, the kernel line, the command-line words, H11, and the rest.
+The evaluation by kernel duty (2026-12-01, record 0738): one proof per kernel duty; the task run is 60 trials (A0 against A6, 30 tasks once each) on F; the follow-up and the model confirmation are cut (0731 is not written); H10 runs on this PC on F, 0.3.0 open and 0.3.0 fenced; H11, M3 and the sleep and freeze measurement are registered before any run.
+
+Next: the interface file (0739), the kernel line (0740), the command-line words (0741), H11, and the rest of the approved plan of 2026-12-01.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 
