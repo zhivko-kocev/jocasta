@@ -14,12 +14,13 @@ use iced::widget::{Column, column, container, row, rule, scrollable, text};
 use iced::{Alignment, Background, Color, Element, Fill, Padding, Size, Subscription, Task, border, window};
 
 use crate::frontier::client;
+use crate::frontier::motion_tokens::ease;
 use crate::frontier::protocol::{Board, BoardRow, PrCi, wait_label};
 use crate::frontier::server::wording::money;
 use crate::frontier::today::view::tokens;
-use crate::frontier::tui::load_palette;
+use crate::frontier::tui::{PaletteFile, load_palette};
 use crate::frontier::view::app::platform;
-use crate::frontier::view::motion::{self, BASE_MS, Motion, REVEAL_MS, RISE_PX, ease, node_at, settled};
+use crate::frontier::view::motion::{self, BASE_MS, Motion, REVEAL_MS, RISE_PX, node_at, settled};
 use crate::frontier::view::style::{self, BODY, Colours, HEADING, LABEL, META, RADIUS, TITLE, colours, fade};
 use crate::shared::clock::now_ms;
 use crate::shared::paths::{config_dir, data_dir};
@@ -89,7 +90,7 @@ pub fn run() -> ExitCode {
 	};
 	let shown = iced::application(Watch::open, Watch::update, Watch::view)
 		.title(|_: &Watch| "Jocasta board".to_owned())
-		.theme(style::theme())
+		.theme(|_: &Watch| style::theme())
 		.subscription(Watch::subscription)
 		.default_font(style::ui_font())
 		.window(settings)
@@ -143,6 +144,8 @@ struct Watch {
 	appeared: HashMap<String, Instant>,
 	/// Rows whose phase changed, by pane, with when.
 	lit: HashMap<String, Instant>,
+	/// The palette file, watched for a change (0732).
+	look: PaletteFile,
 }
 
 impl Watch {
@@ -157,6 +160,7 @@ impl Watch {
 			motion: motion::motion(),
 			appeared: HashMap::new(),
 			lit: HashMap::new(),
+			look: PaletteFile::new(config_dir().join("palette.json")),
 		};
 		(watch, ask())
 	}
@@ -188,11 +192,14 @@ impl Watch {
 				self.appeared.retain(|_, at| ms(at) < REVEAL_MS);
 				self.lit.retain(|_, at| ms(at) < BASE_MS);
 			}
-			Message::Poll if !self.asking => {
-				self.asking = true;
-				return ask();
+			Message::Poll => {
+				// A palette file rewritten (0732) shows with this poll's redraw.
+				self.look.poll();
+				if !self.asking {
+					self.asking = true;
+					return ask();
+				}
 			}
-			Message::Poll => {}
 			Message::Answer(answer) => {
 				self.asking = false;
 				self.now = Instant::now();

@@ -128,3 +128,60 @@ fn strip_ansi_removes_colour_codes_and_title_sequences_but_keeps_text() {
 	assert_eq!(strip_ansi("x\u{1b}]0;title\u{7}y\u{1b}]8;;u\u{1b}\\z"), "xyz");
 	assert_eq!(strip_ansi("plain 修复"), "plain 修复");
 }
+
+/// The WCAG contrast ratio of two colours (relative luminance of sRGB).
+fn contrast(a: Color, b: Color) -> f64 {
+	fn luminance(colour: Color) -> f64 {
+		let Color::Rgb(r, g, b) = colour else { panic!("a palette colour is RGB: {colour:?}") };
+		let linear = |c: u8| {
+			let c = f64::from(c) / 255.0;
+			if c <= 0.03928 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+		};
+		0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+	}
+	let (high, low) = (luminance(a).max(luminance(b)), luminance(a).min(luminance(b)));
+	(high + 0.05) / (low + 0.05)
+}
+
+/// The palettes the product ships: the built-in one (a palette file only replaces its colours, and ultron checks the
+/// ones it writes with this rule).
+fn shipped() -> [(&'static str, Palette); 1] {
+	[("tokyo-night", TOKYO_NIGHT)]
+}
+
+#[test]
+fn every_shipped_palette_keeps_text_readable_on_its_grounds_0732() {
+	// docs/design.md: 4.5 for the two text colours, 3.0 for the quiet text and comments.
+	for (name, p) in shipped() {
+		for (ground, bg) in [("bg-0", p.bg0), ("bg-1", p.bg1), ("bg-2", p.bg2)] {
+			for (colour, fg, least) in
+				[("fg", p.fg, 4.5), ("fg-2", p.fg2, 4.5), ("fg-3", p.fg3, 3.0), ("comment", p.comment, 3.0)]
+			{
+				let ratio = contrast(fg, bg);
+				assert!(ratio >= least, "{name}: {colour} on {ground} is {ratio:.2}, under {least}");
+			}
+		}
+	}
+}
+
+#[test]
+fn a_palette_file_is_read_again_only_when_its_modification_time_changed() {
+	let dir = crate::shared::testing::temp_dir("palette-watch");
+	let path = dir.path().join("palette.json");
+	let at = |secs| SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs);
+	let write = |text: &str, secs| {
+		std::fs::write(&path, text).unwrap();
+		std::fs::File::options().write(true).open(&path).unwrap().set_modified(at(secs)).unwrap();
+	};
+	write(r##"{"colors": {"bg-0": "#2e3440"}}"##, 1_000);
+	let mut watch = PaletteFile::new(path.clone());
+	assert!(!watch.changed(), "the file as it was when the watch began");
+	write(r##"{"colors": {"bg-0": "#101010"}}"##, 2_000);
+	assert!(watch.changed());
+	assert_eq!(read_look(&path).0.bg0, Color::Rgb(0x10, 0x10, 0x10));
+	assert!(!watch.changed(), "the same time again");
+	std::fs::remove_file(&path).unwrap();
+	assert!(watch.changed(), "a file removed");
+	assert_eq!(read_look(&path).0, TOKYO_NIGHT);
+	assert!(!watch.changed());
+}

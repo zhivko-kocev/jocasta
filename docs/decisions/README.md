@@ -703,7 +703,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0695](0695-light-defaults.md) | Light defaults | product | v1 | ultron 0.3 iteration, J2 | 2026-11-26 |  |
 | [0696](0696-snapshot-local-commit-model-no-sleep-inhibitor-on-linux.md) | Snapshot: local commit model, no sleep inhibitor on Linux | product | v1 | ultron 0.3 iteration, J3 | 2026-11-26 | 0711 |
 | [0697](0697-personal-overlays.md) | Personal overlays | product | v1 | ultron 0.3 iteration, J4 | 2026-11-26 |  |
-| [0698](0698-palette-file.md) | Palette file | product | v1 | ultron 0.3 iteration, J7 | 2026-11-26 | 0721 |
+| [0698](0698-palette-file.md) | Palette file | product | v1 | ultron 0.3 iteration, J7 | 2026-11-26 | 0721, 0732 |
 | [0699](0699-linux-notifications.md) | Linux notifications | product | v1 | ultron 0.3 iteration, J1 | 2026-11-26 |  |
 | [0700](0700-jocasta-status-json.md) | `jocasta status --json` | product | v1 | ultron 0.3 iteration, J5 | 2026-11-26 |  |
 | [0701](0701-linux-guard-shapes-and-fenced-folders.md) | Linux guard shapes and fenced folders | product | v1 | ultron 0.3 iteration, J1 | 2026-11-26 |  |
@@ -717,7 +717,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0710](0710-review-system-view.md) | Review: system view | product, prompts | v1 | ultron 0.3 iteration, M2 R5 | 2026-11-26 |  |
 | [0711](0711-polish-to-english-own-comments.md) | Polish, To English, his own comments | product, prompts | v1 | ultron 0.3 iteration, M2 R6 | 2026-11-26 |  |
 | [0712](0712-submit-with-a-verdict-one-page.md) | Submit with a verdict; one page for threads and pull requests | product | v1 | ultron 0.3 iteration, M2 R6 | 2026-11-26 | 0727 |
-| [0713](0713-page-motion-and-design.md) | Page motion and design | product | v1 | ultron 0.3 iteration, M2 R7 | 2026-11-26 |  |
+| [0713](0713-page-motion-and-design.md) | Page motion and design | product | v1 | ultron 0.3 iteration, M2 R7 | 2026-11-26 | 0732 |
 | [0708](0708-clean-room-runs.md) | Clean-room runs | product, security | v1 | ultron 0.3 iteration, M2 R1 | 2026-11-26 |  |
 | [0721](0721-native-views-with-iced.md) | Native views with iced | product, security | v1 | ultron 0.3 iteration, M2 V1 | 2026-11-27 | 0710, 0711, 0712, 0713, 0716, 0735 |
 | [0714](0714-show-spec.md) | `show` spec | product, prompts | v1 | ultron 0.3 iteration, M2 R8 | 2026-11-27 |  |
@@ -736,6 +736,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0728](0728-the-inventory.md) | The inventory: what omp loads from outside its own install | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 |  |
 | [0729](0729-the-network-log.md) | The network log: a proxy per pane and the hosts it reached | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 |  |
 | [0730](0730-the-fence.md) | The fence: a thread's pane in a sandbox with one way out | product, security, dependency | v1 | 0.3 program, part one | 2026-12-01 |  |
+| [0732](0732-terminal-motion.md) | Terminal motion: the windows' tokens in the shell, four effects on tachyonfx | product, dependency | v1 | 0.3 program, part three | 2026-12-01 |  |
 | [0733](0733-review-rules.md) | Review rules: a project's own, read from trunk | product, file format | v1 | 0.3 program, part two | 2026-12-01 |  |
 | [0734](0734-a-thread-starts-ready.md) | A thread starts ready: setup, the project card and delivered CI results | product, seam | v1 | 0.3 program, part two | 2026-12-01 |  |
 | [0735](0735-the-timeline.md) | The timeline, checkpoints and what he opened | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 |  |

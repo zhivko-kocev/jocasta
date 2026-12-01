@@ -1,19 +1,6 @@
 use super::*;
 
 #[test]
-fn the_curve_starts_fast_and_ends_at_its_ends() {
-	assert_eq!((ease(-1.0), ease(0.0), ease(1.0), ease(2.0)), (0.0, 0.0, 1.0, 1.0));
-	// A strong ease-out: well past half way at a quarter of the time, and never back.
-	assert!(ease(0.25) > 0.6, "{}", ease(0.25));
-	let mut last = 0.0;
-	for step in 1..=100 {
-		let now = ease(step as f32 / 100.0);
-		assert!(now >= last, "the curve went back at {step}");
-		last = now;
-	}
-}
-
-#[test]
 fn nodes_stagger_by_layer_up_to_five_and_everything_settles_by_305_ms() {
 	let full = Motion::Full;
 	assert_eq!(node_at(0.0, 0, full), (0.0, RISE_PX));

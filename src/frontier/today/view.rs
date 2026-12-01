@@ -81,6 +81,18 @@ pub struct Frame {
 	pub rows: Vec<(usize, String)>,
 	/// The news box, when it is drawn.
 	pub news: Option<NewsBox>,
+	/// The rows whose change the terminal shows with motion (0732), each with its line in `lines`.
+	pub states: Vec<(usize, RowStatus)>,
+}
+
+/// What the dock's motion watches on a row (0732): which row it is, its state, the colour of that state, and whether it
+/// is a NEEDS YOU row (a new one sweeps in).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RowStatus {
+	pub id: String,
+	pub state: String,
+	pub colour: ratatui::style::Color,
+	pub needs_you: bool,
 }
 
 /// The NEWS box's items (0668).
@@ -360,11 +372,18 @@ fn quiet(parts: &[&str], width: usize) -> Line {
 struct Row {
 	line: Line,
 	pick: Option<Pick>,
+	status: Option<RowStatus>,
 }
 
 impl Row {
 	fn plain(line: Line) -> Self {
-		Self { line, pick: None }
+		Self { line, pick: None, status: None }
+	}
+
+	/// The row with the state its change is shown by.
+	fn with_status(mut self, status: RowStatus) -> Self {
+		self.status = Some(status);
+		self
 	}
 }
 
@@ -389,7 +408,7 @@ fn marked_row(line: &[Segment], pick: Option<Pick>, state: &TodayState, width: u
 			segment.bg = Some(palette().bg2);
 		}
 	}
-	Row { line, pick }
+	Row { line, pick, status: None }
 }
 
 /// What a row with a link shows after its text (0581, UX-7): Enter opens it.
@@ -460,7 +479,12 @@ fn needs_you_rows(state: &TodayState, today: &Today, now: i64, width: usize) -> 
 		let pick = pick_of(n.pane_id.as_deref(), n.url.as_deref()).map(|p| Pick { kind: Some(n.kind), ..p });
 		// A review request's glyph already says it opens; any other row with only a link gets the mark.
 		let tail = pick.as_ref().is_some_and(|p| p.url.is_some()).then(link).filter(|_| n.kind != NeedsYouKind::Review);
-		out.push(row(&spread(&[Segment::new(text, colour)], &wait, width.saturating_sub(2), tail), pick, state, width));
+		let id = format!("needs:{}", pick.as_ref().map_or_else(|| n.text.clone(), |p| p.key.clone()));
+		let status = RowStatus { id, state: format!("{:?}", n.kind), colour, needs_you: true };
+		out.push(
+			row(&spread(&[Segment::new(text, colour)], &wait, width.saturating_sub(2), tail), pick, state, width)
+				.with_status(status),
+		);
 	}
 	out
 }
@@ -522,18 +546,24 @@ fn underway_rows(state: &TodayState, today: &Today, now: i64, width: usize) -> V
 			left.push(Segment::new(format!("  {progress}"), palette().fg3));
 		}
 		let pick = pick_of(Some(&u.pane_id), None);
+		let status = RowStatus {
+			id: format!("underway:{}", u.pane_id),
+			state: format!("{label}|{:?}", u.check),
+			colour,
+			needs_you: false,
+		};
 		if width < NARROW {
 			// Narrow (0717): the whole title on its row; the facts on the next, under it, the last dropping first.
-			out.push(row(&left, pick.clone(), state, width));
+			out.push(row(&left, pick.clone(), state, width).with_status(status.clone()));
 			let mut kept: Vec<Segment> = facts.into_iter().filter(|fact| !fact.text.is_empty()).collect();
 			while kept.len() > 1 && line_columns(&kept) + 4 > width {
 				kept.pop();
 			}
 			let below: Line = std::iter::once(Segment::plain("  ")).chain(kept).collect();
-			out.push(marked_row(&below, pick, state, width, "  "));
+			out.push(marked_row(&below, pick, state, width, "  ").with_status(status));
 			continue;
 		}
-		out.push(row(&spread(&left, &facts, width.saturating_sub(2), None), pick, state, width));
+		out.push(row(&spread(&left, &facts, width.saturating_sub(2), None), pick, state, width).with_status(status));
 	}
 	// Starts that wait for other threads or for room (0687), after the threads at work.
 	for line in &today.queued {
@@ -808,6 +838,8 @@ pub fn render(state: &TodayState, now: i64, width: usize, height: usize) -> Fram
 		};
 		rows = rows.into_iter().skip(start).take(room).collect();
 	}
+	let mut states: Vec<(usize, RowStatus)> =
+		rows.iter().enumerate().filter_map(|(i, r)| r.status.clone().map(|s| (top.len() + i, s))).collect();
 	let mut rows_at: Vec<(usize, String)> =
 		rows.iter().enumerate().filter_map(|(i, r)| r.pick.as_ref().map(|p| (top.len() + i, p.key.clone()))).collect();
 	let mut lines = top;
@@ -865,7 +897,8 @@ pub fn render(state: &TodayState, now: i64, width: usize, height: usize) -> Fram
 	lines.extend(bottom);
 	lines.truncate(height);
 	rows_at.retain(|(at, _)| *at < above);
-	Frame { lines, picks: unique(picks), rows: rows_at, news: news_box }
+	states.retain(|(at, _)| *at < above);
+	Frame { lines, picks: unique(picks), rows: rows_at, news: news_box, states }
 }
 
 #[cfg(test)]

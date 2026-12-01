@@ -2,8 +2,9 @@
 //! coloured runs into herdr's client buffer. This module owns the line model and its column math (display columns, so
 //! wide characters count twice), the lines drawn into a ratatui buffer, and pasted text stripped of escape sequences.
 
-use std::path::Path;
-use std::sync::OnceLock;
+use std::path::{Path, PathBuf};
+use std::sync::RwLock;
+use std::time::SystemTime;
 
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -43,7 +44,7 @@ pub const TOKYO_NIGHT: Palette = Palette {
 	fg2: Color::Rgb(0xa9, 0xb1, 0xd6),
 	fg3: Color::Rgb(0x8a, 0x93, 0xbf),
 	mark3: Color::Rgb(0x69, 0x71, 0x96),
-	comment: Color::Rgb(0x56, 0x5f, 0x89),
+	comment: Color::Rgb(0x69, 0x71, 0x96),
 	bright_black: Color::Rgb(0x41, 0x48, 0x68),
 	blue: Color::Rgb(0x7a, 0xa2, 0xf7),
 	cyan: Color::Rgb(0x7d, 0xcf, 0xff),
@@ -54,27 +55,79 @@ pub const TOKYO_NIGHT: Palette = Palette {
 	orange: Color::Rgb(0xff, 0x9e, 0x64),
 };
 
-/// The palette this run draws with and the font family the palette file names (0698, 0721). Set once by
-/// `load_palette` at start, so tests, which never call it, draw with Tokyo Night whatever file the machine holds.
-static ACTIVE: OnceLock<(Palette, Option<String>)> = OnceLock::new();
+/// The palette and the font family the palette file names (0698, 0721).
+type Look = (Palette, Option<String>);
 
-/// Reads the palette file at `path` once, at start (0698): each valid `colors` entry replaces the built-in colour of
-/// its name; an unknown name, a value that isn't `#rrggbb`, a malformed file or no file keeps the built-in values. Its
-/// `font`, a family name of at most 100 characters, is what the brief windows write in (0721).
-pub fn load_palette(path: &Path) {
+/// The look this run draws with: set by `load_palette` at start and again by [`PaletteFile::poll`] when the file
+/// changed (0732), so tests, which never call them, draw with Tokyo Night whatever file the machine holds. Each look is
+/// leaked once: a theme is rewritten a few times a day, and every reader keeps a `'static` reference.
+static ACTIVE: RwLock<Option<&'static Look>> = RwLock::new(None);
+
+/// Reads the palette file at `path` (0698): each valid `colors` entry replaces the built-in colour of its name; an
+/// unknown name, a value that isn't `#rrggbb`, a malformed file or no file keeps the built-in values. Its `font`, a
+/// family name of at most 100 characters, is what the brief windows write in (0721).
+fn read_look(path: &Path) -> Look {
 	let file = std::fs::read_to_string(path).ok().and_then(|text| serde_json::from_str::<Value>(&text).ok());
 	let colours = file.as_ref().map(palette_colours).unwrap_or_default();
-	let _ = ACTIVE.set((apply_colours(&colours), file.as_ref().and_then(palette_font)));
+	(apply_colours(&colours), file.as_ref().and_then(palette_font))
+}
+
+/// Reads the palette file at `path` and draws with it from now on.
+pub fn load_palette(path: &Path) {
+	let look: &'static Look = Box::leak(Box::new(read_look(path)));
+	*ACTIVE.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(look);
+}
+
+/// The look this run draws with, Tokyo Night until a palette file says otherwise.
+fn active() -> Option<&'static Look> {
+	*ACTIVE.read().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// The palette this run draws with: Tokyo Night unless the palette file named other colours.
 pub fn palette() -> &'static Palette {
-	ACTIVE.get().map_or(&TOKYO_NIGHT, |(palette, _)| palette)
+	active().map_or(&TOKYO_NIGHT, |(palette, _)| palette)
 }
 
 /// The font family the palette file names, if any (0721).
 pub fn font_family() -> Option<&'static str> {
-	ACTIVE.get().and_then(|(_, font)| font.as_deref())
+	active().and_then(|(_, font)| font.as_deref())
+}
+
+/// A palette file watched for a change of its modification time (0732): ultron rewrites it when the desktop's theme
+/// changes, and the shell and the windows redraw in the new colours without a restart. A font change shows after one.
+pub struct PaletteFile {
+	path: PathBuf,
+	seen: Option<SystemTime>,
+}
+
+impl PaletteFile {
+	/// Watches `path` as it is now (the caller loaded it already).
+	pub fn new(path: PathBuf) -> Self {
+		let seen = modified(&path);
+		Self { path, seen }
+	}
+
+	/// Whether the file's modification time differs from the last look: a file written, replaced or removed. Takes the
+	/// new time as seen.
+	fn changed(&mut self) -> bool {
+		let now = modified(&self.path);
+		let changed = now != self.seen;
+		self.seen = now;
+		changed
+	}
+
+	/// Loads the palette again when the file changed; true then, and the caller redraws.
+	pub fn poll(&mut self) -> bool {
+		let changed = self.changed();
+		if changed {
+			load_palette(&self.path);
+		}
+		changed
+	}
+}
+
+fn modified(path: &Path) -> Option<SystemTime> {
+	std::fs::metadata(path).and_then(|meta| meta.modified()).ok()
 }
 
 /// A palette file's `font`: a family name, trimmed, of 1 to 100 characters and no control characters.

@@ -436,3 +436,54 @@ fn lowercase_w_asks_the_service_for_the_board_and_says_so_0718() {
 		Some(("Opening the board…", false))
 	);
 }
+
+#[test]
+fn the_dock_hands_the_motion_its_rows_with_their_state_and_a_changed_feed_starts_the_effects_0732() {
+	use crate::frontier::protocol::{NeedsYou, ThreadState};
+	let mut shell = with_today();
+	drawn(&mut shell, 100, 34, false);
+	let watched = shell.watched().to_vec();
+	let ids: Vec<&str> = watched.iter().map(|row| row.id.as_str()).collect();
+	assert_eq!(
+		ids,
+		["needs:w2:p1", "needs:https://example.org/web/pull/12", "underway:w3:p1", "underway:w4:p1"],
+		"{watched:#?}"
+	);
+	assert!(watched[..2].iter().all(|row| row.needs_you) && watched[2..].iter().all(|row| !row.needs_you));
+	// Each row's box is its line in the dock, one column in from the bar.
+	assert!(watched.iter().all(|row| row.area.x == 1 && row.area.width == 99 && row.area.height == 1));
+	let mut fx = super::fx::Fx::default();
+	fx.watch_dock(&watched);
+	assert!(!fx.active(), "the first look starts nothing");
+	// A thread's state changes and a new NEEDS YOU row arrives.
+	let mut next = today();
+	next.underway[0].state = Some(ThreadState::Idle);
+	next.needs_you.push(NeedsYou {
+		kind: NeedsYouKind::Reviewed,
+		text: "Cleanup — review ready".to_owned(),
+		url: None,
+		pane_id: Some("w4:p1".to_owned()),
+		project: Some("client-a".to_owned()),
+		time: None,
+		since: None,
+		overlaps: None,
+	});
+	message(&mut shell, SHELL_FEED, &ServerMessage::Today { today: next });
+	drawn(&mut shell, 100, 34, false);
+	let after = shell.watched().to_vec();
+	assert_eq!(after.len(), 5);
+	fx.watch_dock(&after);
+	assert!(fx.active());
+	// The same feed drawn again starts no more: one fade and one sweep are running.
+	let before = fx.active();
+	fx.watch_dock(shell.watched());
+	assert_eq!(before, fx.active());
+}
+
+#[test]
+fn a_narrow_dock_row_of_two_lines_is_one_watched_row() {
+	let mut shell = with_today();
+	drawn(&mut shell, 50, 40, false);
+	let two = shell.watched().iter().find(|row| row.id == "underway:w3:p1").unwrap();
+	assert_eq!(two.area.height, 2);
+}

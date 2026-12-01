@@ -77,6 +77,7 @@ serde = { version = "1.0.228", features = ["derive"] }
 # as a float in service.lock) otherwise reads back one ULP off and a live lock holder looks like another run.
 serde_json = { version = "1.0.154", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.11.1"
+tachyonfx = { version = "=0.25.2", default-features = false }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "sync", "time", "process", "fs", "signal"] }
 tokio-rustls = "0.26.6"

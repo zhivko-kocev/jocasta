@@ -6,6 +6,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 
+use super::fx::Watched;
 use super::tabs::Row;
 use crate::frontier::server::surface::AgentState;
 use crate::frontier::tui::palette;
@@ -24,6 +25,38 @@ fn glyph(state: AgentState, text: &str) -> (&'static str, Color) {
 	}
 }
 
+/// Where row `index` of the list is drawn in `area`: its two lines, none once the list runs past the area.
+fn row_area(area: Rect, index: usize) -> Option<Rect> {
+	let offset = u16::try_from(index).ok()?;
+	let y = area.y + 1 + offset * ROW_LINES;
+	(y + 1 < area.y + area.height).then_some(Rect { y, height: ROW_LINES, ..area })
+}
+
+/// The rows the motion watches (0732): each tab's state glyph and the colour of it.
+pub fn watched(area: Rect, rows: &[Row]) -> Vec<Watched> {
+	rows.iter()
+		.enumerate()
+		.filter_map(|(index, row)| {
+			let (mark, colour) = glyph(row.state, &row.text);
+			Some(Watched {
+				id: format!("tab:{}", row.pane_id),
+				state: mark.to_owned(),
+				colour,
+				needs_you: false,
+				area: row_area(area, index)?,
+			})
+		})
+		.collect()
+}
+
+/// The box of the front tab's name, for its fade-in (0732): the first line of its row after the state glyph.
+pub fn label_area(area: Rect, rows: &[Row]) -> Option<(&str, Rect)> {
+	let index = rows.iter().position(|row| row.front)?;
+	let row = row_area(area, index)?;
+	let label = Rect { x: row.x + 3, y: row.y, width: row.width.saturating_sub(4), height: 1 };
+	Some((rows[index].pane_id.as_str(), label))
+}
+
 /// Draws the list into `area`.
 pub fn draw(buf: &mut Buffer, area: Rect, rows: &[Row]) {
 	buf.set_style(area, Style::new().fg(palette().fg).bg(palette().bg1));
@@ -36,11 +69,7 @@ pub fn draw(buf: &mut Buffer, area: Rect, rows: &[Row]) {
 		Style::new().fg(palette().comment).bg(palette().bg1).add_modifier(Modifier::BOLD),
 	);
 	for (index, row) in rows.iter().enumerate() {
-		let Ok(offset) = u16::try_from(index) else { break };
-		let y = area.y + 1 + offset * ROW_LINES;
-		if y + 1 >= area.y + area.height {
-			break;
-		}
+		let Some(Rect { y, .. }) = row_area(area, index) else { break };
 		let background = if row.front { palette().bg3 } else { palette().bg1 };
 		let fill = Style::new().fg(palette().fg).bg(background);
 		buf.set_style(Rect { x: area.x, y, width: area.width, height: ROW_LINES }, fill);

@@ -17,6 +17,7 @@ use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::{Block, Borders, Clear, Widget};
 
+use self::fx::Watched;
 use crate::frontier::ask::view::{AskState, Key, ask_lines, ask_state, exhausted_note, paste, press, wrong_note};
 use crate::frontier::protocol::{
 	AnswerReply, ClientMessage, NeedsYouKind, PluginAction, PopupAnswer, SHELL_ACTION, SHELL_ANSWER, SHELL_ANSWERED,
@@ -24,7 +25,7 @@ use crate::frontier::protocol::{
 	ShellQuestion,
 };
 use crate::frontier::server::wording::money;
-use crate::frontier::today::view::{NewsBox, Pick, SAID_MS, Said, TodayState, not_answering, render};
+use crate::frontier::today::view::{NewsBox, Pick, RowStatus, SAID_MS, Said, TodayState, not_answering, render};
 use crate::frontier::tui::{palette, render_lines};
 use crate::shared::clock::now_ms;
 use crate::shared::service_file::NOT_RUNNING;
@@ -86,6 +87,8 @@ pub struct JocastaShell {
 	rows: Vec<(usize, String)>,
 	/// The NEWS box as last drawn (0668).
 	news: Option<NewsBox>,
+	/// The dock's rows as last drawn, for the terminal motion (0732).
+	watched: Vec<Watched>,
 }
 
 impl Default for JocastaShell {
@@ -96,6 +99,26 @@ impl Default for JocastaShell {
 
 fn sent<T: serde::Serialize>(kind: &str, data: &T) -> (String, String) {
 	(kind.to_owned(), serde_json::to_string(data).unwrap_or_default())
+}
+
+/// The dock's rows the motion watches (0732): a row of two lines is one, its box from `inner`'s top.
+fn watched_rows(states: &[(usize, RowStatus)], inner: Rect) -> Vec<Watched> {
+	let mut out: Vec<Watched> = Vec::new();
+	for (line, status) in states {
+		let Ok(offset) = u16::try_from(*line) else { continue };
+		let y = inner.y + offset;
+		match out.last_mut() {
+			Some(last) if last.id == status.id && last.area.y + last.area.height == y => last.area.height += 1,
+			_ => out.push(Watched {
+				id: status.id.clone(),
+				state: status.state.clone(),
+				colour: status.colour,
+				needs_you: status.needs_you,
+				area: Rect { y, height: 1, ..inner },
+			}),
+		}
+	}
+	out
 }
 
 impl JocastaShell {
@@ -113,6 +136,7 @@ impl JocastaShell {
 			inner: Rect::default(),
 			rows: Vec::new(),
 			news: None,
+			watched: Vec::new(),
 		}
 	}
 
@@ -397,6 +421,7 @@ impl JocastaShell {
 		self.rows.clone_from(&drawn.rows);
 		self.news = drawn.news.clone();
 		self.inner = inner;
+		self.watched = watched_rows(&drawn.states, inner);
 		render_lines(buffer, inner, &drawn.lines);
 		if self.silent {
 			buffer.set_style(inner, Style::new().add_modifier(Modifier::DIM));
@@ -464,6 +489,16 @@ impl JocastaShell {
 
 	pub fn asking(&self) -> bool {
 		self.question.is_some()
+	}
+
+	/// The code of the question on screen, if any (0732: a new one fades in).
+	pub fn question_code(&self) -> Option<&str> {
+		self.question.as_ref().map(|asking| asking.code.as_str())
+	}
+
+	/// The dock's rows as last drawn, for the terminal motion (0732).
+	pub fn watched(&self) -> &[Watched] {
+		&self.watched
 	}
 
 	pub fn draw_question(&mut self, buffer: &mut Buffer, area: Rect) -> Rect {
@@ -557,6 +592,7 @@ impl JocastaShell {
 
 /// The shell's frame, panes and tabs (0683).
 mod app;
+mod fx;
 mod keys;
 mod pty;
 mod sidebar;

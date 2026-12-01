@@ -563,3 +563,102 @@ fn a_door_used_in_a_file_that_may_not_names_that_file_and_line_while_the_allowed
 		]
 	);
 }
+
+/// 0732's motion rule: the folders whose timing comes from `src/frontier/motion_tokens.rs`.
+const MOTION_DIRS: [&str; 4] = ["src/frontier/view", "src/frontier/today", "src/frontier/ask", "src/frontier/shell"];
+
+/// Finds `Duration::from_millis(<number>)` outside a named constant (`const NAME: Duration = …` or an associated
+/// one) and outside test code: a timing written inline, where the tokens or a named tick constant belong.
+struct Timings {
+	found: Vec<String>,
+}
+
+impl<'ast> Visit<'ast> for Timings {
+	fn visit_item_const(&mut self, _: &'ast ItemConst) {}
+
+	fn visit_item_static(&mut self, _: &'ast ItemStatic) {}
+
+	fn visit_impl_item_const(&mut self, _: &'ast syn::ImplItemConst) {}
+
+	fn visit_item_mod(&mut self, module: &'ast ItemMod) {
+		if !test_only(&module.attrs) {
+			visit::visit_item_mod(self, module);
+		}
+	}
+
+	fn visit_item_fn(&mut self, function: &'ast ItemFn) {
+		if !test_only(&function.attrs) {
+			visit::visit_item_fn(self, function);
+		}
+	}
+
+	fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
+		if let Expr::Path(ExprPath { path, .. }) = &*call.func {
+			let names: Vec<String> = path.segments.iter().map(|segment| segment.ident.to_string()).collect();
+			if names.ends_with(&["Duration".to_owned(), "from_millis".to_owned()])
+				&& let Some(Expr::Lit(syn::ExprLit { lit: syn::Lit::Int(number), .. })) = call.args.first()
+			{
+				self.found.push(format!("Duration::from_millis({})", number.base10_digits()));
+			}
+		}
+		visit::visit_expr_call(self, call);
+	}
+}
+
+/// Every inline `Duration::from_millis(<number>)` in the product code of the motion folders, as `<file>:<line>: <call>`.
+fn timing_violations(root: &Path) -> Vec<String> {
+	let mut files = Vec::new();
+	for dir in MOTION_DIRS {
+		rust_files(root, &root.join(dir), &mut files);
+	}
+	files.sort();
+	let mut found = Vec::new();
+	for file in files {
+		if file.ends_with("tests.rs") {
+			continue;
+		}
+		let source = fs::read_to_string(root.join(&file)).expect("reading a source file");
+		if !source.contains("from_millis") {
+			continue;
+		}
+		let tree = syn::parse_file(&source).unwrap_or_else(|error| panic!("{file} doesn't parse: {error}"));
+		let mut timings = Timings { found: Vec::new() };
+		timings.visit_file(&tree);
+		for call in timings.found {
+			let at = source.lines().position(|line| line.contains(&call)).map_or(0, |at| at + 1);
+			found.push(format!("{file}:{at}: {call}"));
+		}
+	}
+	found
+}
+
+#[test]
+fn no_motion_timing_is_written_inline_in_the_windows_or_the_terminal_surfaces() {
+	let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+	let found = timing_violations(root);
+	assert!(
+		found.is_empty(),
+		"0732: a duration in src/frontier/{{view,today,ask,shell}} is a token of motion_tokens.rs or a named constant \
+		 (`const TICK: Duration = Duration::from_millis(..)`):\n{}",
+		found.join("\n")
+	);
+}
+
+#[test]
+fn an_inline_timing_names_its_file_and_line_while_named_constants_and_tests_pass() {
+	let temp = jocasta::shared::testing::temp_dir("timings");
+	let write = |file: &str, text: &str| {
+		let path = temp.path().join(file);
+		fs::create_dir_all(path.parent().unwrap()).unwrap();
+		fs::write(path, text).unwrap();
+	};
+	write(
+		"src/frontier/shell/app.rs",
+		"const TICK: Duration = Duration::from_millis(16);\nfn wait() {\n\tsleep(Duration::from_millis(40));\n}\n\
+		 fn later(n: u64) {\n\tsleep(Duration::from_millis(n));\n\tsleep(Duration::from_secs(1));\n}\n\
+		 #[cfg(test)]\nmod tests {\n\tfn t() {\n\t\tDuration::from_millis(5);\n\t}\n}\n",
+	);
+	write("src/frontier/view/app_tests.rs", "fn t() {\n\tDuration::from_millis(9);\n}\n");
+	write("src/frontier/server/slow.rs", "fn s() {\n\tDuration::from_millis(7);\n}\n");
+	assert_eq!(timing_violations(temp.path()), ["src/frontier/shell/app.rs:3: Duration::from_millis(40)"]);
+}

@@ -5,7 +5,7 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use iced::animation::Easing;
 use iced::widget::{
@@ -20,16 +20,19 @@ use crate::frontier::brief::model::{
 	Submitted, SystemEdge, SystemNode, SystemRow, TimelineRow, Verdict, WorksRow, WorksState,
 };
 use crate::frontier::client::{brief_act, brief_live};
+use crate::frontier::motion_tokens::{BASE, FAST, ease};
 use crate::frontier::server::pr_review::verdict_said;
+use crate::frontier::tui::PaletteFile;
 use crate::frontier::view::flow::{FlowCanvas, Presence, direction, shape};
 use crate::frontier::view::model::{
 	Act, CLOSED, EMPTY, NO_SYSTEM_CHANGE, SUMMARY, answer_of, app_id, caption, card_text, diff_summary, duration, exit,
 	generated, hunk_of, is_empty, lines_changed, paragraphs, patch_card, place, proof_text, publishable, screenshot,
 	steps, system_nodes, verdict, verdict_of, when, works_state,
 };
-use crate::frontier::view::motion::{self, BASE, FAST, Motion, STEP, ease, presence, settled};
+use crate::frontier::view::motion::{self, Motion, STEP, presence, settled};
 use crate::frontier::view::style::{self, BODY, HEADING, LABEL, META, TITLE, Tone, colours, fade, mono_font};
 use crate::shared::link::{open_file, open_in_browser, web_link};
+use crate::shared::paths::config_dir;
 
 /// What opens and closes in a window: a diff section (by its index) and each file's code in it, a card's proof (by its
 /// id), a system row's proof (by its section, list and index), the hunk under a card (by its id, 0712's `Show its
@@ -83,6 +86,8 @@ pub enum Walk {
 #[derive(Debug, Clone)]
 pub enum Message {
 	Tick(Instant),
+	/// The poll of the palette file (0732): a changed file is loaded and the window draws again.
+	Palette,
 	Resized(Size),
 	Live(Result<bool, String>),
 	Toggle(Fold),
@@ -164,7 +169,12 @@ struct Window {
 	suggestion: Option<(String, String)>,
 	/// The files the service was told he opened (0735), so each is told once.
 	told: HashSet<String>,
+	/// The palette file, watched for a change (0732).
+	look: PaletteFile,
 }
+
+/// How often the window looks at the palette file's modification time.
+const PALETTE_POLL: Duration = Duration::from_secs(2);
 
 /// Opens the window for `brief` and runs it until it is closed.
 pub fn run(brief: Brief) -> iced::Result {
@@ -177,7 +187,7 @@ pub fn run(brief: Brief) -> iced::Result {
 	};
 	iced::application(move || Window::open(brief.clone()), Window::update, Window::view)
 		.title(move |_: &Window| title.clone())
-		.theme(style::theme())
+		.theme(|_: &Window| style::theme())
 		.subscription(Window::subscription)
 		.default_font(style::ui_font())
 		.window(settings)
@@ -254,6 +264,7 @@ impl Window {
 			banners: HashMap::new(),
 			suggestion: None,
 			told: HashSet::new(),
+			look: PaletteFile::new(config_dir().join("palette.json")),
 		};
 		(window, task)
 	}
@@ -269,7 +280,10 @@ impl Window {
 	}
 
 	fn subscription(&self) -> Subscription<Message> {
-		let mut parts = vec![window::resize_events().map(|(_, size)| Message::Resized(size))];
+		let mut parts = vec![
+			window::resize_events().map(|(_, size)| Message::Resized(size)),
+			iced::time::every(PALETTE_POLL).map(|_| Message::Palette),
+		];
 		if self.animating() {
 			parts.push(window::frames().map(Message::Tick));
 		}
@@ -284,6 +298,9 @@ impl Window {
 			Message::Tick(now) => {
 				self.now = now;
 				self.entering = self.entering && !settled(self.elapsed());
+			}
+			Message::Palette => {
+				self.look.poll();
 			}
 			Message::Resized(size) => self.width = size.width,
 			Message::Live(answer) => self.live = answer.ok(),

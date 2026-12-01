@@ -30,13 +30,15 @@ use ratatui::crossterm::terminal::{
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 
+use super::fx::{Fx, Layer};
 use super::pty::Ui;
 use super::tabs::{Front, Hub};
 use super::{JocastaShell, Reply, keys, sidebar, term};
 use crate::frontier::protocol::{PluginAction, SHELL_ACTION, ShellAction};
 use crate::frontier::server::native::Native;
-use crate::frontier::tui::palette;
+use crate::frontier::tui::{PaletteFile, palette};
 use crate::shared::clock::now_ms;
+use crate::shared::paths::config_dir;
 
 /// The sidebar's width, and the narrowest terminal that has one.
 const SIDEBAR: u16 = 28;
@@ -151,6 +153,10 @@ struct App {
 	goto: Option<String>,
 	/// The window title last set.
 	title: String,
+	/// The terminal motion (0732).
+	fx: Fx,
+	/// The palette file, watched for a change (0732).
+	look: PaletteFile,
 }
 
 impl App {
@@ -205,11 +211,17 @@ impl App {
 		let dock_focus = self.dock_focus && laid.dock.is_some() && !asking;
 		crossterm::queue!(terminal.backend_mut(), BeginSynchronizedUpdate)?;
 		let shell = &mut self.shell;
+		let fx = &mut self.fx;
+		fx.begin_frame(Instant::now());
 		terminal.draw(|frame| {
 			let buf = frame.buffer_mut();
 			buf.set_style(area, Style::new().fg(palette().fg).bg(palette().bg0));
 			if laid.sidebar.width > 0 {
 				sidebar::draw(buf, laid.sidebar, &rows);
+				fx.watch_sidebar(&sidebar::watched(laid.sidebar, &rows));
+				if let Some((pane_id, label)) = sidebar::label_area(laid.sidebar, &rows) {
+					fx.watch_tab(pane_id, label, palette().bg3);
+				}
 			}
 			let mut cursor = None;
 			match &front {
@@ -229,6 +241,7 @@ impl App {
 			}
 			if let Some(dock) = laid.dock {
 				shell.draw_dock(buf, dock, dock_focus);
+				fx.watch_dock(shell.watched());
 			}
 			let hint = if self.goto.is_some() {
 				"Enter jumps · Esc cancels"
@@ -254,12 +267,16 @@ impl App {
 				usize::from(laid.status.width.saturating_sub(1)),
 				Style::new().fg(palette().fg3).bg(palette().bg1).remove_modifier(Modifier::BOLD),
 			);
+			fx.paint(buf, Layer::Surface);
 			let question = shell.asking().then(|| shell.draw_question(buf, area));
+			fx.watch_question(question.and_then(|outer| shell.question_code().map(|code| (code, outer))));
+			fx.paint(buf, Layer::Over);
 			match (question, dock_focus, cursor) {
 				(Some(_), _, _) | (None, true, _) | (None, false, None) => {}
 				(None, false, Some(position)) => frame.set_cursor_position(position),
 			}
 		})?;
+		self.fx.end_frame();
 		crossterm::queue!(terminal.backend_mut(), EndSynchronizedUpdate)?;
 		terminal.backend_mut().flush()
 	}
@@ -581,6 +598,8 @@ pub fn run(parts: Parts) -> io::Result<()> {
 		laid: first,
 		goto: None,
 		title: String::new(),
+		fx: Fx::new(),
+		look: PaletteFile::new(config_dir().join("palette.json")),
 	};
 	let result = event_loop(&mut app, &mut terminal, &rx);
 	native.left(CLIENT);
@@ -603,12 +622,13 @@ fn event_loop(app: &mut App, terminal: &mut Term, rx: &Receiver<Ui>) -> io::Resu
 	let mut dirty_since = Instant::now();
 	let mut last_output = Instant::now().checked_sub(Duration::from_secs(1)).unwrap_or_else(Instant::now);
 	let mut slow = Instant::now();
+	let mut frame = Instant::now();
 	let mut signature = String::new();
 	loop {
 		let timeout = if dirty {
 			QUIET.saturating_sub(last_output.elapsed()).min(MAX_WAIT.saturating_sub(dirty_since.elapsed()))
 		} else {
-			SLOW_TICK.saturating_sub(slow.elapsed())
+			app.fx.wait(SLOW_TICK.saturating_sub(slow.elapsed()), frame.elapsed())
 		};
 		// std's sleep is high-resolution on Windows; `recv_timeout` is not (about 15 ms steps).
 		let timeout = if dirty && !timeout.is_zero() {
@@ -677,7 +697,9 @@ fn event_loop(app: &mut App, terminal: &mut Term, rx: &Receiver<Ui>) -> io::Resu
 				})
 				.collect();
 			let seen = format!("{seen}{}", chrono::Local::now().format("%H:%M"));
-			if seen != signature || app.shell.tick() {
+			// A palette file rewritten (0732) redraws the sidebar and the dock in the new colours.
+			let restyled = app.look.poll();
+			if restyled || seen != signature || app.shell.tick() {
 				signature = seen;
 				if !dirty {
 					dirty_since = Instant::now();
@@ -685,8 +707,14 @@ fn event_loop(app: &mut App, terminal: &mut Term, rx: &Receiver<Ui>) -> io::Resu
 				dirty = true;
 			}
 		}
+		// The motion's next frame (0732): every FRAME, and only while an effect runs.
+		if !dirty && app.fx.due(frame.elapsed()) {
+			dirty_since = Instant::now();
+			dirty = true;
+		}
 		if dirty && (last_output.elapsed() >= QUIET || dirty_since.elapsed() >= MAX_WAIT) {
 			app.draw(terminal)?;
+			frame = Instant::now();
 			dirty = false;
 		}
 	}

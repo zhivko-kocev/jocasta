@@ -9,7 +9,7 @@ colors:
   fg: "#c0caf5"
   fg-2: "#a9b1d6"
   fg-3: "#8a93bf"
-  comment: "#565f89"
+  comment: "#697196"
   bright-black: "#414868"
   blue: "#7aa2f7"
   cyan: "#7dcfff"
@@ -146,7 +146,7 @@ Jocasta's work surface is its shell (0552, 0683); the only windows of its own ar
 
 The shell draws everything else with its `tokyo-night` theme (0554, 0683); omp's panes use omp's `dark-tokyo-night` (0401). The terminals inherit the Windows Terminal scheme `jocasta setup` writes from the same palette.
 
-The two terminal surfaces are coloured text only: ratatui draws plain lines of coloured runs (`src/frontier/today/view.rs`, `src/frontier/ask/view.rs`; 0634) on bg-0. There are no borders, boxes or motion; layout is lines, blank lines and the terminal's width.
+The two terminal surfaces are coloured text only: ratatui draws plain lines of coloured runs (`src/frontier/today/view.rs`, `src/frontier/ask/view.rs`; 0634) on bg-0. The question box has a border and a title; otherwise there are no boxes, and layout is lines, blank lines and the terminal's width. Motion is four effects on the windows' tokens and nothing else (0732, `docs/design.md`).
 
 ## Colors
 
@@ -215,7 +215,7 @@ A brief (`src/frontier/view/`, 0721) opens as its own window, `jocasta view <id>
 The palette file's font, else the system's sans, on the scale 12 (meta) / 13 (labels, badges, code) / 15 (prose) / 18 (section headings) / 26 (title); monospace for code, paths and diffs. Long words, paths and URLs wrap anywhere rather than overflow.
 
 ### Motion
-One curve, `cubic-bezier(0.23, 1, 0.32, 1)`, and two durations (0713): `fast` 180 ms for what appears in place (a node's entrance, a disclosure: `✓ proven`, `Show code`, `Show its code`) and `base` 220 ms for what travels or swaps (an edge drawing itself, the system switch); `motion.rs` holds both and nothing else names a duration. Only the first open moves by itself: nodes fade in and rise 4 px over 180 ms, 25 ms later per layer up to the fifth, edges draw over 220 ms from 80 ms, all settled by 305 ms; the active node's ring is still (no pulse). A system's Before / After switch moves only what changes, over 220 ms: added parts fade and grow in from 0.96, removed ones fade out, their arrows fade with them, and a second press turns it back from where it is. A press answers at once (iced has no widget scale) and nothing replays after one: an answer patches its card. Play's walk, Prev, Next and a lit map row change at once, without motion; Play paces one node every 700 ms and stops at the last. `JOCASTA_REDUCED_MOTION=1` keeps opacity only. An idle window asks for no frames.
+One curve, `cubic-bezier(0.23, 1, 0.32, 1)`, and two durations (0713): `fast` 180 ms for what appears in place (a node's entrance, a disclosure: `✓ proven`, `Show code`, `Show its code`) and `base` 220 ms for what travels or swaps (an edge drawing itself, the system switch); `src/frontier/motion_tokens.rs` holds both (the windows and the terminal share it) and nothing else names a duration. In the terminal the same tokens move four things (0732): a sidebar or dock row whose state changed fades its text in from the state's colour (`fast`), the question box fades in (`fast`), a new NEEDS YOU row sweeps in from the left (`base`), a newly chosen tab's label fades in (`fast`); `JOCASTA_REDUCED_MOTION=1` turns them off. Only the first open of a window moves by itself: nodes fade in and rise 4 px over 180 ms, 25 ms later per layer up to the fifth, edges draw over 220 ms from 80 ms, all settled by 305 ms; the active node's ring is still (no pulse). A system's Before / After switch moves only what changes, over 220 ms: added parts fade and grow in from 0.96, removed ones fade out, their arrows fade with them, and a second press turns it back from where it is. A press answers at once (iced has no widget scale) and nothing replays after one: an answer patches its card. Play's walk, Prev, Next and a lit map row change at once, without motion; Play paces one node every 700 ms and stops at the last. `JOCASTA_REDUCED_MOTION=1` keeps opacity only. An idle window asks for no frames.
 
 ## The board
 
@@ -234,5 +234,5 @@ The board (`src/frontier/view/board.rs`, 0718) is one more window in the brief w
 - **Don't** add a greeting or the Presence to `today` (0555).
 - **Don't** let Enter take a coded choice in `ask`: Allow, Merge, PR and Stop everything take their typed code (0558, 0568).
 - **Don't** fill a button in a brief window; buttons are outlined, the primary one in blue. The only solid blue ground is the picked choice in `ask`.
-- **Don't** add a theme setting; the only other look is the desktop's, through the palette file (0698).
+- **Don't** add a theme setting; the only other look is the desktop's, through the palette file (0698), which Jocasta follows when it is rewritten (0732).
 - **Don't** add a duration or a curve of its own to a brief window, loop a motion, or move something after a press that the press didn't open (0713).
