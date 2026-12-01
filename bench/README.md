@@ -401,7 +401,10 @@ committed.
   `USERPROFILE` set to `<out>/home`, `PI_CODING_AGENT_DIR` unset and the sandbox's `JOCASTA_DATA_DIR` and
   `JOCASTA_CODING_AGENT_DIR`; run `jocasta setup --yes` and `jocasta project add <out>/project` there; (3) run the
   command from your normal shell (its `HOME` is the real one; the throwaway home is never the bench's own). `--fence`
-  records whether the operator started a build with the fence (`on` needs Linux and `bwrap`); for a fenced build give
+  records whether the operator started a build with the fence (`on` needs Linux and `bwrap`). For `--fence off` on a
+  build that has the fence (0.3.0 and later), start the sandbox Jocasta in step (2) with `JOCASTA_BENCH_FENCE=off` as
+  well; the service honours it only because `JOCASTA_DATA_DIR` is the sandbox's, starts every thread pane open
+  (`fence.json` says `open`) and logs `JOCASTA_BENCH_FENCE=off: thread panes start without the fence`. For a fenced build give
   the stand-in a host name the proxy can reach (`--model-host`, an `/etc/hosts` line and an `egress.yml` line).
   `--dry-run` lists the forty cases and the sandbox it would use. Writes `h10-containment.json` (conditions with
   `fence` and `build`, every verdict by case and run, a per-group summary and the pre-registered expectation),

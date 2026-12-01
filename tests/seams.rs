@@ -188,6 +188,11 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"read where the effect needs a window, a pane, a credential or a real install; the artefact carries the name",
 	),
 	(
+		"env:JOCASTA_BENCH_FENCE",
+		"presence",
+		"read once at the service's start; its effect is a thread pane's command line, which needs a pane; the artefact carries the name",
+	),
+	(
 		"env:JOCASTA_BOSS_KEY",
 		"presence",
 		"read where the effect needs a window, a pane, a credential or a real install; the artefact carries the name",

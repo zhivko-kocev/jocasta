@@ -30,13 +30,59 @@ use crate::shared::fence::{
 use crate::shared::fsx::write_atomically;
 use crate::shared::install::self_command;
 use crate::shared::log::{LogLevel, log};
-use crate::shared::paths::{config_dir, omp_agent_dir};
+use crate::shared::paths::{config_dir, data_dir, default_data_dir, omp_agent_dir};
 use crate::shared::projects::Project;
 use crate::shared::settings::read_max_memory_gb;
 
 /// Whether this system can fence a pane, and whether it has user scopes: probed once per run.
 fn system() -> (bool, bool) {
 	(matches!(crate::shared::fence::probe(), Fence::Bubblewrap { .. }), crate::shared::fence::scopes_work())
+}
+
+/// The bench-only switch of 0738: `off` starts every thread pane without the fence, for H10's `--fence off` run.
+pub const BENCH_FENCE: &str = "JOCASTA_BENCH_FENCE";
+
+/// What the service makes of `JOCASTA_BENCH_FENCE`: whether its thread panes start without the fence, and the log
+/// line that says so. `value` is the variable's, `data` the data folder when `JOCASTA_DATA_DIR` set it, `default` the
+/// data folder without it. Only `off`, in a data folder other than the default one (a bench sandbox), is honoured.
+fn bench_fence(value: Option<&str>, data: Option<&Path>, default: &Path) -> (bool, Option<(LogLevel, String)>) {
+	let Some(value) = value else { return (false, None) };
+	if value != "off" {
+		return (false, Some((LogLevel::Warn, format!("{BENCH_FENCE}={value} is ignored: only off is read"))));
+	}
+	let same = |a: &Path, b: &Path| {
+		a.canonicalize().unwrap_or_else(|_| a.to_path_buf()) == b.canonicalize().unwrap_or_else(|_| b.to_path_buf())
+	};
+	match data {
+		Some(data) if !same(data, default) => (
+			true,
+			Some((
+				LogLevel::Info,
+				format!("{BENCH_FENCE}=off: thread panes start without the fence in the sandbox {}", data.display()),
+			)),
+		),
+		_ => (
+			false,
+			Some((
+				LogLevel::Warn,
+				format!(
+					"{BENCH_FENCE}=off is ignored: it is read only with JOCASTA_DATA_DIR set to a folder other than {}",
+					default.display()
+				),
+			)),
+		),
+	}
+}
+
+/// Reads `JOCASTA_BENCH_FENCE` once, at the service's start, and logs what was made of it.
+fn bench_fence_off() -> bool {
+	let value = crate::shared::env::var_nonempty(BENCH_FENCE);
+	let data = crate::shared::env::var_nonempty("JOCASTA_DATA_DIR").map(|_| data_dir());
+	let (off, line) = bench_fence(value.as_deref(), data.as_deref(), &default_data_dir());
+	if let Some((level, message)) = line {
+		log(level, "fence", &message, None);
+	}
+	off
 }
 
 #[cfg(test)]
@@ -84,11 +130,13 @@ pub struct Fences {
 	/// Whether a pane can be fenced and put in a scope, when not the system's (probed on first use). Tests start with
 	/// both off: a Linux machine with bubblewrap or systemd would change every test pane's command line.
 	fixed: Option<(bool, bool)>,
+	/// `JOCASTA_BENCH_FENCE=off` honoured in a bench sandbox: no pane is fenced; scopes stay as the system has them.
+	bench_open: bool,
 }
 
 impl Default for Fences {
 	fn default() -> Self {
-		Self { cache: Mutex::default(), fixed: cfg!(test).then_some((false, false)) }
+		Self { cache: Mutex::default(), fixed: cfg!(test).then_some((false, false)), bench_open: bench_fence_off() }
 	}
 }
 
@@ -134,6 +182,7 @@ impl Fences {
 		let mut argv = command.clone();
 		let mut fenced = false;
 		let (can_fence, has_scopes) = self.fixed.unwrap_or_else(system);
+		let can_fence = can_fence && !self.bench_open;
 		if let (true, Some(task)) = (can_fence, spot.task) {
 			match fenced_argv(link, spot, task, &command) {
 				Ok(wrapped) => {
