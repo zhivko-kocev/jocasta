@@ -33,6 +33,7 @@ use crate::frontier::server::stop_sequence::{
 };
 use crate::frontier::server::surface::Surface;
 use crate::frontier::server::thread_keys::{ActionService, KeyParts, ThreadKeys};
+#[cfg(not(test))]
 use crate::frontier::view::BriefWindows;
 use crate::shared::credentials::{calendar_secret, gmail_secret, jira_secret, take_calendar_env, take_source_envs};
 use crate::shared::errors::Result;
@@ -399,6 +400,27 @@ fn changes_of(shell: Arc<Native>) -> Changed {
 	Arc::new(move || shell.herdr_changed())
 }
 
+/// How briefs reach him when the caller gives no way: their own windows.
+#[cfg(not(test))]
+fn default_briefs() -> Arc<dyn BriefLinks> {
+	Arc::new(BriefWindows)
+}
+
+/// In tests no window opens: `<this program>` is the test binary there, and `view <id>` would run its tests again,
+/// detached, after the run ends.
+#[cfg(test)]
+fn default_briefs() -> Arc<dyn BriefLinks> {
+	struct NoWindows;
+	impl BriefLinks for NoWindows {
+		fn url(&self, id: &str) -> String {
+			format!("jocasta:brief/{id}")
+		}
+		fn open(&self, _id: &str) {}
+		fn open_board(&self) {}
+	}
+	Arc::new(NoWindows)
+}
+
 /// The service over a new catalog, with the options that pass through and the server's own seams in place.
 fn build_service(
 	options: &mut ServerOptions,
@@ -415,7 +437,7 @@ fn build_service(
 	service.herdr_changed = shell.map(changes_of);
 	service.confirm = Some(confirm.unwrap_or_else(|| allow_box(Arc::clone(&asking.question))));
 	service.ask = Some(Arc::clone(&asking.question));
-	service.briefs = Some(given.unwrap_or_else(|| Arc::new(BriefWindows)));
+	service.briefs = Some(given.unwrap_or_else(default_briefs));
 	let catalog: SharedCatalog = Arc::new(Mutex::new(open_catalog()?));
 	Ok((JocastaService::new(catalog, service)?, asking))
 }
