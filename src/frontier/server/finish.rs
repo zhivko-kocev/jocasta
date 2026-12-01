@@ -13,7 +13,7 @@ use crate::frontier::server::change_surface::{self, Surface};
 use crate::frontier::server::context::{Finishing, Link};
 use crate::frontier::server::day::Landing;
 use crate::frontier::server::doors::{Cleared, Crossing, Leaving, Refusal, UNTESTED_NOTE, refuse_secret};
-use crate::frontier::server::journal::{About, about_thread};
+use crate::frontier::server::journal::{About, WaitedFor, about_thread};
 use crate::frontier::server::reading::reading;
 use crate::frontier::server::review_flow::{TestState, Tested};
 use crate::frontier::server::status::FileReads;
@@ -718,9 +718,13 @@ impl Finisher {
 		Some(GhRun { code: run.code, out: format!("{}{}", run.stdout, run.stderr).trim().to_owned() })
 	}
 
-	/// The `finished` journal line (0688): how, what it cost and how long since its task began.
+	/// The `finished` journal line (0688): how, what it cost and how long since its task began; a ready review it waited
+	/// on him with is answered first (`waited`, 0749).
 	async fn journal_finished(&self, thread: &ThreadRef, t: &Thread, mode: &str) {
 		let c = self.link.ctx();
+		if let Some((what, since)) = thread.with(|open| open.answered(&[WaitedFor::Review])) {
+			c.journal.waited(t, what, since);
+		}
 		let cost = c.status.spend_of(thread).await;
 		let wall = t.task.as_ref().map(|task| now_ms() - task.created_at);
 		let mut fields = json!({ "mode": mode, "cost_usd": cost, "wall_ms": wall });

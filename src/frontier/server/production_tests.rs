@@ -176,6 +176,9 @@ fn the_weeks_numbers_come_from_the_journal_lines_inside_the_window_only() {
 			doors_passed: 2,
 			doors_refused: 2,
 			doors_overridden: 1,
+			plan_rejected: 0,
+			top_cause: Some(("sent back", 2)),
+			waited_median_ms: None,
 		}
 	);
 	let rows = numbers.rows();
@@ -192,4 +195,49 @@ fn the_weeks_numbers_come_from_the_journal_lines_inside_the_window_only() {
 	assert_eq!(empty.rows()[5].1, "not known");
 	assert_eq!(empty.rows()[9].1, "not known");
 	assert_eq!(empty.rows()[10].1, "0 passed, 0 refused, 0 overridden");
+}
+
+#[test]
+fn the_top_cause_is_the_most_frequent_of_stuck_over_budget_sent_back_and_plan_rejected() {
+	let from = NOW - 7 * 24 * HOUR;
+	let at = from + HOUR;
+	let lines = vec![
+		line(at, "stuck", "t-1", serde_json::json!({ "gate": "quick" })),
+		line(at, "plan_rejected", "t-1", serde_json::json!({})),
+		line(at, "plan_rejected", "t-2", serde_json::json!({})),
+		line(at, "plan_rejected", "t-2", serde_json::json!({})),
+		line(at, "over_budget", "t-3", serde_json::json!({})),
+		line(at, "over_budget", "t-3", serde_json::json!({})),
+	];
+	let numbers = weekly_numbers(&lines, from, NOW);
+	assert_eq!(numbers.plan_rejected, 3);
+	assert_eq!(numbers.top_cause, Some(("plan rejected", 3)));
+	assert!(numbers.rows().contains(&("Top cause".to_owned(), "plan rejected (3)".to_owned())));
+	// A tie goes to the first in the order stuck, over budget, sent back, plan rejected.
+	let tied = [lines[0].clone(), lines[4].clone()];
+	assert_eq!(weekly_numbers(&tied, from, NOW).top_cause, Some(("stuck", 1)));
+	let empty = weekly_numbers(Vec::<String>::new(), from, NOW).rows();
+	assert!(empty.contains(&("Top cause".to_owned(), "none".to_owned())));
+}
+
+#[test]
+fn waited_on_you_is_the_median_of_the_weeks_waited_lines() {
+	let from = NOW - 7 * 24 * HOUR;
+	let at = from + HOUR;
+	let waited = |ms: i64, what: &str| line(at, "waited", "t-1", serde_json::json!({ "ms": ms, "for": what }));
+	let lines = vec![
+		waited(30_000, "question"),
+		waited(90_000, "plan"),
+		waited(600_000, "review"),
+		waited(5_000, "allow"),
+		// Outside the window.
+		line(NOW + HOUR, "waited", "t-9", serde_json::json!({ "ms": 99_000_000, "for": "plan" })),
+	];
+	let numbers = weekly_numbers(&lines, from, NOW);
+	assert_eq!(numbers.waited_median_ms, Some(60_000.0));
+	assert!(numbers.rows().contains(&("Waited on you, median".to_owned(), "1 min".to_owned())));
+	let short = weekly_numbers(&lines[..1], from, NOW).rows();
+	assert!(short.contains(&("Waited on you, median".to_owned(), "30 s".to_owned())));
+	let empty = weekly_numbers(Vec::<String>::new(), from, NOW).rows();
+	assert!(empty.contains(&("Waited on you, median".to_owned(), "none".to_owned())));
 }

@@ -18,14 +18,15 @@ use futures_util::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::frontier::server::allow::Confirmation;
+use crate::frontier::server::allow::{Confirmation, his_answer};
 use crate::frontier::server::context::Link;
 use crate::frontier::server::egress::Subject;
 use crate::frontier::server::egress_fence::FenceHooks;
 use crate::frontier::server::egress_list::{EGRESS_FILE, allow_host};
-use crate::frontier::server::journal::About;
+use crate::frontier::server::journal::{About, WaitedFor};
 use crate::frontier::server::task_file::{TaskRecord, task_dir};
 use crate::frontier::server::wording::Door;
+use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
 use crate::shared::fence::{
 	Fence, Places, bwrap_argv, cgroup_memory_gb, inside_argv, sanitize_unit, scope_active, scope_argv,
@@ -241,6 +242,7 @@ impl FenceHooks for Hooks {
 
 	fn ask(&self, host: &str) -> BoxFuture<'static, ()> {
 		let (link, title, host) = (self.link.clone(), self.title.clone(), host.to_owned());
+		let (project, task) = (self.project.clone(), self.task.clone());
 		Box::pin(async move {
 			let file = config_dir().join(EGRESS_FILE);
 			let ask = Confirmation {
@@ -250,7 +252,14 @@ impl FenceHooks for Hooks {
 					file.display()
 				),
 			};
-			if link.ctx().allow.ask(&ask, "the host stays refused", Door::Key).await.is_ok()
+			let since = now_ms();
+			let asked = link.ctx().allow.ask(&ask, "the host stays refused", Door::Key).await;
+			// His answer about the thread's host is a wait it had on him (0749).
+			if his_answer(&asked) {
+				let about = About { project: &project, thread: Some(&task) };
+				link.ctx().journal.waited_about(about, WaitedFor::Allow, since);
+			}
+			if asked.is_ok()
 				&& let Err(error) = allow_host(&file, &host)
 			{
 				log(LogLevel::Warn, "fence", &format!("{host} wasn't added to {}: {error}", file.display()), None);

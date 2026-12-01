@@ -13,9 +13,9 @@ use serde_json::{Value, json};
 
 use crate::frontier::server::bridge::PaneAgent;
 use crate::frontier::server::helpers::{
-	BRIEF, TestServer, ThreadOptions, append_proposal, boss_idle, boss_lines, boss_pane, call, commit_in, demo_project,
-	handoff_entry, plan_mode_file, proposed_plan_file, review, sh, start_test_server_with, start_thread, to_handoff,
-	until, until_async, with_server,
+	BRIEF, Msg, TestServer, ThreadOptions, append_proposal, boss_idle, boss_lines, boss_pane, call, commit_in,
+	demo_project, handoff_entry, plan_mode_file, proposed_plan_file, review, session_file, sh, start_test_server_with,
+	start_thread, to_handoff, until, until_async, with_server,
 };
 use crate::frontier::server::server::ServerOptions;
 use crate::frontier::server::status::Busy;
@@ -88,6 +88,28 @@ fn plan_mode_entry(id: &str) -> Value {
 	json!({"type": "mode_change", "id": id, "mode": "plan", "data": {"planFilePath": "local://readme-line-plan.md"}})
 }
 
+/// The journal's lines of `kind`.
+fn journaled(kind: &str) -> Vec<Value> {
+	std::fs::read_to_string(crate::shared::paths::data_dir().join("journal.jsonl"))
+		.unwrap_or_default()
+		.lines()
+		.map(|line| serde_json::from_str::<Value>(line).unwrap())
+		.filter(|line| line["kind"] == kind)
+		.collect()
+}
+
+/// The journal's `waited` lines for `what` (0749).
+fn waited(what: &str) -> Vec<Value> {
+	journaled("waited").into_iter().filter(|line| line["for"] == what).collect()
+}
+
+/// `line` points into the session `file` (0749): its name, and an offset no bigger than the file is now.
+fn assert_points_into(line: &Value, file: &Path) {
+	assert_eq!(line["session"], json!(file.file_name().unwrap().to_str().unwrap()), "{line}");
+	let offset = line["offset"].as_u64().unwrap_or_else(|| panic!("an offset: {line}"));
+	assert!(offset > 0 && offset <= std::fs::metadata(file).unwrap().len(), "{line}");
+}
+
 fn fresh_pane(herdr: &FakeSurface) -> String {
 	herdr
 		.state()
@@ -139,6 +161,15 @@ async fn b1_a_plan_omp_writes_after_herdrs_idle_event_is_still_plan_ready_and_th
 			said(&server, finished) == 1
 		})
 		.await;
+		// He sent the plan back: the journal says so, with how long it waited on him, each line pointing into its
+		// session (0749).
+		let rejected = journaled("plan_rejected");
+		assert_eq!(rejected.len(), 1);
+		assert_points_into(&rejected[0], &file);
+		let waits = waited("plan");
+		assert_eq!(waits.len(), 1);
+		assert!(waits[0]["ms"].as_i64().is_some_and(|ms| ms >= 0), "{}", waits[0]);
+		assert_points_into(&waits[0], &file);
 		append_proposal(&file);
 		let before = typed(&server.herdr, &pane_id).len();
 		let reply = call(&server, "thread_send", &json!({ "thread": "Readme line", "text": "Carry on and show him a plan." })).await;
@@ -414,6 +445,8 @@ async fn p6_b6_a_reviewed_thread_counts_in_the_close_question_as_on_the_hud_work
 		// The boss relays his word into the reviewed thread.
 		let sent = call(&server, "thread_send", &json!({ "thread": "Readme line", "text": "Fix the conflict." })).await;
 		assert_eq!(sent.text, "Sent to demo/Readme line.");
+		// The send ends its review's wait on him (0749).
+		assert_eq!(waited("review").len(), 1);
 		server.herdr.set_state(&pane_id, AgentState::Working, None, true);
 		let relayed = "[event] demo/Readme line — at work again on its reviewed work, after your thread_send · offer once to save a lesson if he rejected that work";
 		until(|| {
@@ -441,6 +474,8 @@ async fn p6_b6_a_reviewed_thread_counts_in_the_close_question_as_on_the_hud_work
 			said(&server, "[event] demo/Readme line — he sent its reviewed work back · offer once to save a lesson") == 1
 		})
 		.await;
+		// Work he started himself ends the next review's wait on him too (0749).
+		assert_eq!(waited("review").len(), 2);
 	})
 	.await;
 }
@@ -501,6 +536,11 @@ async fn p8_a_plan_ready_line_still_waiting_for_the_boss_is_dropped_once_he_appr
 		append_entry(&file, &json!({ "type": "mode_change", "id": "m4", "mode": "none" }));
 		server.herdr.set_state(&pane_id, AgentState::Working, None, true);
 		until(|| busy(&server).awaiting == 0).await;
+		// His approval ends the plan's wait on him; nothing was rejected (0749).
+		let waits = waited("plan");
+		assert_eq!(waits.len(), 1);
+		assert_points_into(&waits[0], &file);
+		assert!(journaled("plan_rejected").is_empty());
 		server.herdr.state().prompt_refused = None;
 		boss_idle(&server);
 		// A later line reaches the boss: any plan line still waiting would have gone with or before it.
@@ -508,6 +548,32 @@ async fn p8_a_plan_ready_line_still_waiting_for_the_boss_is_dropped_once_he_appr
 		until(|| boss_lines(&server).iter().any(|l| l.starts_with("[event] demo/Readme line — finished its turn")))
 			.await;
 		assert!(boss_lines(&server).iter().all(|l| !l.contains("plan ready")));
+	})
+	.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn his_answer_to_a_threads_question_is_journaled_as_its_wait_on_him_pointing_into_its_session_0749() {
+	let j = temp_jocasta();
+	demo_project(j.root(), "demo").await;
+	let options = ServerOptions { agent_wait_ms: Some(10_000), ..ServerOptions::default() };
+	with_server(options, |server| async move {
+		server.herdr.set_state(&boss_pane(&server.herdr).unwrap(), AgentState::Idle, None, true);
+		let started = start_thread(&server, ThreadOptions::default()).await;
+		let pane_id = started.pane_id;
+		let file = session_file(&started.path, &[Msg::new("Which format?", 0.5).ask("CSV or JSON?")]);
+		server.herdr.set_state(&pane_id, AgentState::Working, Some(path_text(&file)), true);
+		server.herdr.set_state(&pane_id, AgentState::Blocked, Some(path_text(&file)), true);
+		until(|| busy(&server).awaiting == 1).await;
+		assert!(waited("question").is_empty(), "not before his answer");
+		// He answers: the thread works again.
+		server.herdr.set_state(&pane_id, AgentState::Working, None, true);
+		until(|| waited("question").len() == 1).await;
+		let line = &waited("question")[0];
+		assert!(line["ms"].as_i64().is_some_and(|ms| ms >= 0), "{line}");
+		assert!(line["thread"].is_string(), "{line}");
+		assert_points_into(line, &file);
+		assert!(waited("plan").is_empty());
 	})
 	.await;
 }

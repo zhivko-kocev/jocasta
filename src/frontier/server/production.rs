@@ -32,6 +32,11 @@ fn duration(ms: f64) -> String {
 	if hours % 24 == 0 { format!("{days} d") } else { format!("{days} d {} h", hours % 24) }
 }
 
+/// A wait on him as `40 s` under a minute, else as [`duration`] says it.
+fn wait_said(ms: f64) -> String {
+	if ms < 60_000.0 { format!("{} s", (ms / 1000.0).floor() as i64) } else { duration(ms) }
+}
+
 /// `value.toFixed(2)` for a value of 0 or more: JavaScript rounds an exact tie up, Rust's formatting to even.
 fn to_fixed(value: f64) -> String {
 	let eighths = value * 8.0;
@@ -122,6 +127,13 @@ pub struct WeeklyNumbers {
 	pub doors_passed: usize,
 	pub doors_refused: usize,
 	pub doors_overridden: usize,
+	/// `plan_rejected` lines (0749).
+	pub plan_rejected: usize,
+	/// The most frequent of the `stuck`, `over_budget`, `sent_back` and `plan_rejected` lines, with its count; the first
+	/// in that order on a tie, none when the week had none (0749).
+	pub top_cause: Option<(&'static str, usize)>,
+	/// Median of the `waited` lines' `ms`: how long a thread waited on him (0749).
+	pub waited_median_ms: Option<f64>,
 }
 
 /// `numerator` of `denominator` as `3 of 12 (25%)`, `none` for no denominator.
@@ -161,18 +173,25 @@ impl WeeklyNumbers {
 					self.doors_passed, self.doors_refused, self.doors_overridden
 				),
 			),
+			(
+				"Top cause".to_owned(),
+				self.top_cause.map_or_else(|| "none".to_owned(), |(cause, count)| format!("{cause} ({count})")),
+			),
+			("Waited on you, median".to_owned(), self.waited_median_ms.map_or_else(|| "none".to_owned(), wait_said)),
 		]
 	}
 }
 
 /// The numbers of the journal's `lines` whose `at` is in `from_ms..to_ms` (0688): threads finished, the gate-fail rate,
 /// the sent-back rate (threads sent back over threads with a review ready), the `stuck` and `over_budget` counts and the
-/// median and total cost and median wall time of what finished. A line that isn't JSON or has no `at` is skipped.
+/// median and total cost and median wall time of what finished; the top cause and the median wait on him (0749). A line
+/// that isn't JSON or has no `at` is skipped.
 pub fn weekly_numbers<S: AsRef<str>>(lines: impl IntoIterator<Item = S>, from_ms: i64, to_ms: i64) -> WeeklyNumbers {
 	let mut numbers = WeeklyNumbers::default();
 	let (mut costs, mut walls): (Vec<f64>, Vec<f64>) = (Vec::new(), Vec::new());
 	let (mut sent_back, mut reviewed): (HashSet<String>, HashSet<String>) = (HashSet::new(), HashSet::new());
 	let mut merged_costs: Vec<f64> = Vec::new();
+	let (mut sent_back_lines, mut waits): (usize, Vec<f64>) = (0, Vec::new());
 	for line in lines {
 		let Ok(value) = serde_json::from_str::<Value>(line.as_ref()) else { continue };
 		let in_week = value.get("at").and_then(Value::as_i64).is_some_and(|at| (from_ms..to_ms).contains(&at));
@@ -205,6 +224,7 @@ pub fn weekly_numbers<S: AsRef<str>>(lines: impl IntoIterator<Item = S>, from_ms
 				numbers.gates_failed += usize::from(value.get("exit").and_then(Value::as_i64) != Some(0));
 			}
 			"sent_back" => {
+				sent_back_lines += 1;
 				sent_back.insert(thread);
 			}
 			"review_ready" => {
@@ -212,6 +232,8 @@ pub fn weekly_numbers<S: AsRef<str>>(lines: impl IntoIterator<Item = S>, from_ms
 			}
 			"stuck" => numbers.stuck += 1,
 			"over_budget" => numbers.over_budget += 1,
+			"plan_rejected" => numbers.plan_rejected += 1,
+			"waited" => waits.extend(value.get("ms").and_then(Value::as_f64)),
 			_ => {}
 		}
 	}
@@ -226,6 +248,19 @@ pub fn weekly_numbers<S: AsRef<str>>(lines: impl IntoIterator<Item = S>, from_ms
 	}
 	if !merged_costs.is_empty() {
 		numbers.merged_cost_mean = Some(merged_costs.iter().sum::<f64>() / merged_costs.len() as f64);
+	}
+	let causes = [
+		("stuck", numbers.stuck),
+		("over budget", numbers.over_budget),
+		("sent back", sent_back_lines),
+		("plan rejected", numbers.plan_rejected),
+	];
+	numbers.top_cause = causes.into_iter().filter(|(_, count)| *count > 0).fold(None, |top, cause| match top {
+		Some((_, most)) if most >= cause.1 => top,
+		_ => Some(cause),
+	});
+	if !waits.is_empty() {
+		numbers.waited_median_ms = Some(median(&waits));
 	}
 	numbers
 }

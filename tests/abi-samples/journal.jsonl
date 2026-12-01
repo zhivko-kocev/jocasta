@@ -1,6 +1,9 @@
 {"at":1764590400000,"kind":"thread_started","project":"acme","thread":"t-7","heavy":false,"budget":75}
 {"at":1764590400001,"kind":"gate","project":"acme","depth":"quick","command":"mise run quick","exit":0,"ms":4200,"tree":"4b825dc6"}
-{"at":1764590400002,"kind":"turn","project":"acme","thread":"t-7","n":1,"tree":"4b825dc6","base":"9fceb02d","files":2,"added":14,"deleted":3}
-{"at":1764590400003,"kind":"report","project":"acme","thread":"t-7","outcome":"done"}
-{"at":1764590400004,"kind":"review_ready","project":"acme","thread":"t-7","notes":2,"blocking":0}
-{"at":1764590400005,"kind":"finished","project":"acme","thread":"t-7","mode":"merge","cost_usd":1.2,"wall_ms":900000}
+{"at":1764590400002,"kind":"plan_rejected","project":"acme","thread":"t-7","session":"2026-12-01_0a1b2c3d.jsonl","offset":18204}
+{"at":1764590400003,"kind":"waited","project":"acme","thread":"t-7","ms":95000,"for":"plan","session":"2026-12-01_0a1b2c3d.jsonl","offset":18204}
+{"at":1764590400004,"kind":"turn","project":"acme","thread":"t-7","n":1,"tree":"4b825dc6","base":"9fceb02d","files":2,"added":14,"deleted":3,"session":"2026-12-01_0a1b2c3d.jsonl","offset":52377}
+{"at":1764590400005,"kind":"report","project":"acme","thread":"t-7","outcome":"done","session":"2026-12-01_0a1b2c3d.jsonl","offset":53010}
+{"at":1764590400006,"kind":"review_ready","project":"acme","thread":"t-7","notes":2,"blocking":0,"session":"2026-12-01_0a1b2c3d.jsonl","offset":61442}
+{"at":1764590400007,"kind":"waited","project":"acme","thread":"t-7","ms":1260000,"for":"review","session":"2026-12-01_0a1b2c3d.jsonl","offset":61442}
+{"at":1764590400008,"kind":"finished","project":"acme","thread":"t-7","mode":"merge","cost_usd":1.2,"wall_ms":900000}

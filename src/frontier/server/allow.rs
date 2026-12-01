@@ -57,6 +57,16 @@ impl From<AskError> for Error {
 	}
 }
 
+/// Whether `asked` was his answer (0749): Allow, or Deny he pressed; a timeout, wrong codes, a closed popup or a
+/// stopping service are not.
+pub fn his_answer(asked: &std::result::Result<(), AskError>) -> bool {
+	match asked {
+		Ok(()) => true,
+		Err(AskError::Denied(denied)) => denied.chose,
+		Err(AskError::Refused(_)) => false,
+	}
+}
+
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 	mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }

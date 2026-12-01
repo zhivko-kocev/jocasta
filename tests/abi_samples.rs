@@ -178,11 +178,13 @@ fn brief_spec() -> Value {
 	})
 }
 
-/// `journal.jsonl` ("journal 1"): a thread's lines from its start to its finish, and a project's.
+/// `journal.jsonl` ("journal 1"): a thread's lines from its start to its finish, and a project's. Lines about a thread
+/// whose session is known point into it (`session`, `offset`); his answers are `waited` lines (0749).
 fn journal() -> String {
 	let thread = About { project: "acme", thread: Some("t-7") };
 	let project = About::project("acme");
 	let line = |at, kind, about, fields| journal_line(at, kind, about, fields).to_string();
+	let session = "2026-12-01_0a1b2c3d.jsonl";
 	lines(&[
 		line(AT, "thread_started", thread, json!({ "heavy": false, "budget": 75 })),
 		line(
@@ -191,15 +193,31 @@ fn journal() -> String {
 			project,
 			json!({ "depth": "quick", "command": "mise run quick", "exit": 0, "ms": 4200, "tree": "4b825dc6" }),
 		),
+		line(AT + 2, "plan_rejected", thread, json!({ "session": session, "offset": 18_204 })),
+		line(AT + 3, "waited", thread, json!({ "ms": 95_000, "for": "plan", "session": session, "offset": 18_204 })),
 		line(
-			AT + 2,
+			AT + 4,
 			"turn",
 			thread,
-			json!({ "n": 1, "tree": "4b825dc6", "base": "9fceb02d", "files": 2, "added": 14, "deleted": 3 }),
+			json!({
+				"n": 1, "tree": "4b825dc6", "base": "9fceb02d", "files": 2, "added": 14, "deleted": 3,
+				"session": session, "offset": 52_377
+			}),
 		),
-		line(AT + 3, "report", thread, json!({ "outcome": "done" })),
-		line(AT + 4, "review_ready", thread, json!({ "notes": 2, "blocking": 0 })),
-		line(AT + 5, "finished", thread, json!({ "mode": "merge", "cost_usd": 1.2, "wall_ms": 900_000 })),
+		line(AT + 5, "report", thread, json!({ "outcome": "done", "session": session, "offset": 53_010 })),
+		line(
+			AT + 6,
+			"review_ready",
+			thread,
+			json!({ "notes": 2, "blocking": 0, "session": session, "offset": 61_442 }),
+		),
+		line(
+			AT + 7,
+			"waited",
+			thread,
+			json!({ "ms": 1_260_000, "for": "review", "session": session, "offset": 61_442 }),
+		),
+		line(AT + 8, "finished", thread, json!({ "mode": "merge", "cost_usd": 1.2, "wall_ms": 900_000 })),
 	])
 }
 

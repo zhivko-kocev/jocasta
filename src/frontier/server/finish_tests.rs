@@ -1102,6 +1102,19 @@ fn pair(door: &str, verdict: &str) -> (String, String) {
 	(door.to_owned(), verdict.to_owned())
 }
 
+/// How many `waited` lines of the journal waited `for` it, each about a thread with its `ms` (0749).
+fn waited_lines(what: &str) -> usize {
+	let text = fs::read_to_string(crate::shared::paths::data_dir().join("journal.jsonl")).unwrap_or_default();
+	text.lines()
+		.map(|line| serde_json::from_str::<Value>(line).unwrap())
+		.filter(|line| line["kind"] == "waited" && line["for"] == what)
+		.inspect(|line| {
+			assert!(line["thread"].is_string(), "{line}");
+			assert!(line["ms"].as_i64().is_some_and(|ms| ms >= 0), "{line}");
+		})
+		.count()
+}
+
 /// How many times the stand-in's `verify` ran.
 fn verify_runs(dir: &TempDir) -> usize {
 	fs::read_to_string(dir.path().join("ctl").join("runs")).map_or(0, |text| text.lines().count())
@@ -1124,6 +1137,7 @@ async fn a_merge_of_a_tree_whose_checks_fail_is_refused_and_asks_one_untested_bo
 	assert!(asks[0].detail.starts_with(&format!("Finish: the checks fail on {sha}:")), "{}", asks[0].detail);
 	assert!(asks[0].detail.contains("squash-merge branch feature/readme-line (1 commit)"), "{}", asks[0].detail);
 	assert_eq!(door_lines(), [pair("merge", "failed")]);
+	assert_eq!(waited_lines("allow"), 1, "his Deny is his answer: the thread waited on him (0749)");
 	w.assert_in_place();
 
 	// The same tree is refused without asking again, with no Deny line of its own.
@@ -1154,6 +1168,7 @@ async fn his_allow_at_the_door_merges_the_untested_tree_in_one_box_and_the_commi
 	assert_eq!(asks.len(), 1, "his Allow at the door is his Allow for the merge");
 	assert_eq!(asks[0].message, "Merge untested demo/Readme line?");
 	assert_eq!(door_lines(), [pair("merge", "overridden")]);
+	assert_eq!(waited_lines("allow"), 1, "his Allow is his answer: the thread waited on him (0749)");
 	let message = sh(&w.main, &["log", "-1", "--format=%b"]);
 	let trailers: Vec<&str> = message.trim_end().rsplit("\n\n").next().unwrap().lines().collect();
 	assert!(trailers[0].starts_with("Jocasta-Thread: "), "{message}");

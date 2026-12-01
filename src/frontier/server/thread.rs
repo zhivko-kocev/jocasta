@@ -10,6 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use crate::frontier::protocol::ThreadState;
 use crate::frontier::server::checks::CheckSpec;
 use crate::frontier::server::context::Shared;
+use crate::frontier::server::journal::WaitedFor;
 use crate::frontier::server::review_proof::ReviewProof;
 use crate::frontier::server::sessions::TestsResult;
 use crate::frontier::server::surface::AgentState;
@@ -181,6 +182,9 @@ pub struct Thread {
 	/// Its review is ready and its handoff is written: it sleeps once its omp is idle (0676). Cleared when it works or
 	/// wakes again.
 	pub sleep_when_idle: bool,
+	/// What it waits on him for and since when (0749): a plan, a question or its ready review. His answer ends it with a
+	/// `waited` line of the journal.
+	pub waits_on_him: Option<(WaitedFor, i64)>,
 }
 
 /// A thread shared between the parts: see the module's note.
@@ -225,7 +229,20 @@ impl Thread {
 			stuck: None,
 			budget_asked: false,
 			sleep_when_idle: false,
+			waits_on_him: None,
 		}
+	}
+
+	/// It begins to wait on him for `what` now (0749), unless it already waits on him.
+	pub fn wait_on_him(&mut self, what: WaitedFor) {
+		if self.waits_on_him.is_none() {
+			self.waits_on_him = Some((what, chrono::Utc::now().timestamp_millis()));
+		}
+	}
+
+	/// He answered: the wait it held, when it was one of `answered`, ended and taken (0749).
+	pub fn answered(&mut self, answered: &[WaitedFor]) -> Option<(WaitedFor, i64)> {
+		self.waits_on_him.take_if(|(what, _)| answered.contains(what))
 	}
 }
 

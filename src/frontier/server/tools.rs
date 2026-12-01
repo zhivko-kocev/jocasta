@@ -21,6 +21,7 @@ use crate::frontier::server::bridge::Deliver;
 use crate::frontier::server::brief_actions;
 use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::history::{HISTORY_SEARCH, HistoryEntry, add_history, history_answer, search_history};
+use crate::frontier::server::journal::WaitedFor;
 use crate::frontier::server::lessons::ensure_lessons_skill;
 use crate::frontier::server::report::{REPORT_RESULT, ReportedDecision, ThreadReport, parse_report};
 use crate::frontier::server::review_notes::{
@@ -767,6 +768,10 @@ impl Tools {
 		thread.with(|t| {
 			if t.review.as_ref().is_some_and(|review| review.result.is_some()) {
 				self.c.journal.thread("sent_back", t, json!({}));
+			}
+			// His answer to its ready review (0749).
+			if let Some((what, since)) = t.answered(&[WaitedFor::Review]) {
+				self.c.journal.waited(t, what, since);
 			}
 		});
 		let pane_id = thread.with(|t| {

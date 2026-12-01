@@ -24,7 +24,7 @@ use crate::frontier::server::change_surface;
 use crate::frontier::server::checks::{CheckRun, CheckSpec, How, gate_reply, short_tree};
 use crate::frontier::server::context::{Calls, Link, ServiceContext};
 use crate::frontier::server::human_file;
-use crate::frontier::server::journal::About;
+use crate::frontier::server::journal::{About, WaitedFor};
 use crate::frontier::server::mise::{Found, Mise, mise_env, mise_task_among, skipped_said, trust_copies};
 use crate::frontier::server::report::{ReportedTest, report_line};
 use crate::frontier::server::review_notes::{NoteCounts, ReviewNotes, head_of, review_file};
@@ -546,6 +546,7 @@ impl ReviewFlow {
 		let found = self.found(thread).await?;
 		thread.with(|t| {
 			c.journal.thread("review_ready", t, json!({ "notes": found.notes, "blocking": found.blocking }));
+			t.wait_on_him(WaitedFor::Review);
 		});
 		let said = self.record_result(thread, &found)?;
 		let counted = format!("done and reviewed: {said}");

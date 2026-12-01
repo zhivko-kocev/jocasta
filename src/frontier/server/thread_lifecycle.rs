@@ -14,6 +14,7 @@ use crate::frontier::protocol::{ServerMessage, ThreadState, ToastLevel, ToastPri
 use crate::frontier::server::bridge::Deliver;
 use crate::frontier::server::context::{Link, ServiceContext};
 use crate::frontier::server::events::Holds;
+use crate::frontier::server::journal::WaitedFor;
 use crate::frontier::server::pane_launch::Respawn;
 use crate::frontier::server::sessions::SessionStats;
 use crate::frontier::server::surface::{AgentState, PaneInfo};
@@ -303,6 +304,10 @@ impl ThreadLifecycle {
 				if let Some(plan) = &mut t.plan {
 					plan.awaiting = None;
 				}
+				// His answer to its plan or its question (0749).
+				if let Some((what, since)) = t.answered(&[WaitedFor::Plan, WaitedFor::Question]) {
+					ctx.journal.waited(t, what, since);
+				}
 			});
 		}
 		self.note_approval(&thread, stats.as_ref());
@@ -340,11 +345,13 @@ impl ThreadLifecycle {
 		Ok(Some(stats))
 	}
 
-	/// He sent its plan back from Plan Review (0471): the boss offers once to keep what he corrected.
+	/// He sent its plan back from Plan Review (0471): the boss offers once to keep what he corrected, and the journal
+	/// says `plan_rejected` (0749).
 	async fn plan_sent_back(&self, thread: &ThreadRef, stats: &SessionStats) {
 		let sent_back = stats.plan_sent_back as usize;
 		let offer = thread.with(|t| sent_back > t.plan.as_ref().and_then(|plan| plan.sent_back).unwrap_or(sent_back));
 		if offer {
+			thread.with(|t| self.link.ctx().journal.thread("plan_rejected", t, serde_json::json!({})));
 			let said = format!("he sent its plan back{LESSON_OFFER}");
 			self.link.ctx().events.thread(thread, &said, ToastPriority::Normal, None).await;
 		}
@@ -445,6 +452,12 @@ impl ThreadLifecycle {
 			(t.phase == Phase::Task).then_some(sent_at >= at)
 		});
 		if let Some(relayed) = relayed {
+			// His answer to its ready review (0749).
+			thread.with(|t| {
+				if let Some((what, since)) = t.answered(&[WaitedFor::Review]) {
+					self.link.ctx().journal.waited(t, what, since);
+				}
+			});
 			let said = if relayed {
 				format!(
 					"at work again on its reviewed work, after your thread_send{LESSON_OFFER} if he rejected that work"
@@ -469,6 +482,7 @@ impl ThreadLifecycle {
 		let ctx = self.link.ctx();
 		let (pane_id, subject, project_id) = thread.with(|t| {
 			show(t, ThreadState::Blocked);
+			t.wait_on_him(WaitedFor::Question);
 			(t.pane_id.clone(), subject(t), t.project.id.clone())
 		});
 		let question = stats.and_then(|stats| stats.question.as_deref());
@@ -600,6 +614,7 @@ impl ThreadLifecycle {
 			own.awaiting = Some(plan.to_owned());
 			own.proposed = Some(PlanProposed { title: plan.to_owned(), file: file.map(Into::into) });
 			show(t, ThreadState::Blocked);
+			t.wait_on_him(WaitedFor::Plan);
 			(t.pane_id.clone(), subject(t), t.project.id.clone())
 		});
 		ctx.day.thread_blocked(&pane_id, &format!("{subject} — plan ready"), Some(&project_id))?;

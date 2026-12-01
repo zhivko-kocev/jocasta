@@ -176,7 +176,9 @@ HUMAN.md (2026-12-01, record 0745): his `~/.jocasta/agent/HUMAN.md` and a projec
 
 The device file (2026-12-01, record 0748): `~/.jocasta/agent/platform.json`, written by the platform (ultron writes it since its step 42), gives Jocasta presence, attention, secrets, bench, cell, scope, swap, a local model and the phone as argv it runs and nothing else; it is in the inventory, so a changed file holds launches until your Allow; `jocasta diagnose` prints a `platform:` line; on Linux the three secrets come from the `secrets` device before their environment variables. Added beyond the plan: `rm <name>` on the secrets device, so uninstall can remove what setup stored.
 
-Next: sleep and freeze (0743), quota (0744), the contract block (0746), journal pointers (0749), the merge train (0751), review by risk and mutants (0752, 0753), the bets file (0754), the credential broker (0758), the driver spike M3, and the rest of the approved plan of 2026-12-01.
+Journal pointers (2026-12-01, record 0749): a thread's journal lines carry `session` and `offset` into its omp session file; new kinds `plan_rejected` and `waited {ms, for}` (plan, question, allow, review) when he answers; the weekly page gains `Top cause` and `Waited on you, median`.
+
+Next: sleep and freeze (0743), quota (0744), the contract block (0746), the merge train (0751), review by risk and mutants (0752, 0753), the bets file (0754), the credential broker (0758), the driver spike M3, and the rest of the approved plan of 2026-12-01.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

@@ -12,11 +12,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::json;
 
-use crate::frontier::server::allow::{AskError, Confirmation};
+use crate::frontier::server::allow::{AskError, Confirmation, his_answer};
 use crate::frontier::server::context::ServiceContext;
-use crate::frontier::server::journal::About;
+use crate::frontier::server::journal::{About, WaitedFor};
 use crate::frontier::server::review_flow::{TestState, Tested};
 use crate::frontier::server::wording;
+use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
 
 /// The three ways work leaves (0726).
@@ -122,7 +123,13 @@ impl Doors {
 			journal(refused);
 			return Err(Error::user(refusal.said));
 		}
-		match c.allow.ask(&refusal.ask, &refusal.nothing, door).await {
+		let since = now_ms();
+		let asked = c.allow.ask(&refusal.ask, &refusal.nothing, door).await;
+		// His answer about a thread's crossing is a wait it had on him (0749).
+		if about.thread.is_some() && his_answer(&asked) {
+			c.journal.waited_about(about, WaitedFor::Allow, since);
+		}
+		match asked {
 			Ok(()) => {
 				journal("overridden");
 				Ok(Cleared::Overridden)
