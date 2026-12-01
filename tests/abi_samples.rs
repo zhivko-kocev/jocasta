@@ -12,7 +12,7 @@ use jocasta::frontier::protocol::{
 use jocasta::frontier::server::bridge::Role;
 use jocasta::frontier::server::events::{NotificationLine, Toast};
 use jocasta::frontier::server::journal::{About, journal_line};
-use jocasta::frontier::server::status::{StatusDocument, StatusThread};
+use jocasta::frontier::server::status::{StatusDocument, StatusFront, StatusThread};
 use jocasta::frontier::server::tool_specs::tools_for;
 use jocasta::frontier::tui::{TOKYO_NIGHT, font_family, load_palette, palette};
 use jocasta::shared::platform;
@@ -80,6 +80,7 @@ fn status() -> String {
 		underway: 1,
 		spend_today: 4.5,
 		threads,
+		front: StatusFront { project: Some("acme".to_owned()), thread: Some("Readme line".to_owned()) },
 	};
 	pretty(&Versioned::new(&document))
 }

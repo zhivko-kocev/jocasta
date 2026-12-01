@@ -42,7 +42,7 @@ use crate::frontier::server::context::{TestContext, test_context};
 use crate::frontier::server::popups::PopupEnd;
 use crate::frontier::server::review_notes::NoteCounts;
 use crate::frontier::server::service::ServiceOptions;
-use crate::frontier::server::surface::AgentState;
+use crate::frontier::server::surface::{AgentState, PaneInfo};
 use crate::frontier::server::task_file::{TaskRecord, task_dir};
 use crate::frontier::server::thread::ThreadPlan;
 use crate::frontier::server::{brief_actions, thread_brief};
@@ -760,6 +760,29 @@ async fn status_json_gives_the_counts_todays_spend_and_every_open_thread_0700() 
 		(&json!("demo"), &json!("Readme line"), &json!("blocked"))
 	);
 	assert!(row["needsYou"].is_boolean());
+}
+
+/// `front` names the tab he has in front, so ultron's `ultron note` reaches the project he is looking at: a thread's
+/// tab gives its project and title; the boss's tab, or none in front, gives neither.
+#[tokio::test]
+async fn status_json_names_the_project_and_thread_of_the_tab_in_front_and_nothing_for_the_boss() {
+	let w = World::with(|_| {}).await;
+	w.t.with_boss(AgentState::Idle);
+	w.t.with_thread("t-1", "Readme line");
+	let front = async || {
+		let status: Value = serde_json::from_str(&w.tools.cli("status json", &Map::new()).await.unwrap()).unwrap();
+		status["front"].clone()
+	};
+	let nothing = json!({ "project": null, "thread": null });
+	assert_eq!(front().await, nothing);
+	let focus = |pane_id: &str| {
+		let mut state = w.t.herdr.state();
+		state.pane_list = vec![PaneInfo { pane_id: pane_id.to_owned(), focused: true, ..PaneInfo::default() }];
+	};
+	focus("t-1");
+	assert_eq!(front().await, json!({ "project": "demo", "thread": "Readme line" }));
+	focus("boss-1");
+	assert_eq!(front().await, nothing);
 }
 
 // ---- service-keys.test.ts ----

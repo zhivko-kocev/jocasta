@@ -463,6 +463,13 @@ committed.
   `target/` cloned in first. `--runs` defaults to 3. Writes `cold-thread.json`: each run's seconds, both medians, the
   speedup, `fasterPct`, the clone's verdict with its reason and `warmShips` (true from 30 % faster). Nothing is ever
   copied for real.
+- **The bets (0754), `jocasta-bench bets [--due]`.** Not a measurement: the list of policies that stand on a bet about
+  today's models (Ponytail, the advisor, the plan gate, works-first, the rubric, the boss's tool diet), kept in
+  `evals/bets.yml` as `{policy, role, weakness, arm, last: {date, result, model}, retest_when}`. It prints each with
+  its role's model in the snapshot (`config/omp/config.yml`; role `boss` is `config/boss.yml`'s `default`), `due` or
+  `not due`, and its arm, `none yet` while no `evals/variants/<arm>.yaml` exists. `--due` prints only the bets last
+  measured on another model than their role's now (a model not recorded is always due). A run that measures a bet
+  updates its `last` in the same commit as its numbers. It reads the checkout only, calls no model, needs no `--out`.
 
 ## The task benchmark
 

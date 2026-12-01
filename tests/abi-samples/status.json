@@ -19,5 +19,9 @@
       "state": "working",
       "needsYou": false
     }
-  ]
+  ],
+  "front": {
+    "project": "acme",
+    "thread": "Readme line"
+  }
 }

@@ -59,6 +59,7 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	("command:jocasta-bench friction", "live", ""),
 	("command:jocasta-bench h10-containment", "live", ""),
 	("command:jocasta-bench h11-duties", "live", ""),
+	("command:jocasta-bench bets", "live", ""),
 	("command:jocasta-bench evals", "live", ""),
 	("command:jocasta-bench evals compare", "live", ""),
 	("command:jocasta-bench evals bench", "live", ""),
@@ -146,6 +147,11 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"flag:--asleep",
 		"presence",
 		"a flag of `jocasta-bench h6-memory` (0743), which parses its own argv; its effect needs a sandbox Jocasta whose threads report; the bench binary carries it",
+	),
+	(
+		"flag:--due",
+		"presence",
+		"a flag of `jocasta-bench bets`, which parses its own argv; the bench binary carries it",
 	),
 	("flag:--mode", "presence", "omp's flag, in the argv Jocasta builds for a pane or a trial; the binary carries it"),
 	(
@@ -399,6 +405,11 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"file:config/egress.yml",
 		"presence",
 		"shipped in the install's config folder and read by the running service; the binary carries the name",
+	),
+	(
+		"file:evals/bets.yml",
+		"presence",
+		"the bets (0754), read from the checkout by `jocasta-bench bets`; the bench binary carries the name",
 	),
 	(
 		"file:~/.jocasta/agent/egress.yml",

@@ -752,3 +752,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0749](0749-journal-pointers.md) | Journal pointers: the session behind a line, and the time he made a thread wait | product, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0744](0744-quota-aware-admission.md) | Quota-aware admission and a start's priority | product, seam | v1 | 0.3 program, part five | 2026-12-01 |  |
 | [0743](0743-frozen-threads.md) | Frozen threads: a thread that would sleep is frozen in its scope where swap allows | product, seam | v1 | 0.3 program, part five | 2026-12-01 |  |
+| [0754](0754-the-bets-file.md) | The bets file: the policies that stand on a bet about today's models, and when each is due again | benchmark, file format, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |

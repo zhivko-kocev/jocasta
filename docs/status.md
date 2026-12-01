@@ -184,7 +184,9 @@ Sleep measured and frozen threads (2026-12-01, record 0743): `h6-memory --asleep
 
 The driver spike M3 (2026-12-01, registered in 0738; never merged): passed. Claude Code 2.1.333 ran as a thread's pane program from start to Finish in a sandbox (worktree, the `Stop` hook as the turn-end check, report, review, Finish through the door, a ledger row) with 2 changed lines outside the two driver files, in about 0.6 hours, against a scripted model stand-in (Claude Code is not signed in on this PC). Evidence in the thesis kit (`data/linux-pc/2026-12-01/m3-driver/`). Not covered: the fence, plan mode, sleep and relaunch. Whether 0537 is amended so other agents may run as threads is his question; nothing is built toward it.
 
-Next: the contract block (0746), the merge train (0751), review by risk and mutants (0752, 0753), the bets file (0754), the credential broker (0758), and the rest of the approved plan of 2026-12-01.
+The bets file and the tab in front (2026-12-01, record 0754, plan step 32): `evals/bets.yml` names six policies with the weakness each bets on, its arm and its last result; `jocasta-bench bets --due` lists those whose last model is not the role's model now (five today); each entry has a `role`, a builder's addition. `status --json` gains `front: {project, thread}`, which ultron's notes read.
+
+Next: the contract block (0746), the merge train (0751), review by risk and mutants (0752, 0753), the credential broker (0758), and the rest of the approved plan of 2026-12-01.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

@@ -96,6 +96,10 @@ enum Command {
 	/// Friction (0736): what the agents repeat in a project, counted from its omp session files.
 	#[command(disable_help_flag = true)]
 	Friction(ScriptArgs),
+	/// The bets (0754): the policies that stand on a bet about today's models, from `evals/bets.yml`; `--due` lists
+	/// those last measured on a model other than their role's in the snapshot.
+	#[command(disable_help_flag = true)]
+	Bets(ScriptArgs),
 	/// Runs the evals on his daily omp; the subcommands are the other eval scripts.
 	Evals(EvalsArgs),
 }
@@ -158,6 +162,7 @@ async fn dispatch(cli: Cli) -> ExitCode {
 		Some(Command::Footprint(script)) => footprint::main(script.args).await,
 		Some(Command::ColdThread(script)) => cold_thread::main(script.args).await,
 		Some(Command::Friction(script)) => friction::main(script.args).await,
+		Some(Command::Bets(script)) => evals::bets::main(&script.args),
 		Some(Command::H5Startup(script)) => h5_startup::main(script.args).await,
 		Some(Command::H6Memory(script)) => h6_memory::main(script.args).await,
 		Some(Command::H7Longpath(script)) => h7_longpath::main(script.args).await,

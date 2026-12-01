@@ -6,6 +6,7 @@ pub mod args;
 pub mod bench;
 pub mod bench_cli;
 pub mod bench_validate;
+pub mod bets;
 pub mod cases;
 pub mod compare;
 pub mod followup;
@@ -36,6 +37,8 @@ mod args_tests;
 mod arms_tests;
 #[cfg(test)]
 mod bench_tests;
+#[cfg(test)]
+mod bets_tests;
 #[cfg(test)]
 mod compare_tests;
 #[cfg(test)]

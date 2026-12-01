@@ -1,0 +1,85 @@
+# The bets (0754): Jocasta's policies that stand on a bet about today's models, what each was last measured as, and
+# when to measure it again. `jocasta-bench bets` prints them; `--due` only those whose `last.model` differs from their
+# `role`'s model in the snapshot (`config/omp/config.yml`'s `modelRoles`; `boss` is `config/boss.yml`'s `default`).
+# `arm` names a variant: one that no `evals/variants/<arm>.yaml` matches reads "none yet". `last.date` and
+# `last.model` are null when it was never measured or the model wasn't recorded. A run that measures a bet updates its
+# `last` in the same commit as its numbers.
+
+- policy: Ponytail
+  role: default
+  weakness: >-
+    Measured once, on 12 small cases both arms passed; it wrote fewer lines but spent more tokens and wall time, and
+    was kept on his word by a hair (0421, 0427). Its conditional test block (f-ponytail-if, 0545) never ran.
+  arm: ponytail
+  last:
+    date: "2026-10-14"
+    result: >-
+      36/36 against the baseline's 36/36; lines x0.89, tokens x1.09, wall time x1.91, cost $2.74 against $2.40; keep
+      by 0375's rule (0421, 0427)
+    model: null
+  retest_when: the default role's model changes, or the task benchmark's A1 arm (which carries Ponytail) runs
+
+- policy: The advisor
+  role: advisor
+  weakness: >-
+    23 % of his spend (0620); on the 12 small cases it was 30 % slower with no cost gain, and its value rests on
+    0695's long-session finding the small cases can't show (0719). The follow-up arm f-advisor (0620) never ran.
+  arm: advisor-end
+  last:
+    date: "2026-11-27"
+    result: >-
+      advisor-end on A1, 12 cases: 24/24 like the base, main cost x0.99 plus $0.056 of advisor a trial, time x1.31;
+      not a win, kept (0719)
+    model: anthropic/claude-fable-5-2:medium
+  retest_when: the advisor role's model changes, or f-advisor's pilot shows a note landing inside A6's turn
+
+- policy: The plan gate
+  role: plan
+  weakness: >-
+    Every thread plans first and waits on his approval (0285); nothing has shown that planning pays on small, clear
+    briefs, and 0513 decides a gate by size only after A1 against A2 runs. 0545's fresh context after the plan
+    (f-keep-context) never ran either.
+  arm: a2
+  last:
+    date: null
+    result: never measured; the task benchmark's A1 against A2 waits for tasks.jsonl
+    model: null
+  retest_when: the task benchmark runs A1 and A2, or the plan role's model changes
+
+- policy: Works-first
+  role: slow
+  weakness: >-
+    A review waits for the project's check before any reviewer turn (0706); whether the turns it saves on broken
+    changes outweigh the wait on slow projects is unmeasured.
+  arm: works-first-off
+  last:
+    date: null
+    result: never measured
+    model: null
+  retest_when: an arm can run a thread's review without the check first
+
+- policy: The rubric
+  role: slow
+  weakness: >-
+    About 600 words of design rules in every review, capped at three non-blocking findings against inflated diffs
+    (0609, 0611); no study measures a reviewer given a rubric, and neither has Jocasta.
+  arm: rubric-off
+  last:
+    date: null
+    result: never measured
+    model: null
+  retest_when: M2's seeded bugs run (the approved plan's step 23), or the slow role's model changes
+
+- policy: The boss's tool diet
+  role: boss
+  weakness: >-
+    Five tools cut from the boss (0719) on a replay with no model: whether the boss misses one live is unknown, and
+    the live boss check is still to run.
+  arm: boss-diet
+  last:
+    date: "2026-11-27"
+    result: >-
+      -12.2 % request bytes (about 1,160 tokens a request) on the replay of a scripted 13-request boss session, no
+      model call (0719)
+    model: null
+  retest_when: the live boss check runs, or omp's tool registry changes (the omp-latest workflow shows when)

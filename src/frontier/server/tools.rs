@@ -585,7 +585,7 @@ impl Tools {
 		match command {
 			"ping" => Ok("ok".to_owned()),
 			// `jocasta status --json` (0700): what the service holds, for a status bar.
-			"status json" => c.status.status_json(),
+			"status json" => c.status.status_json().await,
 			// The board window's rows (0718).
 			"board json" => board_json(c),
 			// A sleeping pane's key was pressed (0676): its sleeper asks for its omp back. Internal, no Allow.

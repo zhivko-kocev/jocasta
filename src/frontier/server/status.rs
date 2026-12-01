@@ -41,7 +41,7 @@ use crate::shared::ledger::{ThreadLedger, ledger_line, thread_ledger};
 use crate::shared::projects::{Project, list_projects};
 
 /// `jocasta status --json`'s document (0700, 0739), sent under its `schema`: `{running, version, needsYou, blocked,
-/// underway, spendToday, threads}`.
+/// underway, spendToday, threads, front}`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StatusDocument<'a> {
@@ -55,6 +55,16 @@ pub struct StatusDocument<'a> {
 	/// Today's spend as last counted, 0 until today's sessions were read.
 	pub spend_today: f64,
 	pub threads: Vec<StatusThread>,
+	pub front: StatusFront,
+}
+
+/// The tab he has in front (the approved plan's step 32, "notes anywhere"): its project's name and, for a thread's
+/// tab, the thread's title. Both are `null` when no tab is in front or the shell didn't answer, and for the boss's tab;
+/// `thread` alone is `null` for a tab of a project that is no thread's.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct StatusFront {
+	pub project: Option<String>,
+	pub thread: Option<String>,
 }
 
 /// One open thread of `status --json`.
@@ -66,6 +76,22 @@ pub struct StatusThread {
 	pub state: ThreadState,
 	/// Whether a row of Awaiting you is this thread's.
 	pub needs_you: bool,
+}
+
+/// The tab in front: the pane the shell reports focused, its thread's project and title, else the project its folder
+/// is in; nothing for the boss's pane, a pane in no project, or a shell that didn't answer.
+async fn front(c: &ServiceContext) -> StatusFront {
+	let Ok(panes) = c.herdr.panes().await else { return StatusFront::default() };
+	let Some(pane) = panes.into_iter().find(|pane| pane.focused) else { return StatusFront::default() };
+	if c.boss().is_some_and(|boss| boss.with(|boss| boss.pane_id == pane.pane_id)) {
+		return StatusFront::default();
+	}
+	if let Some(thread) = c.threads.get(&pane.pane_id) {
+		return thread.with(|t| StatusFront { project: Some(t.project.name.clone()), thread: Some(t.title.clone()) });
+	}
+	let launched = c.launched.cwd_of(&pane.pane_id).map(PathBuf::from);
+	let project = launched.or(pane.cwd).and_then(|cwd| c.places.project_at(&cwd).ok().flatten());
+	StatusFront { project: project.map(|project| project.name), thread: None }
 }
 
 /// The costliest open thread of `today`'s UNDERWAY rows (0668); none while no row has a cost above zero.
@@ -581,10 +607,13 @@ impl StatusViews {
 	}
 
 	/// `jocasta status --json` (0700, 0739): the HUD's counts, today's spend as last counted (0 until today's sessions
-	/// were read) and every open thread, from what the service already holds, under the format's `schema`: nothing is
-	/// read from disk but the day's queue, so the bar that asks every few seconds gets its answer at once.
-	pub fn status_json(&self) -> Result<String> {
+	/// were read), every open thread and the tab in front, from what the service already holds, under the format's
+	/// `schema`: nothing is read from disk but the day's queue (and his projects, for a tab in front that is no
+	/// thread's), so the bar that asks every few seconds gets its answer at once.
+	pub async fn status_json(&self) -> Result<String> {
 		let c = self.link.ctx();
+		// First: the shell's answer is awaited, and nothing below holds a lock or a borrow across it.
+		let front = front(&c).await;
 		let today = c.day.today()?;
 		let awaited: HashSet<&str> = today.needs_you.iter().filter_map(|row| row.pane_id.as_deref()).collect();
 		let threads: Vec<StatusThread> = c
@@ -608,6 +637,7 @@ impl StatusViews {
 			underway: today.underway.len(),
 			spend_today: self.st().last_spend.unwrap_or(0.0),
 			threads,
+			front,
 		};
 		serde_json::to_string(&Versioned::new(&document)).map_err(|error| Error::other(format!("status json: {error}")))
 	}
