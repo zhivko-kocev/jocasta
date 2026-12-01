@@ -344,7 +344,7 @@ async fn a_question_shows(kind: &str) {
 	let open = PaneAgent { input_open: true, input_kind: Some(kind.to_owned()), ..PaneAgent::default() };
 	let r = reopened(j.root(), proposed_plan_file, open).await;
 	finally(&r.server, |_| async {
-		r.look(3).await;
+		r.look_until(|| busy(&r.server).awaiting == 1).await;
 		assert_eq!(busy(&r.server).awaiting, 1);
 		assert!(r.typed().is_empty());
 		// It is answered: the dialog closes, and the plan's review comes back.

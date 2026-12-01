@@ -66,8 +66,7 @@ jobs:
         shell: bash
       - run: mise exec -- cargo clippy --all-targets --locked
         shell: bash
-      # The same commit already passed ci.yml; retries keep a known Windows timing flake (#16) from blocking a release.
-      - run: mise exec -- cargo nextest run --locked --retries 2
+      - run: mise exec -- cargo nextest run --locked
         shell: bash
       - run: mise exec -- bun run typecheck
         shell: bash

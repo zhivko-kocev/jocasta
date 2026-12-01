@@ -150,8 +150,10 @@ async fn a_start_after_a_thread_waits_for_its_merge_then_starts_from_trunk_with_
 			prompts_to(&server, &boss).iter().all(|text| !text.contains("Follow up")),
 			"the boss took no turn for it"
 		);
-		let kinds = journal_kinds();
-		assert!(kinds.contains(&"queued".to_owned()) && kinds.contains(&"started_from_queue".to_owned()));
+		let both = |kinds: Vec<String>| {
+			kinds.contains(&"queued".to_owned()) && kinds.contains(&"started_from_queue".to_owned())
+		};
+		until(|| both(journal_kinds())).await;
 	})
 	.await;
 }
