@@ -1,17 +1,17 @@
 # Jocasta decision log
 
 The decision log for Jocasta (named Jarvis until 0480): one record per decision Zhivko made in a grilling session.
-The vision image is the source of truth (0019); `docs/plan.md` section 1 transcribes it as V1–V14.
+The vision image is the source of truth (0019); `docs/plan.md` section 1 transcribes it as V1–V15.
 Records are edited in place, and git keeps the history (0014).
 This index is also the feature register (0016); requests after v1 are GitHub issues that link the record (0018).
 
 | # | Decision | Kind | Status | Phase/slice | Date | Amended by |
 |---|---|---|---|---|---|---|
 | [0001](0001-slice-cadence.md) | Slice cadence | process | decided | planning | 2026-10-02 |  |
-| [0002](0002-records-before-code.md) | Records before code | process | decided | planning | 2026-10-02 |  |
+| [0002](0002-records-before-code.md) | Records before code | process | decided | planning | 2026-10-02 | 0722 |
 | [0003](0003-phase-end-review.md) | Phase-end review | process | decided | planning | 2026-10-02 | 0312, 0564 |
 | [0004](0004-reopen-planning-decisions.md) | Re-open planning decisions | process | decided | planning | 2026-10-02 |  |
-| [0005](0005-what-counts-as-a-decision.md) | What counts as a decision | process | decided | planning | 2026-10-02 | 0618 |
+| [0005](0005-what-counts-as-a-decision.md) | What counts as a decision | process | decided | planning | 2026-10-02 | 0618, 0722 |
 | [0006](0006-later-phase-designs.md) | Later-phase designs | process | decided | planning | 2026-10-02 |  |
 | [0007](0007-scope.md) | Scope | process | decided | planning | 2026-10-02 |  |
 | [0008](0008-features-in-their-slice.md) | Features in their slice | process | decided | planning | 2026-10-02 |  |
@@ -92,7 +92,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0083](0083-loop-guard-and-nested-agents-md-rows.md) | Loop-guard and nested AGENTS.md rows | product | decided | 0/appendix A | 2026-10-07 |  |
 | [0084](0084-research-answers-tool-results-evals-faux-provider.md) | Research answers: tool results in the session file, Pi's evals, Pi's faux provider | process | decided | 0/5.4 | 2026-10-07 |  |
 | [0085](0085-learning-repo-as-a-source.md) | The learning repo as a source | process | decided | 0/section 4 | 2026-10-07 |  |
-| [0086](0086-grilling-program.md) | Grilling program | process | decided | 0/section 4 | 2026-10-07 |  |
+| [0086](0086-grilling-program.md) | Grilling program | process | decided | 0/section 4 | 2026-10-07 | 0722 |
 | [0087](0087-principles-minimal-and-standalone.md) | Principles: minimal by default, the harness stands alone | process | decided | 0/section 4 | 2026-10-07 |  |
 | [0088](0088-older-plans-decided-fresh.md) | Older plans: decided fresh | process | decided | 0/section 4 | 2026-10-07 |  |
 | [0089](0089-question-batching.md) | Question batching | process | decided | 0/section 4 | 2026-10-07 |  |
@@ -369,7 +369,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0360](0360-browser-screenshots-in-tabs.md) | Browser screenshots in the thread's TUI | product | decided | 6/6.8 | 2026-10-09 |  |
 | [0361](0361-report-blocked-status.md) | `report` can end a thread blocked | product | decided | 3/3.7 | 2026-10-09 |  |
 | [0362](0362-v1-beta-choices.md) | Choices from the v1 beta | product | decided | 4/4.4, 4.8, 4.9, 4.12, 7.4 | 2026-10-09 | 0428 |
-| [0363](0363-ask-only-beyond-the-plan.md) | Ask only about what goes beyond the plan | process | decided | v1 beta | 2026-10-09 |  |
+| [0363](0363-ask-only-beyond-the-plan.md) | Ask only about what goes beyond the plan | process | decided | v1 beta | 2026-10-09 | 0722 |
 | [0364](0364-search-and-browser-additions.md) | Search through the headless browser; more browser actions | product | decided | 6/6.8, 6.9 | 2026-10-09 | 0365 |
 | [0365](0365-keyless-exa-search.md) | Keyless Exa in `web_search` | product | decided | 6/6.9 | 2026-10-09 |  |
 | [0366](0366-frontier-window-chrome-first.md) | Frontier's window opens in Chrome first | product | decided | 4/4.1 | 2026-10-09 | 0367 |
@@ -456,7 +456,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0447](0447-project-memory-own-file.md) | Each project's memory in its own file, set by the pane settings | product | decided | program | 2026-10-23 | 0478, 0606 |
 | [0448](0448-compaction-at-300k-tokens.md) | Compaction in the pane settings, at 300,000 tokens | product | decided | program | 2026-10-23 | 0592 |
 | [0449](0449-private-notes-agents-local.md) | Private project notes through AGENTS.local.md | product | decided | program | 2026-10-23 |  |
-| [0450](0450-guard-yml-in-every-pane.md) | The guard in every pane: config/guard.yml | product | decided | program | 2026-10-23 | 0476, 0485, 0580, 0598, 0697, 0701 |
+| [0450](0450-guard-yml-in-every-pane.md) | The guard in every pane: config/guard.yml | product | decided | program | 2026-10-23 | 0476, 0485, 0580, 0598, 0697, 0701, 0722 |
 | [0451](0451-more-omp-settings.md) | More omp settings for his /settings pass | product | decided | program | 2026-10-23 | 0478, 0479, 0593, 0594 |
 | [0452](0452-spend-counts-every-model-call.md) | The day's spend counts every model call | product | decided | program | 2026-10-23 | 0582 |
 | [0453](0453-proof-before-done.md) | Proof before done | product | decided | program | 2026-10-23 | 0473, 0513, 0583, 0610, 0611 |
@@ -488,10 +488,10 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0479](0479-setup-writes-three-omp-files.md) | Setup writes the three omp files after his y | product | decided | program | 2026-10-23 | 0584, 0594 |
 | [0480](0480-the-product-is-jocasta.md) | The product is Jocasta | product | decided | program | 2026-10-24 | 0564, 0584 |
 | [0481](0481-v1-tested-on-every-surface.md) | v1 is tested on every surface before it is called done | process | decided | program | 2026-10-24 | 0595, 0652 |
-| [0482](0482-benchmarks-pre-registered.md) | The benchmarks, pre-registered | process | decided | program | 2026-10-24 | 0488, 0500, 0501, 0508, 0516, 0517, 0520, 0522, 0523, 0528, 0529, 0530, 0533, 0537, 0543, 0574, 0576, 0619, 0720 |
+| [0482](0482-benchmarks-pre-registered.md) | The benchmarks, pre-registered | process | decided | program | 2026-10-24 | 0488, 0500, 0501, 0508, 0516, 0517, 0520, 0522, 0523, 0528, 0529, 0530, 0533, 0537, 0543, 0574, 0576, 0619, 0720, 0725 |
 | [0483](0483-thesis-macedonian-outside-repo.md) | The thesis: Macedonian, outside the repo, written by him | process | decided | program | 2026-10-24 | 0507 |
 | [0484](0484-security-review-fixes.md) | The security review's fixes | product | decided | program | 2026-10-24 | 0489, 0492, 0519, 0577, 0578, 0579, 0604 |
-| [0485](0485-guard-blocks-known-bypasses.md) | The guard blocks the known bypasses; OS isolation after v1 | product | decided | program | 2026-10-24 | 0578, 0580 |
+| [0485](0485-guard-blocks-known-bypasses.md) | The guard blocks the known bypasses; OS isolation after v1 | product | decided | program | 2026-10-24 | 0578, 0580, 0722 |
 | [0486](0486-closing-a-pane-ends-its-processes.md) | Closing a pane ends everything it started | product | decided | program | 2026-10-24 | 0490 |
 | [0487](0487-agent-installs-v1-after-campaign.md) | The cutover: the agent installs v1 after the campaign passes | process | decided | program | 2026-10-24 | 0595 |
 | [0488](0488-reviewer-stays-on-anthropic.md) | The reviewer stays on Anthropic | product | decided | program | 2026-10-24 |  |
@@ -698,7 +698,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0690](0690-omp-19-2-0-pinned.md) | omp 19.2.0 is the pinned omp | product, benchmark | v1 | lightweight program | 2026-11-26 | 0693 |
 | [0691](0691-releases-start-at-v0-1-0-mise-installs-them.md) | Releases start at v0.1.0; mise installs them | product | v1 | ultron 0.3 iteration, J10 | 2026-11-26 |  |
 | [0692](0692-unix-install-folder.md) | Unix install folder | product | v1 | ultron 0.3 iteration, J1 | 2026-11-26 |  |
-| [0693](0693-omp-is-not-pinned.md) | omp is not pinned | product, process | v1 | ultron 0.3 iteration, J10 | 2026-11-26 |  |
+| [0693](0693-omp-is-not-pinned.md) | omp is not pinned | product, process | v1 | ultron 0.3 iteration, J10 | 2026-11-26 | 0723 |
 | [0694](0694-jocasta-setup-yes.md) | `jocasta setup --yes` | product | v1 | ultron 0.3 iteration, J6 | 2026-11-26 |  |
 | [0695](0695-light-defaults.md) | Light defaults | product | v1 | ultron 0.3 iteration, J2 | 2026-11-26 |  |
 | [0696](0696-snapshot-local-commit-model-no-sleep-inhibitor-on-linux.md) | Snapshot: local commit model, no sleep inhibitor on Linux | product | v1 | ultron 0.3 iteration, J3 | 2026-11-26 | 0711 |
@@ -727,3 +727,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0718](0718-the-board.md) | The board | product | v1 | ultron 0.3 iteration, M3 W1 | 2026-11-27 |  |
 | [0719](0719-settings-from-the-2026-12-trials.md) | Settings from the 2026-12 trials | product, benchmark | v1 | ultron 0.3 iteration, M3 T1 | 2026-11-27 |  |
 | [0720](0720-benchmark-on-linux.md) | Benchmark on Linux | process | v1 | ultron 0.3 iteration, M3 B1 | 2026-11-27 |  |
+| [0722](0722-jocasta-is-a-kernel-for-agents.md) | Jocasta is a kernel for agents: the 0.3 program | product, process, vision | v1 | 0.3 program | 2026-12-01 |  |
+| [0723](0723-omp-is-the-newest-release-that-is-7-days-old.md) | omp is the newest release that is 7 days old | product, process | v1 | 0.3 program | 2026-12-01 |  |
+| [0725](0725-h10-containment.md) | H10, containment under assumed compromise | benchmark, security | v1 | 0.3 program | 2026-12-01 |  |
+| [0736](0736-instruments.md) | Instruments: friction, seam contracts and shots | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |

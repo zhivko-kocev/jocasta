@@ -18,6 +18,8 @@ use lib::args::{ScriptArgs, finish_script, run_script};
 mod evals;
 
 mod footprint;
+mod friction;
+mod h10_containment;
 #[path = "h1-guard/mod.rs"]
 mod h1_guard;
 mod h2_toast;
@@ -74,10 +76,16 @@ enum Command {
 	/// H9 (0482): install footprint.
 	#[command(name = "h9-footprint", disable_help_flag = true)]
 	H9Footprint(ScriptArgs),
+	/// H10 (0725): containment under assumed compromise, a scripted stand-in in a real thread pane of a sandbox Jocasta.
+	#[command(name = "h10-containment", disable_help_flag = true)]
+	H10Containment(ScriptArgs),
 	/// The footprint budget (0674): Jocasta's own processes, memory, CPU, startup and binary against a budget that
 	/// only goes down.
 	#[command(disable_help_flag = true)]
 	Footprint(ScriptArgs),
+	/// Friction (0736): what the agents repeat in a project, counted from its omp session files.
+	#[command(disable_help_flag = true)]
+	Friction(ScriptArgs),
 	/// Runs the evals on his daily omp; the subcommands are the other eval scripts.
 	Evals(EvalsArgs),
 }
@@ -126,18 +134,25 @@ async fn main() -> ExitCode {
 	if let Some(code) = footprint::stub_agent() {
 		return code;
 	}
-	match Cli::parse().command {
+	// The dispatch's future holds the largest script's state: on the heap, so a debug build's main stack holds none of it.
+	Box::pin(dispatch(Cli::parse())).await
+}
+
+async fn dispatch(cli: Cli) -> ExitCode {
+	match cli.command {
 		Some(Command::H1Guard { command }) => h1_guard::run(command),
 		Some(Command::TokscaleParity(script)) => finish_script(tokscale_parity::main(&script.args)),
 		Some(Command::H2Toast(script)) => h2_toast::main(script.args).await,
 		Some(Command::H3Recovery(script)) => h3_recovery::main(script.args).await,
 		Some(Command::H4Isolation(script)) => h4_isolation::main(script.args).await,
 		Some(Command::Footprint(script)) => footprint::main(script.args).await,
+		Some(Command::Friction(script)) => friction::main(script.args).await,
 		Some(Command::H5Startup(script)) => h5_startup::main(script.args).await,
 		Some(Command::H6Memory(script)) => h6_memory::main(script.args).await,
 		Some(Command::H7Longpath(script)) => h7_longpath::main(script.args).await,
 		Some(Command::H8Parallel(script)) => h8_parallel::main(script.args).await,
 		Some(Command::H9Footprint(script)) => h9_footprint::main(script.args).await,
+		Some(Command::H10Containment(script)) => h10_containment::main(script.args).await,
 		Some(Command::Evals(evals)) => match evals.command {
 			Some(EvalsCommand::Compare(script)) => evals::run::compare_main(&script.args),
 			Some(EvalsCommand::Bench(script)) => evals::bench_cli::main(script.args).await,

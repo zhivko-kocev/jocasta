@@ -188,7 +188,7 @@ pub fn sse(blocks: &[Block], input_tokens: u64) -> String {
 }
 
 /// The answer as one JSON message, for a request that doesn't stream.
-fn message(blocks: &[Block], input_tokens: u64) -> Value {
+pub fn message(blocks: &[Block], input_tokens: u64) -> Value {
 	let content: Vec<Value> = blocks
 		.iter()
 		.enumerate()
