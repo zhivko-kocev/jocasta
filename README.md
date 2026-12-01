@@ -16,6 +16,22 @@ It is built on [omp](https://github.com/can1357/oh-my-pi) (oh-my-pi, the coding 
 
 > Status: v1 beta. It is used daily on Windows 11. The Linux and macOS builds pass the test suite in CI; on Linux, Jocasta is the default boss of [ultron](https://github.com/zhivko-kocev/ultron), whose test VM recorded the clips below.
 
+## What it is
+
+Jocasta is to agents what a kernel is to processes: it schedules them, gives each its own space, decides what each may do, limits and accounts for it, and offers one stable interface. Rows marked *coming in 0.3* are planned, not built.
+
+| A kernel gives processes | Jocasta gives agents |
+|---|---|
+| a scheduler | the queue and the running limit |
+| an address space | a worktree per thread |
+| namespaces | the fence *(coming in 0.3)* |
+| permissions | Allow and the doors *(the doors: coming in 0.3)* |
+| limits and accounting | cost cap, loop cap, memory scope, ledger |
+| system calls | the bridge's tools |
+| signals | abort, sleep, wake, stop all |
+| `/proc` and the log | `status --json`, the board, the journal |
+| a stable interface | the seams of appendix I, under contract tests *(coming in 0.3)* |
+
 ## Features
 
 Features marked *0.2* are new in Jocasta 0.2, which the recordings show; earlier releases don't have them.
@@ -66,7 +82,7 @@ While threads work, you keep talking to the boss. It tells you when one needs yo
 ## Requirements
 
 - **Windows 11, Linux (x64) or macOS (Apple silicon).** Windows 11 is in daily use; the Linux and macOS builds pass the test suite in CI.
-- **[omp](https://github.com/can1357/oh-my-pi)** on your PATH and signed in to a model provider: run `omp`, then `/login`. Use omp's latest release: Jocasta isn't pinned to one, a weekly check against the newest omp reports what breaks, and this release was last checked with omp 19.2.1. Jocasta names no model: the boss and threads use your omp model roles, and a `--heavy` thread uses your `slow` role.
+- **[omp](https://github.com/can1357/oh-my-pi)** on your PATH and signed in to a model provider: run `omp`, then `/login`. Use the newest omp release that is at least 7 days old (0723): Jocasta isn't pinned to one, a weekly check against the newest omp reports what breaks before that release is old enough, and this release was last checked with omp 19.3.0 (19.4.0, published 2026-11-30, becomes eligible on 2026-12-07). Jocasta names no model: the boss and threads use your omp model roles, and a `--heavy` thread uses your `slow` role.
 - The terminal shell needs no install: it is built into `jocasta`.
 - **git**, version 2.54 or newer for the push check.
 - **[mise](https://mise.jdx.dev)**: installs Jocasta on Linux and macOS. On every system, setup pins gh with it, and each project can have its own check and test tasks.
@@ -203,7 +219,7 @@ Every key, its default and its range is in the [manual's Config section](https:/
 
 ## Safety: what to know
 
-Jocasta's guard is a list of command patterns that omp blocks or asks about. It catches the usual ways to lose work or leak a login, but **it is pattern matching, not a sandbox.** Every agent runs as you, with your logins. A script the agent writes and then runs, a command hidden in an unusual form, or code run through omp's `eval` tool can get past it. Treat the guard as a seatbelt. The real gate is approving each plan: read it before you approve. Running threads in an isolated OS account is planned for after v1.
+The guard stops honest mistakes. It is not a security boundary; the doors and the fence (coming in 0.3) are. Jocasta's guard is a list of command patterns that omp blocks or asks about. It catches the usual ways to lose work or leak a login, but **it is pattern matching, not a sandbox.** Every agent runs as you, with your logins. A script the agent writes and then runs, a command hidden in an unusual form, or code run through omp's `eval` tool can get past it. Treat the guard as a seatbelt. The real gate is approving each plan: read it before you approve. Running threads in an isolated OS account is planned for after v1.
 
 omp's `/share` inside Jocasta stays on your machine. In an omp outside Jocasta, it uploads the whole conversation.
 

@@ -1,3 +1,4 @@
+# Frozen by 0722: this list is not extended. It stops honest mistakes; it is not a security boundary.
 # The guard (0450): every project, thread and boss pane loads `--config <config>/guard.yml` last (0697), so it acts
 # whatever his ~/.omp/agent/config.yml, his ~/.jocasta/agent/boss.yml or pane.yml say and outranks a repo's own
 # .omp/config.yml. Keys checked against omp 19.2.0 (`exec/settings.ts`, `tools/bash.ts`; 0663, 0690). omp prepends a

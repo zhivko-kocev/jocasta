@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dir, "..", "..");
-const TEXTS = ["config/ponytail.md", "config/boss-manual.md", "AGENTS.md"];
+const TEXTS = ["config/ponytail.md", "config/boss-manual.md", "AGENTS.md", "docs/map.md"];
 const TOP = new Set(readdirSync(ROOT));
 
 /** The `jocasta` command words: the variants of `enum Word` in `src/shared/route.rs`, in kebab-case. */

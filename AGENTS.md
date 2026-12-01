@@ -1,75 +1,31 @@
 # Jocasta: rules for agents
 
-Read sections 1, 4, 5 and 7 of `docs/plan.md` before any work (0616). It is the final plan (2026-10-03) and the only plan in this repo. When the task touches a decision, look it up in the records' index (`docs/decisions/README.md`); when it touches a seam, in plan appendix I.
+Read plan §1 and §4 before any work; `docs/map.md` and plan §5 when the task touches structure. `docs/plan.md` is the one plan in this repo. Decisions are looked up in `docs/decisions/README.md`, seams in plan appendix I.
 
 ## Precedence
-Vision (plan section 1, V1–V14) > `docs/plan.md` > decision records in `docs/decisions/` > v5 > v4 > older plans.
-Records answer the questions the plan leaves open; they never silently contradict it.
+Vision (plan section 1, V1–V15) > `docs/plan.md` > decision records in `docs/decisions/` > older plans. Records answer what the plan leaves open; they never silently contradict it.
 
 ## No drift
-- Build only the current slice, exactly as its records say. Nothing from a later slice or phase "while you're at it".
-- Every decision of phases 1–9 goes through the grilling program before the build starts (0086): one pass in phase order, using the interactive question tool, with facts verified that day, 2–4 options with pros and cons, the recommendation, and a preview for content decisions. One question per decision, except a tick-list of a slice's low-stakes, unchanged recommendations (0089). A feature opens with its status (v1, after v1, dropped); older-plan designs are decided fresh (0088).
-- Each answer becomes a record before the slice's code is written (0002).
-- Anything visible or lasting is Zhivko's decision (0005): features, commands, flags, output text, errors, file formats, paths, env vars, libraries, schemas, ids, shipped prompts, defaults, layouts, key bindings, package layout. The agent picks only unexported names, helper structure, test layout and comments.
-- Since 0363 (v1 beta): details that carry out a decided record (texts, labels, small defaults, fixes restoring decided behavior) are chosen by the builders and listed as built; Zhivko is asked only about what goes outside the plan or enhances it (features, new dependencies, formats, paths, changes to a record).
-- Unclear means stop (0020): a decision missing from the list, an ambiguity in the vision, or a fact that contradicts the plan stops the work and opens a grilling session.
-- `docs/plan.md` is edited only to carry a decided record into the plan text, in the same change, citing the record.
-- A slice that adds or removes a seam, or claims a migration, command, env var or exit code, updates plan appendix I in the same change (0027).
+- Build only the current slice, exactly as its records say. Nothing from a later slice "while you're at it".
+- A record is written for a seam, a file format, a dependency, a security rule or a change to the vision, before its code (0002, 0722). Every other decision is a line under its slice in `CHANGELOG.md`.
+- Those kinds of decision are Zhivko's (0005); a record's details (texts, labels, small defaults, fixes restoring decided behavior) are the builders' (0363). The agent picks unexported names, helper structure, test layout and comments.
+- Unclear means stop (0020): an ambiguity in the vision, or a fact that contradicts the plan, stops the work and opens a grilling session (0086, 0722).
+- `docs/plan.md` is edited only to carry a decided record into it, citing the record. A slice that adds or removes a seam, command, env var, exit code or migration updates plan appendix I in the same change (0027).
+- `config/guard.yml` is frozen (0722). The guard stops honest mistakes; it is not a security boundary.
 
 ## Execution rules
-- Git (0564): the first commit comes after the whole harness-OS build (0532–0564) passes `mise run check`; from then on the agent commits each finished phase once its gates pass, under the repo's own identity (`git config user.*` in this repo; never his global one); no branches or force-pushes unless he asks. Before any push, the private-names scan below prints nothing and every author and committer address in `git log` is the repo identity. He forks and tags.
-- No installs without asking: no software, packages from outside the pinned set, or container images. Approved when their stage starts (0385): herdr 0.9.4, Node 24 + pnpm 11, Rust via rustup, the whiteboard 0.2.4 desktop app; for the polish round (0435): Bun 1.4.3 and herdr 0.9.5; mise through its official script (0476); Windows' Hyper-V and Containers features and the Windows 11 Enterprise evaluation ISO (0481); inside the VM only (0497, 0503, 0505): Git, Bun 1.4.3, omp, herdr 0.9.5, Claude Code 2.1.296, Node 24 with npm, pnpm and yarn, Python 3.13, Go 1.25, the repo's packages, the task projects' dependencies, R with `lme4`, opencode 1.18.22 and PowerShell 7; for the harness-OS program: tokscale for the benchmark only (0538), and codebase-memory-mcp and pitchfork through mise for their spikes, with mise's experimental task cache and daemons on (0542); `@opentui/core` with its native packages, pinned (0551); Bun 1.4.3 in his WSL Ubuntu for Linux test runs (0572), and Rust 1.100.0 there for the port's (0643); cargo-nextest 0.9.151 through mise (0644); cargo-machete 0.9.2 through mise and `syn` as a direct dev-dependency (0645); for the tuning program: whiteboard's own packages in its spike folder only (0608), the dev dependencies knip, jscpd and the TypeScript 5 parser, pinned (0610, 0614), SkillSpector in its spike folder only (0614), and bun's global omp package at 18.20.2 (0623); for the Rust port: Rust 1.100.0 through mise with clippy and rustfmt (0627), the crates its records name (0631–0642) and cargo-deny 0.20 through mise (0639); at his review of the fork build: on his PC for the benchmarks only, opencode 1.18.22 and tokscale 4.21.0 in `D:/thesis/tools/`, and bun's global omp package at 19.1.0 (0657). A package or crate must be 7 days old to install (`bunfig.toml`, 0614; `.cargo/config.toml`, 0627; one exception, `url` 2.5.9 with `form_urlencoded` 1.2.3, 0656); omp's own install follows the version he runs (0624).
-- No fixture gate: omp's approvals guard every repo (0391).
-- Reference files (`D:/learn-harnesses/`, `D:/friday-harness/`, the v4 and v5 plans) are read-only and never copied into this repo. The learn-harnesses clones and lessons are grilling sources (0085); the older plans are no longer consulted (0088).
-- Older-plan material enters only with Zhivko's approval (0028).
-- The repo is public (0035; `github.com/zhivko-kocev/jocasta`, 0564): everything in it uses placeholder names only (`acme`, `client-a`, `example-org`). Before a phase-end review and before every push, `git grep --untracked -niE -f ~/.jocasta/agent/private-names.txt` (moved there at the cutover, 0595) prints nothing; that pattern file never enters the repo.
-
-## Package map (0038)
-```
-docs/plan.md              the final plan
-docs/manual.md            the user's reference: setup, daily use, commands, config, the guard (0646); `README.md` is the newcomer's guide
-docs/status.md            where we are: each round's history, what is next, open items (0475)
-docs/testing.md           every feature's tests and live checks, with their verdicts (history)
-docs/decisions/           README.md (index) + NNNN-<slug>.md (template: 0031)
-src/main.rs, entry.rs    the `jocasta` command: work surface, setup, uninstall, diagnose, project, thread, worktree (0387, 0468, 0472, 0544), and bare `jocasta`, which runs the service and the shell in one process (`run_embedded`, 0683); the internal role `push-hook` (0613); `src/shared/route.rs` routes argv with clap (0637)
-src/setup/                `jocasta setup` with its numbered migrations and `--refresh`, `jocasta uninstall`, `jocasta diagnose` (0387, 0396, 0466–0468, 0472, 0476)
-src/frontier/protocol.rs  the service's messages to the shell (the dock, questions, HUD) (0392, 0553, 0683)
-src/frontier/shell.rs     Jocasta's part of the shell: the `today` dock and his questions drawn inside it (0683); `shell/` the shell itself, in one process with the service: `pty.rs` terminals through the vendored portable-pty, `term.rs` the grid on `alacritty_terminal`, `keys.rs`, `app.rs`, `tabs.rs`, `sidebar.rs`, `winin.rs` Windows console input; `client.rs` how the push hook and the pane check reach the service (the token file); `tui.rs` the terminal drawing they share
-src/frontier/server/      the Jocasta service (0392, 0552, 0561, 0649), run in one process with the shell by `embedded.rs` (`run_embedded`, 0683): `service.rs` a facade over its parts on one context (`context.rs`: threads and their phase table, places, worktrees, the Allow gate, events, pane launches, review, finish, tools, keys, the refresh tick); `server.rs` the HTTP root over its route, stop and close modules; `surface.rs` the `Surface` trait and `own_surface.rs` its in-process implementation over the shell's hub, popups, `bridge.rs` the pipe to every pane's omp (0675) and `tool_specs.rs` the tools it sends, `brief_actions.rs`, `thread_brief.rs` the thread brief's build and its buttons, `review_notes.rs` and `review_prompt.rs` the reviewer's `review_note` findings and prompt, `review_proof.rs` the weakened-tests proof (0678, 0679), `day_briefs.rs` and `weekly_brief.rs` the morning and weekly briefs' schedule and input, `e2e_privacy_tests.rs` the canary test (0680, 0681), `pr_review.rs`, `pr_actions.rs` and `ci_fix.rs` the PR review thread, its brief's buttons and the red-CI fix thread (0680, 0681), `journal.rs` the append-only `<data>/journal.jsonl` of orchestrator events (0688), `cost_cap.rs` the ledger check behind a thread's `--max-cost` (0686), watcher, `history.rs` the search index of past sessions (0603), `push_gate.rs` (0613), day, push-to-talk; `fake_surface.rs` and `fake_hunk.rs` the tests' stand-ins (0630)
-src/frontier/server/pending.rs   thread starts that wait for other threads or for room (0687): `<data>/projects/<pid>/pending.json`, `PendingQueue::tick` on the refresh tick and after every finish, sleep and stop; `thread_start.rs` holds the running-limit check (`admit`)
-src/frontier/today/       the `today` dock's view, drawn with ratatui (0551, 0555, 0634, 0649)
-src/frontier/ask/         a question's view: his answers, with the typed code (0553, 0558, 0568, 0649)
-src/frontier/brief/       the briefs' data (0678, 0721): `morning.rs` the morning brief (0680), `model.rs` the sections, `layout.rs` a flow's layers and the checks on a brief, `store.rs` `<data>/briefs/<id>.json`
-src/frontier/view/        the brief windows, `jocasta view <id>` drawn with iced 0.14 on tiny-skia (0721): `model.rs` what sections and buttons turn into, `motion.rs` the timings, `flow.rs` the flow's canvas, `style.rs` the palette look, `app.rs` the window (its ignored `view_shots` test draws the fixtures offscreen); `board.rs` the board window, `jocasta board` (0718; its ignored `board_shots` test)
-src/frontier/layer/       the layer as the benchmark's A6 sets it up per trial (0543)
-src/shared/               projects, storage, config; `private.rs` `Private<T>` and `HumanView`, the one door for private text (0681; `tests/tree_checks.rs` holds who may call it); `pollers/gmail.rs`, `jira.rs`, `azure_portal.rs` the private sources (0680); `thread_cli.rs` the `jocasta thread` and `worktree` commands (0544); `ledger.rs` the cost ledger (0538); `service_file.rs` the token file (0584); `process.rs`, `git.rs`, `proctree.rs`, `poll.rs`, `pathkey.rs`, `jsonl.rs`, `line_rpc.rs`, `omp_session.rs` the shared runners and readers (0573's review); `guard.rs` the guard matcher (0580); `push_hook.rs` and `pane_check.rs` the two internal roles' programs (0613, 0617); a sleeping pane is drawn by the shell (`shell/pty.rs`'s `Pane::still`, 0689)
-config/                   shipped config: `omp/` the omp snapshot setup writes over `~/.omp/agent` (0650), boss manual, `boss.yml` (0424), `guard.yml` (0450, 0485, 0580), `heavy.yml` a heavy thread's overlay (0590), `ponytail.md` (0427, 0612), `design-rubric.md` the code-quality rubric reviews judge by (0609, 0611), `bridge-extension.ts` the one file every pane's omp loads (0675), `pr-review.md` the review brief and `review.yml` its overlay (0680), `skills/` the shipped diagnose skill (0472); `boss-skills/` (0465); `lessons/` (0459, 0461); `agents/drift.md` the weekly review's agent (0583)
-bench/                    the benchmark harness of 0482 (H1–H9), the `jocasta-bench` binary (`bench/main.rs`, 0636); `h1-guard/omp-verdicts.ts` the one TypeScript file, H1's oracle on omp's own modules; fixtures and results outside the repo
-evals/                    the eval runner, cases and variants (`jocasta-bench evals`; 0375, 0636), with 0482's arms, pacer and A5; `settings.rs`, `replay.rs`, `ladder.rs` and `watch.rs` the settings trials that chose the omp snapshot's values (0651)
-crates/portable-pty/      the vendored portable-pty 0.9.0 with its Windows ConPTY patches (`portable-pty.patches.md`), kept from the herdr fork by 0683; outside the workspace, used through `[patch.crates-io]`
-packaging/windows/       `conpty.json`, the pin of Microsoft's ConPTY runtime the Windows build ships (0661), and its licences
-forks/                    upstream sources: a submodule at a tag or a `jocasta` branch (0383); none now, whiteboard's went with 0679
-docs/research/            guides and proposals (omp adaptation, UX, `state-of-the-art.md` the tuning program's research, `omp-upstream.md` the draft of what could go upstream to omp)
-scripts/build.ts          per-platform packaging after cargo's release build (`mise run build`, 0636)
-scripts/install.ps1, scripts/install.sh
-scripts/scorecard.ts      the repo's quality scorecard, a mise task the weekly review runs (0616); `omp2-watch.ts` (0608)
-mise.toml, mise.lock      the development entry: pinned Rust, Bun, Node, cargo-deny, cargo-machete and cargo-nextest, `mise run check|verify|build|evals|smoke|scorecard|omp2-watch` (0476, 0610, 0616, 0627, 0644, 0645, 0649)
-Cargo.toml, Cargo.lock   the Cargo workspace: the root package, with `crates/portable-pty` patched in (0629, 0683); `.cargo/config.toml` the crates' 7-day rule (0627); `deny.toml` cargo-deny's policy (0639); `clippy.toml` the ceilings (0645)
-knip.jsonc, bunfig.toml   dead-code check's entries (0614); the test preload and the 7-day package age rule (0614)
-tests/                    the Rust integration tests: `entry.rs` the built `jocasta` as a black box, `tree_checks.rs` 0610's syntax-tree checks on `syn` with `tree-baseline.txt` (0645); unit tests sit beside their module as `<module>_tests.rs` (0630)
-test/                     the Bun tests of what stays TypeScript: `docs/` the docs against the code (0608), `config/`, `scripts/` the install scripts and the scorecard; `preload.ts` points every Jocasta and omp root at a per-process sandbox
-```
-Paths appear when the slice that fills them is built.
+- Git (0564): commit each finished slice once `mise run check` passes, under the repo's own identity (`git config user.*` here, never his global one); no branches or force-pushes unless he asks. He forks and tags.
+- No installs without asking (0385): software, packages from outside the pinned set, container images. What is approved is in `docs/installs.md`.
+- Packages and crates must be 7 days old (0614, 0627); omp is the newest release that is 7 days old (0723).
+- Reference files (`D:/learn-harnesses/`, `D:/friday-harness/`, older plans) are read-only and never copied in.
+- The repo is public: placeholder names only (`acme`, `client-a`, `example-org`). Before a review and every push, `git grep --untracked -niE -f ~/.jocasta/agent/private-names.txt` prints nothing, and every author and committer address in `git log` is the repo identity. That pattern file never enters the repo.
 
 ## Conventions
-- Rust for the product and `jocasta-bench` (0625, 0627): `cargo fmt`, clippy with the ceilings, nextest, cargo-deny and cargo-machete. What stays TypeScript (the scorecard, H1's oracle, the docs, config and install-script tests) is Bun with Biome (0036), strict ESM, `tsc --noEmit` (0037).
+- Rust for the product and `jocasta-bench`: `cargo fmt`, clippy with the ceilings, nextest, cargo-deny, cargo-machete. What stays TypeScript is Bun with Biome, strict ESM, `tsc --noEmit`.
 - After each code slice: `mise run check` passes (0476).
-- Personal identity, scopes, watched roots and memory never go in the repo (principle 6).
-- omp is his daily install. A bump re-checks plan 5.4's seams and 5.5's list (0383). Bun's version is in both `package.json`'s `packageManager` and `mise.toml`; a bump changes both and runs `mise lock`.
-- Record a slice in `CHANGELOG.md` when it lands.
-- Thesis (0483, 0507, 0626): the kit is in `D:/thesis/`. His mentor's permission is in hand (`D:/thesis/mentor-permission.md`), so the agent writes the thesis now, in eight chapters, in Macedonian with an English abstract, filling the evaluation and the Rust build's parts when their facts exist; he rewrites it in his words; the slides follow; the disclosure appendix (Прилог Г) says so.
+- Personal identity, scopes, watched roots and memory never go in the repo.
+- A bump of omp re-checks plan 5.4's seams and 5.5's list; Bun's version is in `package.json` and `mise.toml`.
+- Thesis (0483, 0626): the kit is `D:/thesis/`; the agent drafts it in Macedonian with an English abstract, he rewrites it in his words (Прилог Г says so).
 
 ## Where we are
-The ultron 0.3 iteration's M2, Jocasta 0.2.0 (2026-11-27): V1 and R1–R8 built (records 0706–0717, 0721), M3's W1, the board (0718), B1's harness (0720) and T1's settings (0719) adopted; 0.2.0 ready to tag (R9). Next: the `v0.2.0` tag, B1's runs, T1's live boss check and task benchmark. Last record written: 0719, highest 0721 (0597 is in the thesis thread's branch); every earlier round is in `docs/status.md`.
-
-The history of every round, what is next and the open items are in `docs/status.md` (0475); update it when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice), and keep the line above in step.
+Jocasta 0.2.0 is released; the 0.3 program is decided (0722, 0723, 2026-12-01); H10 and the instruments are registered (0725, 0736). Next: the benchmark freeze on omp 19.4.0 (2026-12-07). Last record written: 0736, highest 0736. History, what is next and open items: `docs/status.md`; keep this line in step.
