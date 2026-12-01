@@ -712,6 +712,25 @@ pub struct Board {
 	pub spend_today: Option<f64>,
 }
 
+/// The version of the formats `status --json` and `board json` answer with (0739), their top-level `schema`: a format
+/// only gains keys; a removal needs a record and a new version (`docs/abi.md`).
+pub const SCHEMA: u32 = 1;
+
+/// A document with its format's version first (0739): `{"schema": 1, …the document's own keys}`.
+#[derive(Debug, Serialize)]
+pub struct Versioned<'a, T> {
+	pub schema: u32,
+	#[serde(flatten)]
+	pub body: &'a T,
+}
+
+impl<'a, T> Versioned<'a, T> {
+	/// `body` under the current [`SCHEMA`].
+	pub fn new(body: &'a T) -> Self {
+		Self { schema: SCHEMA, body }
+	}
+}
+
 /// The costliest thread of today (0668).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

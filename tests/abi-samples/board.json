@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "rows": [
+    {
+      "paneId": "p-1",
+      "project": "acme",
+      "title": "Readme line",
+      "phase": "review",
+      "line": "done and reviewed: 2 notes",
+      "since": 1764590400000,
+      "cost": 1.2,
+      "budget": 75,
+      "context": 48000,
+      "check": true,
+      "pr": {
+        "number": 12,
+        "ci": "passing"
+      },
+      "fence": "fenced",
+      "memoryGb": 0.4
+    }
+  ],
+  "queued": [
+    "client-a/Retry the upload waits for room"
+  ],
+  "checks": {
+    "running": 1,
+    "waiting": 0
+  },
+  "spendToday": 4.5
+}

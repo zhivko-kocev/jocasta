@@ -12,7 +12,7 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use regex::Regex;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::frontier::protocol::{ServerMessage, ToastLevel, ToastPriority, ToastReason};
 use crate::frontier::server::bridge::Deliver;
@@ -49,7 +49,8 @@ pub struct BossPane {
 /// Whether a queued `[event]` line still holds when the boss is idle again (P8).
 pub type Holds = Arc<dyn Fn() -> bool + Send + Sync>;
 
-/// A toast message's fields: the `ServerMessage::Toast` variant, which a notification is raised from.
+/// A toast message's fields: the `ServerMessage::Toast` variant, which a notification is raised from, and whether it
+/// waits on his approval.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Toast {
 	pub reason: ToastReason,
@@ -60,17 +61,33 @@ pub struct Toast {
 	pub url: Option<String>,
 	/// What ends the question it asks: its notification is closed then (Linux).
 	pub until: Option<NoteUntil>,
+	/// A blocked toast that waits on his Allow box or his approval of a plan: its line's class is `approve` (0739).
+	pub approval: bool,
 }
 
 impl Toast {
 	/// A toast of `reason` and `level` with only its text.
 	pub fn new(reason: ToastReason, level: ToastLevel, text: impl Into<String>) -> Self {
-		Self { reason, level, text: text.into(), pane_id: None, priority: None, url: None, until: None }
+		Self {
+			reason,
+			level,
+			text: text.into(),
+			pane_id: None,
+			priority: None,
+			url: None,
+			until: None,
+			approval: false,
+		}
 	}
 
 	/// The toast of a question: its notification closes once `until` resolves.
 	pub fn until(self, until: NoteUntil) -> Self {
 		Self { until: Some(until), ..self }
+	}
+
+	/// The toast of an Allow box or a plan waiting for his approval (0739).
+	pub fn approval(self) -> Self {
+		Self { approval: true, ..self }
 	}
 
 	fn of(message: &ServerMessage) -> Option<Self> {
@@ -83,7 +100,82 @@ impl Toast {
 			priority: *priority,
 			url: url.clone(),
 			until: None,
+			approval: false,
 		})
+	}
+}
+
+/// What a line of `notifications.jsonl` asks of him (0739): `approve` an Allow box or a plan, answer a `question`,
+/// look at work that is `done` (or failed), or nothing (`info`: an event, a phase change).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum NoteClass {
+	Approve,
+	Question,
+	Done,
+	Info,
+}
+
+impl NoteClass {
+	/// A toast's class by its reason: a blocked one is `approve` when it waits on an Allow box or a plan approval,
+	/// else `question`; done and failed are `done`; an event is `info`.
+	pub fn of(toast: &Toast) -> Self {
+		match (toast.reason, toast.approval) {
+			(ToastReason::Blocked, true) => Self::Approve,
+			(ToastReason::Blocked, false) => Self::Question,
+			(ToastReason::Done | ToastReason::Failed, _) => Self::Done,
+			(ToastReason::Event, _) => Self::Info,
+		}
+	}
+}
+
+/// The version of a `notifications.jsonl` line's format (0739), its `v`.
+pub const NOTIFICATION_VERSION: u32 = 1;
+
+/// One line of `<data>/notifications.jsonl` (H2, 0543, 0718, 0739): `{v, at, paneId, reason, class, title, body,
+/// result}`. `reason` is a toast's (`blocked`, `done`, `failed`, `event`) or `phase`; `result` is what the
+/// notification's surface answered, `repeat` for one not shown again, `logged` for a phase line.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationLine<'a> {
+	pub v: u32,
+	pub at: i64,
+	pub pane_id: Option<&'a str>,
+	pub reason: &'a str,
+	pub class: NoteClass,
+	pub title: &'a str,
+	pub body: &'a str,
+	pub result: &'a str,
+}
+
+impl<'a> NotificationLine<'a> {
+	/// The line of a toast's notification: its reason and class, the title and body it was shown with, the answer.
+	pub fn toast(toast: &'a Toast, at: i64, shown: (&'a str, &'a str), result: &'a str) -> Self {
+		let (title, body) = shown;
+		Self {
+			v: NOTIFICATION_VERSION,
+			at,
+			pane_id: toast.pane_id.as_deref(),
+			reason: reason_name(toast.reason),
+			class: NoteClass::of(toast),
+			title,
+			body,
+			result,
+		}
+	}
+
+	/// A board phase line (0718): logged, never shown, class `info`.
+	pub fn phase(at: i64, pane_id: &'a str, title: &'a str) -> Self {
+		Self {
+			v: NOTIFICATION_VERSION,
+			at,
+			pane_id: Some(pane_id),
+			reason: "phase",
+			class: NoteClass::Info,
+			title,
+			body: "",
+			result: "logged",
+		}
 	}
 }
 
@@ -290,6 +382,15 @@ impl Events {
 
 	/// A message to every client, cleaned (N-3); a toast is also a notification.
 	pub fn send(&self, message: ServerMessage) {
+		self.deliver(message, |toast| toast);
+	}
+
+	/// A toast that waits on his approval (a plan ready): sent as [`Events::send`] does, its line's class `approve`.
+	pub fn send_approval(&self, message: ServerMessage) {
+		self.deliver(message, Toast::approval);
+	}
+
+	fn deliver(&self, message: ServerMessage, mark: fn(Toast) -> Toast) {
 		// Control characters from outside (titles, questions, reminders) stop here for every surface (N-3).
 		let cleaned = match clean(&message) {
 			Ok(cleaned) => cleaned,
@@ -299,7 +400,7 @@ impl Events {
 			}
 		};
 		(self.broadcast)(cleaned.clone());
-		if let Some(toast) = Toast::of(&cleaned) {
+		if let Some(toast) = Toast::of(&cleaned).map(mark) {
 			let ctx = self.link.ctx();
 			self.in_flight.spawn(async move { ctx.events.notify(&toast, true).await });
 		}
@@ -373,27 +474,30 @@ impl Events {
 				}
 			}
 		}
-		let line = json!({
-			"at": now_ms(),
-			"paneId": toast.pane_id,
-			"reason": serde_json::to_value(toast.reason).unwrap_or(Value::Null),
-			"title": title,
-			"body": body,
-			"result": result,
-		});
-		if let Err(error) = log_notification(&line) {
+		if let Err(error) = log_notification(&NotificationLine::toast(toast, now_ms(), (title, body), result)) {
 			self.link.ctx().warn(error);
 		}
 	}
 }
 
+/// A toast's reason as its notification line says it.
+fn reason_name(reason: ToastReason) -> &'static str {
+	match reason {
+		ToastReason::Blocked => "blocked",
+		ToastReason::Done => "done",
+		ToastReason::Failed => "failed",
+		ToastReason::Event => "event",
+	}
+}
+
 /// Appends one line to `<data>/notifications.jsonl` (H2, 0543; a board phase line, 0718).
-pub fn log_notification(line: &Value) -> std::io::Result<()> {
+pub fn log_notification(line: &NotificationLine<'_>) -> std::io::Result<()> {
+	let text = serde_json::to_string(line).map_err(std::io::Error::other)?;
 	OpenOptions::new()
 		.create(true)
 		.append(true)
 		.open(data_dir().join("notifications.jsonl"))
-		.and_then(|mut file| file.write_all(format!("{line}\n").as_bytes()))
+		.and_then(|mut file| file.write_all(format!("{text}\n").as_bytes()))
 }
 
 impl Events {

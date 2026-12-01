@@ -6,6 +6,7 @@ Moved from `AGENTS.md` by 0722, unchanged. Read it, with plan section 5, when a 
 docs/plan.md              the final plan
 docs/manual.md            the user's reference: setup, daily use, commands, config, the guard (0646); `README.md` is the newcomer's guide
 docs/status.md            where we are: each round's history, what is next, open items (0475)
+docs/abi.md               the written interface: commands, exit codes, variables, formats and their versions, the bridge, app ids, the driver contract (0739); its samples are `tests/abi-samples/`, checked by `tests/abi_samples.rs`
 docs/testing.md           every feature's tests and live checks, with their verdicts (history)
 docs/decisions/           README.md (index) + NNNN-<slug>.md (template: 0031)
 src/main.rs, entry.rs    the `jocasta` command: work surface, setup, uninstall, diagnose, project, thread, worktree (0387, 0468, 0472, 0544), and bare `jocasta`, which runs the service and the shell in one process (`run_embedded`, 0683); the internal role `push-hook` (0613); `src/shared/route.rs` routes argv with clap (0637)

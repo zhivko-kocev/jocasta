@@ -1,0 +1,174 @@
+# Jocasta's interface (0739)
+
+What other programs may rely on: ultron, his scripts, a status bar, a second harness. Each seam here has its row in `tests/seams.rs` and its paragraph in plan appendix I (`docs/plan.md`); a change to one changes all three in the same commit (0027, 0739). `tests/abi-samples/` holds a sample of each format in section 4, written from the product's serializers by `tests/abi_samples.rs`; ultron's `tests/jocasta-abi.sh` reads the same samples (CI job `ultron-seam`).
+
+## 1. The rule
+
+- Every format has a version: a field (`schema`, `v`, `version`) or, where the format has no room for one, its name here ("journal 1").
+- A version only gains: new keys, new values of an open list (a journal kind, a notification reason), new commands. A reader ignores what it does not know.
+- A removal or a changed meaning needs a record and a new major version of the format; the old version is said here until no reader is left.
+- A sample in `tests/abi-samples/` that differs from what the code writes fails `abi_samples`; `JOCASTA_ABI_ACCEPT=1` rewrites it, and the commit that does says why here.
+
+## 2. Commands and exit codes
+
+`jocasta` (bare) runs the service and the shell in one window. Its words:
+
+| Command | What it does |
+|---|---|
+| `jocasta setup` | writes the omp snapshot and the numbered migrations; `--refresh` rewrites shipped files, `--yes` answers its questions |
+| `jocasta uninstall` | removes the install, `--yes` without asking |
+| `jocasta diagnose` | prints what Jocasta finds on this machine |
+| `jocasta status` | `--json`: one line, the format of section 4 |
+| `jocasta view` | a stored brief in its window |
+| `jocasta board` | the board window (`--window` is its own hidden flag) |
+| `jocasta brief open` | a `show` spec as a brief (section 4, `brief-spec.json`) |
+| `jocasta brief export` | a stored brief as one HTML file, `--out <file>` |
+| `jocasta project` | his projects |
+| `jocasta thread` | `new`, `list`, `status`, `send`, `stop`, `finish` over the bridge's `cli` role; `new` takes `--title`, `--done-when`, `--heavy` |
+| `jocasta worktree` | `list`, `remove` |
+| `jocasta push-hook` | internal: git's pre-push hook asks the service |
+| `jocasta fence-bridge` | internal: the fenced pane's proxy carrier, `--socket <path> --port <n> -- <command…>` |
+| `--version`, `--help` | as usual |
+
+`jocasta-bench` is the benchmark program (0482, 0636): `h1-guard`, `tokscale-parity`, `h2-toast`, `h3-recovery`, `h4-isolation`, `h5-startup`, `h6-memory`, `h7-longpath`, `h8-parallel`, `h9-footprint`, `footprint`, `cold-thread`, `friction`, `h10-containment`, and `evals` with `compare`, `bench`, `keep`, `a5`, `settings`. Its scripts parse their own flags: `--out`, `--runs`, `--dry-run`, `--guard`, `--corpus`, `--reps`, `--timeout`, `--variant`, `--study`, `--dir`.
+
+Flags Jocasta passes to omp in a pane's or a trial's argv (omp's, named so a bump re-checks them): `--mode`, `--config`, `--continue`, `--restore`, `--tools`, `--thinking`, `--max-cost`, `--append-system-prompt`, `--profile`. The service's own: `--socket`, `--port`.
+
+Exit codes of `jocasta` and its words:
+
+| Code | Meaning |
+|---|---|
+| exit 0 | done |
+| exit 1 | refused or failed; the message says why, starting with its door |
+| exit 2 | a usage error (an unknown word, a missing argument) |
+| exit 3 | Jocasta isn't running (`status --json` prints `{"running": false}`, with `"reason": "no answer"` when the service did not answer in 2 s) |
+| exit 4 | `jocasta-bench evals bench` only: the A7 spend limit was reached |
+
+## 3. Environment variables
+
+| Variable | Who sets it | Meaning |
+|---|---|---|
+| `JOCASTA_DATA_DIR` | him, tests, every bench sandbox | the data folder (`<data>` below) |
+| `JOCASTA_CODING_AGENT_DIR` | him, tests | omp's agent folder Jocasta writes its snapshot into |
+| `JOCASTA_BRIDGE` | the service, in a pane | the bridge's pipe or socket (section 5) |
+| `JOCASTA_PANE_KEY` | the service, in a pane | the pane's key, 32 bytes hex |
+| `JOCASTA_BOSS_KEY` | the service, in the boss pane | the boss's key |
+| `JOCASTA_THREAD` | the service, in a thread pane | the thread's title slug |
+| `JOCASTA_PORT_OFFSET` | the service, in a thread pane | `10 × n`, a port range of its own |
+| `JOCASTA_LAYER` | benchmarks and tests | `off`: thread panes get no `check` or `report_result` |
+| `JOCASTA_HOSTS` | benchmarks and tests | `off`: the service ignores the states omp pushes |
+| `JOCASTA_REDUCED_MOTION` | ultron, him | `1`: no motion in the windows and the shell |
+| `JOCASTA_CALENDAR_ICAL_SECRET`, `JOCASTA_GMAIL_APP_PASSWORD`, `JOCASTA_JIRA_TOKEN` | him | the private sources' secrets, taken out of the environment once read |
+| `JOCASTA_NOTE_TITLE`, `JOCASTA_NOTE_BODY` | the service | internal: a notification's title and body for the OS notification command, never in its argv |
+| `JOCASTA_INSTALL_DIR`, `JOCASTA_INSTALL_FROM`, `JOCASTA_INSTALL_NO_PATH` | him, tests | the install scripts' folder, local source and PATH switch |
+| `JOCASTA_PATH_ENTRY`, `JOCASTA_UNINSTALL_SCRIPT`, `JOCASTA_UNINSTALL_DIR`, `JOCASTA_UNINSTALL_ENTRIES`, `JOCASTA_UNINSTALL_PID` | `jocasta uninstall` on Windows | internal: what its PowerShell removes |
+| `JOCASTA_EVALS_REAL` | him | `1`: the evals call his real models |
+| `JOCASTA_A7_ANTHROPIC_API_KEY` | him | the A7 arm's key |
+| `JOCASTA_FOOTPRINT_EXE`, `JOCASTA_FOOTPRINT_KEEP`, `JOCASTA_FOOTPRINT_SANDBOX` | `jocasta-bench footprint` | the measured binary, keep the sandbox, the inner sandbox |
+| `JOCASTA_SHOTS_DIR` | `mise run shots` | where the shots are written |
+| `JOCASTA_HERDR_SMOKE` | tests | `1`: the live process-tree smoke |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `https_proxy`, `http_proxy`, `PI_PROXY`, `NO_PROXY`, `no_proxy` | the service, in a pane | the pane's network proxy (0729, 0730) |
+
+## 4. Files and formats
+
+Paths: `<data>` is the data folder, `<thread dir>` a thread's folder in it, `<pid>` a project's id.
+
+**Formats other programs read**, each with its sample in `tests/abi-samples/`:
+
+- `status --json` (`status.json`), **schema 1**: `{schema, running, version, needsYou, blocked, underway, spendToday, threads: [{project, title, state, needsYou}]}`; `state` is `working`, `blocked`, `idle`, `done` or `unknown`.
+- `board json`, the bridge's `cli` command behind the board window (`board.json`), **schema 1**: `{schema, rows: [{paneId, project, title, phase, line, since, cost?, budget?, context?, check?, pr?: {number, ci}, fence?, memoryGb?}], queued: [text], checks: {running, waiting}, spendToday}`.
+- `<data>/notifications.jsonl` (`notifications.jsonl`), **v 1**: one line per notification, `{v, at, paneId, reason, class, title, body, result}`. `reason` is `blocked`, `done`, `failed`, `event` or `phase`. `class` says what it asks of him: `approve` (a blocked one waiting on his Allow box or his approval of a plan), `question` (any other blocked one), `done` (done and failed), `info` (event and phase). `result` is the notification's answer (`shown`, `no_foreground_client`, `error`, `repeat` when not shown again, `logged` for a phase line).
+- `<data>/journal.jsonl` (`journal.jsonl`), **journal 1** (no field per line): `{at, kind, project, thread?, …fields}`, append-only; kinds include `thread_started`, `queued`, `gate`, `turn`, `report`, `review_ready`, `sent_back`, `stuck`, `over_budget`, `allow`, `door`, `egress_denied`, `inventory`, `plan_approved`, `rewound`, `published`, `finished`, `stop_all`, `woke`, `bisect`, `ci`, `setup`. A reader skips a kind it does not know.
+- `~/.jocasta/agent/palette.json` (`palette.json`), **palette 1** (no field): written by ultron, read by Jocasta when its modification time changes: `{colors: {<name>: "#rrggbb"}, font?}`, names `bg-0`, `bg-1`, `bg-2`, `bg-3`, `fg`, `fg-2`, `fg-3`, `comment`, `blue`, `cyan`, `yellow`, `red`, `green`, `purple`, `orange`.
+- `~/.jocasta/agent/platform.json` (`platform.json`), **version 1**: the device file the platform writes, in the format of the approved plan's step 18 (`{version, platform, platformVersion, devices: {presence, attention, secrets, bench, cell, scope, swap, localModel, phone}}`); Jocasta reads it from that step on, and until then the sample is the agreed format for ultron's side.
+- A `show` spec (`brief-spec.json`), **spec 1**: `{title, sections: [{type, heading?, …}]}`, the types `text`, `facts`, `flow`, `map`, `diff`, `list`; a `diff` or `map` may name a `thread` instead. The boss's `show` tool and `jocasta brief open` read it; an unknown key is refused.
+
+**Files Jocasta keeps** (their formats are Jocasta's own; a reader outside it relies only on what the line says):
+
+| File | What it holds |
+|---|---|
+| `<data>/jocasta-service.json` | the running service's port and token; a stale one means not running |
+| `<data>/service.lock` | `{pid, start}`: one service |
+| `<data>/board.lock` | held while the board window is open |
+| `<data>/panes.json` | the panes Jocasta started omp in |
+| `<data>/reviewed.json` | each worktree's last reviewed commit |
+| `<data>/thread-numbers.json` | each open thread's port number |
+| `<data>/spend-days.json` | `{local-day: usd}`, the last 14 days |
+| `<data>/ntfy-sent.json` | what was already pushed to his phone |
+| `<data>/watcher.json` | the watcher's last scan |
+| `<data>/inventory.json` | `{version: 1, approvedAt, entries}`: the hashed instruction files he allowed |
+| `<data>/egress/<pane>.jsonl` | a pane's network log |
+| `<data>/checks/costs.json` | each check's peak memory and cores |
+| `<data>/checks/hits.log` | shared check hits |
+| `<data>/checks/pruned-on` | the day the check folders were last pruned |
+| `<data>/checks/<tree 12>/cleanroom-<hash 8>.json` | a clean-room run's result |
+| `<data>/briefs/<id>.json` | a stored brief |
+| `<data>/exports/<id>.html` | an exported brief |
+| `<data>/projects/<pid>/pending.json` | thread starts waiting for room or another thread |
+| `<data>/projects/<pid>/schedules.yml` | a project's schedules |
+| `<data>/logs/jocasta-YYYY-MM-DD.log` | the day's log |
+| `<thread dir>/review.json` | `{head, notes}` of the review |
+| `<thread dir>/opened.json` | `{version: 1, files}`: what he opened on the page |
+| `<thread dir>/fence.json` | how the pane was launched: `open` or `fenced`, its scope |
+| `<thread dir>/egress.jsonl` | the thread's network log |
+| `<thread dir>/egress.sock` | the fenced pane's proxy socket |
+| `~/.jocasta/agent/projects.yaml` | his projects |
+| `~/.jocasta/agent/jocasta.yaml` | his settings |
+| `~/.jocasta/agent/boss.yml` | the boss's overlay |
+| `~/.jocasta/agent/egress.yml` | hosts he adds to `config/egress.yml` |
+| `~/.jocasta/agent/setup/<NNNN>-<slug>.json` | a migration's record |
+| `~/.jocasta/agent/setup/omp-backup/<UTC %Y%m%dT%H%M%SZ>/` | omp's files as they were before setup wrote them |
+| `config/egress.yml` | the shipped list of hosts a pane is expected to reach |
+
+## 5. The bridge
+
+One local pipe between the service and every pane's omp, the `jocasta` CLI words and the push hook (0675, 0684): `\\.\pipe\jocasta-bridge-<port>` on Windows, the Unix socket `${XDG_RUNTIME_DIR}/jocasta/bridge-<port>.sock` (else `/tmp/jocasta-<uid>/`) elsewhere; JSON lines of at most 4 MiB. **Protocol version 1** (`v` in `hello` and `welcome`).
+
+**Messages.** A peer opens with `hello`: a pane `{t: "hello", v, key, pid, session, harness, harness_version, caps}`, a CLI peer `{t: "hello", v, token, role: "cli"}`. The service answers `{t: "welcome", v, role, tools}` or closes.
+
+| From | `t` | Fields | Meaning |
+|---|---|---|---|
+| pane | `call` | `id, tool, args` | a tool call; answered by `result` |
+| pane | `stop` | `id` | the turn-end check; answered by `stop_result {id, context}` |
+| pane | `event` | `name, …` | `agent_start`; `agent_end {idle, jobs, session}`; `usage {tokens, percent}`; `todo {done, total}`; `input {open, kind: ask | approval | plan}`; `caps {caps, session}`; `shutdown` |
+| pane | `ack`, `nack` | `id[, error]` | the answer to a `prompt` or `compact` |
+| any | `cancel` | `id` | the caller stopped waiting |
+| cli | `cli` | `id, command, args` | a CLI word (`thread new`, `status json`, `board json`, …); answered by `result` |
+| cli | `push` | `id, …` | the push hook's question; answered by `result {allow}` |
+| service | `result` | `id, ok, text` | a call's or a word's answer |
+| service | `prompt` | `id, text, deliver` | a prompt into the pane |
+| service | `compact` | `id, mode, instructions` | a handoff |
+| service | `abort`, `shutdown` | | end the turn, end omp |
+
+**Capabilities** a pane's omp reports (`caps`): `prompt`, `abort`, `shutdown`, `usage`, `jobs`, `compact`. A missing one is not possible there, and the service degrades by it (0684).
+
+**Tools by role** (`tools_for(role, layer)`; the layer is the benchmark's switch `JOCASTA_LAYER`):
+
+| Role | Layer | Tools |
+|---|---|---|
+| boss | on, off | `history_search`, `projects`, `thread_start`, `thread_status`, `thread_send`, `thread_stop`, `thread_finish`, `show`, `today`, `note`, `remind`, `inbox_done`, `worklog`, `lesson`, `big_picture_review`, `worktree_remove` |
+| thread | on | `history_search`, `report_result`, `check`, `review_note`, `review_try`, `review_system` |
+| thread | off | `history_search`, `review_note`, `review_try`, `review_system` |
+| project | on, off | `history_search` |
+
+## 6. Window app ids
+
+On Linux each window has an app id ultron places by:
+
+| App id | Window |
+|---|---|
+| `jocasta-review` | a thread's or a pull request's brief (ids `thread-…`, `pr-…`) |
+| `jocasta-show` | a brief the boss showed (ids `show-…`) |
+| `jocasta-brief` | any other brief (the morning brief) |
+| `jocasta-board` | the board |
+
+## 7. The driver contract
+
+What a harness must provide to run as a thread's pane program:
+
+1. **A launch argv** the service can build: the program, its working folder (the thread's worktree), an extension or hook that connects to the bridge, and the thread's settings (model, tools, a cost cap) as flags; the pane's environment carries `JOCASTA_BRIDGE`, `JOCASTA_PANE_KEY`, `JOCASTA_THREAD` and `JOCASTA_PORT_OFFSET`.
+2. **The bridge events of plan 5.5**: a `hello` with its `caps`; `agent_start` and `agent_end` around each turn; the turn-end check (`stop`, waiting for `stop_result` and taking its context into the next turn); `input` while it waits on him; `usage` for its context; `shutdown`.
+3. **Prompts**: it takes a `prompt` while idle (capability `prompt`), and ends a turn on `abort`.
+4. **Tools**: it offers the role's tools of section 5 to its model and sends each call as `call`.
+
+omp is the one harness that meets it today (0537, 0684).

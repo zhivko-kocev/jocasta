@@ -1,0 +1,7 @@
+{"v":1,"at":1764590400000,"paneId":null,"reason":"blocked","class":"approve","title":"Jocasta asks","body":"Push acme/main?","result":"shown"}
+{"v":1,"at":1764590400001,"paneId":"p-2","reason":"blocked","class":"approve","title":"acme/Readme line","body":"plan ready, awaiting you","result":"shown"}
+{"v":1,"at":1764590400002,"paneId":"p-1","reason":"blocked","class":"question","title":"acme/Readme line","body":"awaiting you","result":"no_foreground_client"}
+{"v":1,"at":1764590400003,"paneId":null,"reason":"done","class":"done","title":"acme/Readme line","body":"done","result":"shown"}
+{"v":1,"at":1764590400004,"paneId":null,"reason":"failed","class":"done","title":"Jocasta","body":"Stop: acme/Readme line isn't working","result":"repeat"}
+{"v":1,"at":1764590400005,"paneId":null,"reason":"event","class":"info","title":"Pipeline red","body":"web on main","result":"error"}
+{"v":1,"at":1764590400006,"paneId":"p-1","reason":"phase","class":"info","title":"acme/Readme line: review · $1.20","body":"","result":"logged"}

@@ -1,11 +1,29 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use serde_json::json;
+
 use super::*;
 use crate::frontier::server::context::test_context;
 use crate::frontier::server::surface::NotificationResult;
 
 const URGENT: ToastPriority = ToastPriority::Urgent;
 const NORMAL: ToastPriority = ToastPriority::Normal;
+
+#[test]
+fn a_notification_lines_class_follows_its_reason_and_whether_it_waits_on_his_approval_0739() {
+	let toast = |reason| Toast::new(reason, ToastLevel::Info, "acme/Readme line — x");
+	assert_eq!(NoteClass::of(&toast(ToastReason::Blocked).approval()), NoteClass::Approve);
+	assert_eq!(NoteClass::of(&toast(ToastReason::Blocked)), NoteClass::Question);
+	assert_eq!(NoteClass::of(&toast(ToastReason::Done)), NoteClass::Done);
+	assert_eq!(NoteClass::of(&toast(ToastReason::Failed)), NoteClass::Done);
+	assert_eq!(NoteClass::of(&toast(ToastReason::Event)), NoteClass::Info);
+	let done = toast(ToastReason::Done);
+	let line = serde_json::to_value(NotificationLine::toast(&done, 5, ("acme/Readme line", "x"), "shown")).unwrap();
+	assert_eq!(
+		line,
+		json!({ "v": 1, "at": 5, "paneId": null, "reason": "done", "class": "done", "title": "acme/Readme line", "body": "x", "result": "shown" })
+	);
+}
 
 fn prompts(t: &crate::frontier::server::context::TestContext) -> Vec<String> {
 	t.herdr.of("prompt").iter().map(|args| args[1].as_str().unwrap().to_owned()).collect()
@@ -128,12 +146,13 @@ async fn a_toast_is_broadcast_cleaned_and_raised_through_herdr_with_a_title_a_bo
 	let lines = notifications();
 	assert_eq!(lines[0]["paneId"], "1-1");
 	assert_eq!(lines[0]["reason"], "blocked");
+	assert_eq!(lines[0]["class"], "question");
 	assert_eq!(lines[0]["result"], "shown");
 	assert_eq!(lines[1]["paneId"], Value::Null);
 	assert_eq!(lines[1]["title"], "Jocasta");
 	assert_eq!(
 		lines[0].as_object().unwrap().keys().collect::<Vec<_>>(),
-		["at", "paneId", "reason", "title", "body", "result"]
+		["v", "at", "paneId", "reason", "class", "title", "body", "result"]
 	);
 }
 

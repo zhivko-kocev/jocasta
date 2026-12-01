@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "running": true,
+  "version": "0.3.0",
+  "needsYou": 1,
+  "blocked": 1,
+  "underway": 1,
+  "spendToday": 4.5,
+  "threads": [
+    {
+      "project": "acme",
+      "title": "Readme line",
+      "state": "blocked",
+      "needsYou": true
+    },
+    {
+      "project": "client-a",
+      "title": "Retry the upload",
+      "state": "working",
+      "needsYou": false
+    }
+  ]
+}

@@ -4,11 +4,9 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
-use serde_json::json;
-
-use crate::frontier::protocol::{Board, BoardRow, ThreadState};
+use crate::frontier::protocol::{Board, BoardRow, ThreadState, Versioned};
 use crate::frontier::server::context::ServiceContext;
-use crate::frontier::server::events::log_notification;
+use crate::frontier::server::events::{NotificationLine, log_notification};
 use crate::frontier::server::fences::fence_label;
 use crate::frontier::server::thread::{Phase, Thread, ThreadRef, subject};
 use crate::frontier::server::wording::money;
@@ -68,7 +66,7 @@ fn row(c: &ServiceContext, thread: &ThreadRef) -> BoardRow {
 }
 
 /// The bridge command `board json` (0718): every open thread's row, the waiting starts, the check queue and today's
-/// spend, from what the service already holds.
+/// spend, from what the service already holds, under the format's `schema` (0739).
 pub fn board_json(c: &ServiceContext) -> Result<String> {
 	let board = Board {
 		rows: c.threads.all().iter().map(|thread| row(c, thread)).collect(),
@@ -76,7 +74,7 @@ pub fn board_json(c: &ServiceContext) -> Result<String> {
 		checks: c.checks.load(),
 		spend_today: c.status.spend_last(),
 	};
-	serde_json::to_string(&board).map_err(|error| Error::other(format!("board json: {error}")))
+	serde_json::to_string(&Versioned::new(&board)).map_err(|error| Error::other(format!("board json: {error}")))
 }
 
 /// Each open thread's phase as last looked at, by pane id.
@@ -100,22 +98,23 @@ impl PhaseLines {
 	}
 }
 
-/// The phase line of one thread: `<project>/<title>: <phase> · $<spent>`, logged and not shown.
-fn phase_line(c: &ServiceContext, thread: &ThreadRef) -> serde_json::Value {
+/// The pane and title of one thread's phase line: `<project>/<title>: <phase> · $<spent>`, logged and not shown.
+fn phase_line(c: &ServiceContext, thread: &ThreadRef) -> (String, String) {
 	let spent = c.status.day_thread(thread).cost.unwrap_or(0.0);
-	let (pane, title) =
-		thread.with(|t| (t.pane_id.clone(), format!("{}: {} · {}", subject(t), phase(t), money(spent))));
-	json!({ "at": now_ms(), "paneId": pane, "reason": "phase", "title": title, "body": "", "result": "logged" })
+	thread.with(|t| (t.pane_id.clone(), format!("{}: {} · {}", subject(t), phase(t), money(spent))))
 }
 
-/// On each refresh tick: one `phase` line in `notifications.jsonl` per open thread whose phase changed (0718).
+/// On each refresh tick: one `phase` line (class `info`) in `notifications.jsonl` per open thread whose phase changed
+/// (0718, 0739).
 pub fn log_phase_changes(c: &ServiceContext) -> Result<()> {
 	let threads = c.threads.all();
 	let now: Vec<(String, &'static str)> =
 		threads.iter().map(|thread| thread.with(|t| (t.pane_id.clone(), phase(t)))).collect();
 	for pane in c.phase_lines.changed(&now) {
 		let Some(thread) = threads.iter().find(|thread| thread.with(|t| t.pane_id == pane)) else { continue };
-		log_notification(&phase_line(c, thread)).map_err(|error| Error::other(format!("a phase line: {error}")))?;
+		let (pane, title) = phase_line(c, thread);
+		log_notification(&NotificationLine::phase(now_ms(), &pane, &title))
+			.map_err(|error| Error::other(format!("a phase line: {error}")))?;
 	}
 	Ok(())
 }

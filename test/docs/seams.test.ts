@@ -1,8 +1,8 @@
 // Plan appendix I and `tests/seams.rs` agree on the seams (0736): every row of the table is named in appendix I, and
 // every command word of `route.rs` and `bench/main.rs` and every `JOCASTA_*` variable a non-test source reads has a
-// row. A difference is printed one line per seam.
+// row, and `docs/abi.md` names every row too (0739). A difference is printed one line per seam.
 import { expect, test } from "bun:test";
-import { appendix, envSeams, needle, routeSeams, tableSeams } from "./seams-parse";
+import { abi, appendix, envSeams, needle, routeSeams, tableSeams } from "./seams-parse";
 
 test("every seam row of tests/seams.rs is named in appendix I", () => {
 	const text = appendix();
@@ -11,6 +11,14 @@ test("every seam row of tests/seams.rs is named in appendix I", () => {
 		const named = needle(id).test(text);
 		if (!named) problems.push(`appendix I doesn't name ${id}`);
 	}
+	expect(problems).toEqual([]);
+});
+
+test("every seam row of tests/seams.rs is named in docs/abi.md (0739)", () => {
+	const text = abi();
+	const problems = tableSeams()
+		.filter(({ id }) => !needle(id).test(text))
+		.map(({ id }) => `docs/abi.md doesn't name ${id}`);
 	expect(problems).toEqual([]);
 });
 

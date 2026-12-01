@@ -15,10 +15,11 @@ use std::time::Duration;
 
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared, join_all, try_join_all};
+use serde::Serialize;
 use serde_json::json;
 
 use crate::frontier::protocol::{
-	Hud, Leftover, ServerMessage, ThreadState, ToastLevel, ToastPriority, ToastReason, Today, TopThread,
+	Hud, Leftover, ServerMessage, ThreadState, ToastLevel, ToastPriority, ToastReason, Today, TopThread, Versioned,
 };
 use crate::frontier::server::bridge::PaneAgent;
 use crate::frontier::server::context::{Link, ServiceContext};
@@ -38,6 +39,34 @@ use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
 use crate::shared::ledger::{ThreadLedger, ledger_line, thread_ledger};
 use crate::shared::projects::{Project, list_projects};
+
+/// `jocasta status --json`'s document (0700, 0739), sent under its `schema`: `{running, version, needsYou, blocked,
+/// underway, spendToday, threads}`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusDocument<'a> {
+	pub running: bool,
+	pub version: &'a str,
+	/// Every row of Awaiting you.
+	pub needs_you: usize,
+	/// Open threads whose state is `blocked`.
+	pub blocked: usize,
+	pub underway: usize,
+	/// Today's spend as last counted, 0 until today's sessions were read.
+	pub spend_today: f64,
+	pub threads: Vec<StatusThread>,
+}
+
+/// One open thread of `status --json`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatusThread {
+	pub project: String,
+	pub title: String,
+	pub state: ThreadState,
+	/// Whether a row of Awaiting you is this thread's.
+	pub needs_you: bool,
+}
 
 /// The costliest open thread of `today`'s UNDERWAY rows (0668); none while no row has a cost above zero.
 fn top_thread(today: &Today) -> Option<TopThread> {
@@ -551,39 +580,36 @@ impl StatusViews {
 		self.st().last_spend
 	}
 
-	/// `jocasta status --json` (0700): the HUD's counts, today's spend as last counted (0 until today's sessions were
-	/// read) and every open thread, from what the service already holds: nothing is read from disk but the day's queue,
-	/// so the bar that asks every few seconds gets its answer at once.
+	/// `jocasta status --json` (0700, 0739): the HUD's counts, today's spend as last counted (0 until today's sessions
+	/// were read) and every open thread, from what the service already holds, under the format's `schema`: nothing is
+	/// read from disk but the day's queue, so the bar that asks every few seconds gets its answer at once.
 	pub fn status_json(&self) -> Result<String> {
 		let c = self.link.ctx();
 		let today = c.day.today()?;
 		let awaited: HashSet<&str> = today.needs_you.iter().filter_map(|row| row.pane_id.as_deref()).collect();
-		let threads: Vec<_> = c
+		let threads: Vec<StatusThread> = c
 			.threads
 			.all()
 			.iter()
 			.map(|thread| {
-				thread.with(|t| {
-					json!({
-						"project": t.project.name,
-						"title": t.title,
-						"state": t.shown,
-						"needsYou": awaited.contains(t.pane_id.as_str()),
-					})
+				thread.with(|t| StatusThread {
+					project: t.project.name.clone(),
+					title: t.title.clone(),
+					state: t.shown,
+					needs_you: awaited.contains(t.pane_id.as_str()),
 				})
 			})
 			.collect();
-		let blocked = threads.iter().filter(|thread| thread["state"] == "blocked").count();
-		Ok(json!({
-			"running": true,
-			"version": env!("CARGO_PKG_VERSION"),
-			"needsYou": today.needs_you.len(),
-			"blocked": blocked,
-			"underway": today.underway.len(),
-			"spendToday": self.st().last_spend.unwrap_or(0.0),
-			"threads": threads,
-		})
-		.to_string())
+		let document = StatusDocument {
+			running: true,
+			version: env!("CARGO_PKG_VERSION"),
+			needs_you: today.needs_you.len(),
+			blocked: threads.iter().filter(|thread| thread.state == ThreadState::Blocked).count(),
+			underway: today.underway.len(),
+			spend_today: self.st().last_spend.unwrap_or(0.0),
+			threads,
+		};
+		serde_json::to_string(&Versioned::new(&document)).map_err(|error| Error::other(format!("status json: {error}")))
 	}
 
 	/// The HUD over a `today` the caller built (CO-15).

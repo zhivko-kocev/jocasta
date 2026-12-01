@@ -76,3 +76,23 @@ jobs:
       - if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: mise exec -- bun audit --audit-level=high --ignore=GHSA-fc5q-39xc-vjpf
+
+  # The seam from ultron's side (0739): ultron's `tests/jocasta-abi.sh` reads this commit's samples with the jq programs
+  # its scripts use. Until ultron has that test, the job says so and passes.
+  ultron-seam:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: ultron's seam test
+        shell: bash
+        run: |
+          git clone --depth 1 --branch main https://github.com/zhivko-kocev/ultron.git "$RUNNER_TEMP/ultron"
+          cd "$RUNNER_TEMP/ultron"
+          if [ ! -f tests/jocasta-abi.sh ]; then
+            echo "ultron has no seam test yet"
+            exit 0
+          fi
+          JOCASTA_ABI_SAMPLES="$GITHUB_WORKSPACE/tests/abi-samples" bash tests/jocasta-abi.sh

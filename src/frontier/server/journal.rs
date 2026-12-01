@@ -41,21 +41,27 @@ pub struct Journal {
 	writing: Mutex<()>,
 }
 
+/// One journal line ("journal 1" in `docs/abi.md`, 0739): `at`, `kind`, `project`, `thread` when there is one, then
+/// `fields`' own keys (a JSON object; anything else adds nothing). The format has no version field per line.
+pub fn journal_line(at: i64, kind: &str, about: About<'_>, fields: Value) -> Value {
+	let mut line = Map::new();
+	line.insert("at".to_owned(), Value::from(at));
+	line.insert("kind".to_owned(), Value::from(kind));
+	line.insert("project".to_owned(), Value::from(about.project));
+	if let Some(thread) = about.thread {
+		line.insert("thread".to_owned(), Value::from(thread));
+	}
+	if let Value::Object(fields) = fields {
+		line.extend(fields);
+	}
+	Value::Object(line)
+}
+
 impl Journal {
 	/// Appends one line of `kind` about `about`, with `fields` (a JSON object; anything else adds nothing). A write
 	/// failure is logged, never returned.
 	pub fn append(&self, kind: &str, about: About<'_>, fields: Value) {
-		let mut line = Map::new();
-		line.insert("at".to_owned(), Value::from(now_ms()));
-		line.insert("kind".to_owned(), Value::from(kind));
-		line.insert("project".to_owned(), Value::from(about.project));
-		if let Some(thread) = about.thread {
-			line.insert("thread".to_owned(), Value::from(thread));
-		}
-		if let Value::Object(fields) = fields {
-			line.extend(fields);
-		}
-		let text = format!("{}\n", Value::Object(line));
+		let text = format!("{}\n", journal_line(now_ms(), kind, about, fields));
 		let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
 		let written = std::fs::create_dir_all(data_dir())
 			.and_then(|()| std::fs::OpenOptions::new().create(true).append(true).open(data_dir().join(JOURNAL_FILE)))

@@ -17,7 +17,7 @@ use tokio::runtime::Handle;
 
 use super::events::Toast;
 use super::feed::Reply;
-use super::popups::{AnswerTaken, Popup, PopupEnd};
+use super::popups::{ALLOW, AnswerTaken, Popup, PopupEnd};
 use super::surface::{NoteUntil, SurfaceSnapshot};
 use crate::frontier::protocol::{
 	AnswerReply, ClientMessage, PLUGIN_ACTIONS, PluginAction, SHELL_ACTION, SHELL_ANSWER, SHELL_ANSWERED, SHELL_BOSS,
@@ -257,6 +257,8 @@ impl Native {
 			.boxed()
 		}));
 		let toast = Toast::new(ToastReason::Blocked, ToastLevel::Warning, text).until(until);
+		// His Allow box is an approval (0739): its notification line's class is `approve`, any other question's `question`.
+		let toast = if popup.view().choices.iter().any(|choice| choice == ALLOW) { toast.approval() } else { toast };
 		self.runtime.spawn(server.notify(toast));
 	}
 

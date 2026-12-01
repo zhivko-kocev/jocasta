@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "platform": "ultron",
+  "platformVersion": "0.4.0",
+  "devices": {
+    "presence": {
+      "command": [
+        "ultron",
+        "info",
+        "--json"
+      ],
+      "field": "presence"
+    },
+    "attention": {
+      "command": [
+        "ultron",
+        "attention",
+        "--raise"
+      ],
+      "classes": [
+        "approve",
+        "question",
+        "done",
+        "info"
+      ]
+    },
+    "secrets": {
+      "command": [
+        "ultron",
+        "secret"
+      ]
+    },
+    "bench": {
+      "command": [
+        "ultron",
+        "bench"
+      ]
+    },
+    "cell": {
+      "tool": "bwrap"
+    },
+    "scope": {
+      "tool": "systemd-run"
+    },
+    "swap": {
+      "compressed": true
+    },
+    "localModel": {
+      "endpoint": "http://127.0.0.1:11434"
+    },
+    "phone": {
+      "command": [
+        "ultron",
+        "phone"
+      ]
+    }
+  }
+}

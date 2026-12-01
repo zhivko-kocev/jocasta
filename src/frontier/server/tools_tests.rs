@@ -748,6 +748,7 @@ async fn status_json_gives_the_counts_todays_spend_and_every_open_thread_0700() 
 	let thread = w.t.with_thread("t-1", "Readme line");
 	thread.with(|t| t.shown = ThreadState::Blocked);
 	let status: Value = serde_json::from_str(&w.tools.cli("status json", &Map::new()).await.unwrap()).unwrap();
+	assert_eq!(status["schema"], 1);
 	assert_eq!(status["running"], true);
 	assert_eq!(status["version"], env!("CARGO_PKG_VERSION"));
 	assert_eq!(status["blocked"], 1);

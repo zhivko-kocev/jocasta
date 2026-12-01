@@ -1,5 +1,7 @@
 use std::path::PathBuf;
 
+use serde_json::json;
+
 use super::*;
 use crate::frontier::server::context::test_context;
 use crate::frontier::server::thread::ThreadPlan;
@@ -57,7 +59,9 @@ async fn board_json_has_every_open_thread_and_a_phase_change_is_one_logged_line_
 	let t = test_context(|_| {});
 	let thread = t.with_thread("t-1", "Readme line");
 	thread.with(|t| t.shown = ThreadState::Working);
-	let board: Board = serde_json::from_str(&board_json(&t.ctx).unwrap()).unwrap();
+	let text = board_json(&t.ctx).unwrap();
+	assert!(text.starts_with(r#"{"schema":1,"rows":"#), "{text}");
+	let board: Board = serde_json::from_str(&text).unwrap();
 	assert_eq!(board.rows.len(), 1);
 	let row = &board.rows[0];
 	assert_eq!((row.project.as_str(), row.title.as_str(), row.phase.as_str()), ("demo", "Readme line", "working"));
@@ -73,9 +77,11 @@ async fn board_json_has_every_open_thread_and_a_phase_change_is_one_logged_line_
 	assert_eq!(lines.len(), 1, "{logged}");
 	let line = &lines[0];
 	assert_eq!(
-		(&line["reason"], &line["title"], &line["body"], &line["result"], &line["paneId"]),
+		(&line["v"], &line["reason"], &line["class"], &line["title"], &line["body"], &line["result"], &line["paneId"]),
 		(
+			&json!(1),
 			&json!("phase"),
+			&json!("info"),
 			&json!("demo/Readme line: awaiting you · $0.00"),
 			&json!(""),
 			&json!("logged"),

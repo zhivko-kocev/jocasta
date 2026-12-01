@@ -606,7 +606,7 @@ impl ThreadLifecycle {
 		if !announce {
 			return Ok(());
 		}
-		ctx.events.send(ServerMessage::Toast {
+		ctx.events.send_approval(ServerMessage::Toast {
 			reason: ToastReason::Blocked,
 			level: ToastLevel::Warning,
 			text: format!("{subject} — plan ready, awaiting you"),

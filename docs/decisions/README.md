@@ -33,7 +33,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0024](0024-harness-name.md) | Harness name | product | decided | 0/0.1 | 2026-10-03 |  |
 | [0025](0025-principles.md) | Principles | process | decided | planning | 2026-10-03 |  |
 | [0026](0026-fixture-gate.md) | Fixture gate | process | decided | planning | 2026-10-03 |  |
-| [0027](0027-seams-and-registries.md) | Seams and registries | process | decided | planning | 2026-10-03 |  |
+| [0027](0027-seams-and-registries.md) | Seams and registries | process | decided | planning | 2026-10-03 | 0739 |
 | [0028](0028-older-plan-material.md) | Older-plan material | process | decided | planning | 2026-10-03 |  |
 | [0029](0029-jarvis-features.md) | Jarvis features | product | decided | planning | 2026-10-03 |  |
 | [0030](0030-resources-in-containers.md) | Resources in containers | product | decided | planning | 2026-10-03 |  |
@@ -743,3 +743,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0736](0736-instruments.md) | Instruments: friction, seam contracts and shots | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
 | [0737](0737-the-jump-box-and-the-export.md) | The jump box and the export | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 |  |
 | [0738](0738-the-evaluation-by-kernel-duty.md) | The evaluation by kernel duty | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
+| [0739](0739-the-interface-file.md) | The interface file | process, seam, file format | v1 | 0.3 program | 2026-12-01 |  |

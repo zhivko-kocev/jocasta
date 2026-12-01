@@ -162,7 +162,9 @@ The benchmark freeze (2026-12-01, record 0724; the approved plan of 2026-12-01, 
 
 The evaluation by kernel duty (2026-12-01, record 0738): one proof per kernel duty; the task run is 60 trials (A0 against A6, 30 tasks once each) on F; the follow-up and the model confirmation are cut (0731 is not written); H10 runs on this PC on F, 0.3.0 open and 0.3.0 fenced; H11, M3 and the sleep and freeze measurement are registered before any run.
 
-Next: the interface file (0739), the kernel line (0740), the command-line words (0741), H11, and the rest of the approved plan of 2026-12-01.
+The interface file (2026-12-01, record 0739): `docs/abi.md` lists every command, exit code, variable, file, bridge message and window id, and the driver contract; `status --json` and `board json` carry `"schema": 1`, each `notifications.jsonl` line `"v": 1` and a `class`; `tests/abi-samples/` are written by the real serializers (`tests/abi_samples.rs`); CI's `ultron-seam` job runs ultron's side once it exists.
+
+Next: the kernel line (0740), the command-line words (0741), H11, and the rest of the approved plan of 2026-12-01.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

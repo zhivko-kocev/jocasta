@@ -1,0 +1,123 @@
+{
+  "title": "How the upload retries",
+  "sections": [
+    {
+      "type": "text",
+      "heading": "Why",
+      "body": "Uploads to example-org fail once a day."
+    },
+    {
+      "type": "facts",
+      "rows": [
+        {
+          "label": "Retries",
+          "value": "3"
+        },
+        {
+          "label": "Issue",
+          "value": "#12",
+          "url": "https://example.org/issues/12"
+        }
+      ]
+    },
+    {
+      "type": "flow",
+      "nodes": [
+        {
+          "id": "a",
+          "label": "Upload",
+          "state": "done"
+        },
+        {
+          "id": "b",
+          "label": "Retry",
+          "group": "client",
+          "state": "active",
+          "detail": "backs off 2 s"
+        }
+      ],
+      "edges": [
+        {
+          "from": "a",
+          "to": "b",
+          "label": "fails"
+        }
+      ]
+    },
+    {
+      "type": "map",
+      "groups": [
+        {
+          "label": "src",
+          "items": [
+            {
+              "id": "up",
+              "label": "upload.rs",
+              "added": 12,
+              "removed": 3
+            },
+            {
+              "id": "re",
+              "label": "retry.rs",
+              "added": 40,
+              "removed": 0
+            }
+          ]
+        }
+      ],
+      "links": [
+        {
+          "a": "up",
+          "b": "re"
+        }
+      ]
+    },
+    {
+      "type": "diff",
+      "files": [
+        {
+          "path": "src/retry.rs",
+          "hunks": [
+            {
+              "header": "@@ -1,2 +1,3 @@",
+              "lines": [
+                {
+                  "kind": " ",
+                  "old": 1,
+                  "new": 1,
+                  "text": "fn retry() {"
+                },
+                {
+                  "kind": "+",
+                  "new": 2,
+                  "text": "    sleep(2);"
+                },
+                {
+                  "kind": "-",
+                  "old": 2,
+                  "text": "    // none"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "diff",
+      "heading": "The thread's change",
+      "thread": "client-a/Retry the upload"
+    },
+    {
+      "type": "list",
+      "heading": "Read next",
+      "rows": [
+        {
+          "text": "The retry rule",
+          "url": "https://example.org/retry",
+          "note": "two pages"
+        }
+      ]
+    }
+  ]
+}

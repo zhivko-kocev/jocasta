@@ -103,3 +103,8 @@ export function envSeams(): string[] {
 	scan(read("scripts/install.sh"));
 	return [...found].sort();
 }
+
+/** `docs/abi.md`, the interface file (0739). */
+export function abi(): string {
+	return read("docs/abi.md");
+}

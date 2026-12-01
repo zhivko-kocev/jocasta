@@ -1,0 +1,20 @@
+{
+  "colors": {
+    "bg-0": "#2e3440",
+    "bg-1": "#3b4252",
+    "bg-2": "#434c5e",
+    "bg-3": "#4c566a",
+    "fg": "#eceff4",
+    "fg-2": "#e5e9f0",
+    "fg-3": "#d8dee9",
+    "comment": "#9aa3b5",
+    "blue": "#81a1c1",
+    "cyan": "#88c0d0",
+    "yellow": "#ebcb8b",
+    "red": "#bf616a",
+    "green": "#a3be8c",
+    "purple": "#b48ead",
+    "orange": "#d08770"
+  },
+  "font": "JetBrains Mono"
+}
