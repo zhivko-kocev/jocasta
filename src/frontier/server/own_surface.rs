@@ -358,6 +358,18 @@ impl Surface for OwnSurface {
 		})
 	}
 
+	fn mark_frozen(&self, pane_id: &str, key: Option<&str>) {
+		let Some(pane) = self.hub.pane(pane_id) else { return };
+		let wake = key.map(|key| -> Wake {
+			let (key, runtime) = (key.to_owned(), tokio::runtime::Handle::current());
+			Arc::new(move |done| {
+				let key = key.clone();
+				runtime.spawn(async move { done(ask_wake(&key).await) });
+			})
+		});
+		pane.set_frozen(wake);
+	}
+
 	fn notify<'a>(&'a self, note: &'a Note) -> BoxFuture<'a, SurfaceResult<NotificationResult>> {
 		Box::pin(async move { Ok(show(note).await) })
 	}

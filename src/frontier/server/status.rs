@@ -224,12 +224,12 @@ fn progress_of(agent: Option<&PaneAgent>) -> Option<String> {
 	(!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-/// A sleeping thread's row says so after its line (0676): `review ready · asleep`.
-fn asleep_after(line: String, pane_id: &str, launched: &crate::frontier::server::boss::LaunchedPanes) -> String {
-	match (launched.asleep(pane_id), line.is_empty()) {
-		(false, _) => line,
-		(true, true) => "asleep".to_owned(),
-		(true, false) => format!("{line} · asleep"),
+/// A sleeping or frozen thread's row says so after its line (0676, 0743): `review ready · asleep`, `… · frozen`.
+fn rest_after(line: String, rest: Option<&str>) -> String {
+	match (rest, line.is_empty()) {
+		(None, _) => line,
+		(Some(rest), true) => rest.to_owned(),
+		(Some(rest), false) => format!("{line} · {rest}"),
 	}
 }
 
@@ -750,12 +750,20 @@ impl StatusViews {
 		let overlaps: Vec<String> = self.overlaps_known(thread).into_iter().map(|o| o.title).collect();
 		// The diff, last check and last write as `ThreadFacts` last read them (0668); a cheap, synchronous read.
 		let facts = c.thread_facts.get(&thread.with(|t| t.path.clone()));
-		let agent = c.bridge.agent(&thread.with(|t| t.pane_id.clone()));
+		let pane_id = thread.with(|t| t.pane_id.clone());
+		let agent = c.bridge.agent(&pane_id);
+		let rest = if c.launched.asleep(&pane_id) {
+			Some("asleep")
+		} else if c.sleep.frozen(&pane_id) {
+			Some("frozen")
+		} else {
+			None
+		};
 		thread.with(|t| DayThread {
 			pane_id: t.pane_id.clone(),
 			title: t.title.clone(),
 			project: Some(t.project.name.clone()),
-			line: asleep_after(rail_line(t, look.as_ref().map(|look| &look.brief)), &t.pane_id, &c.launched),
+			line: rest_after(rail_line(t, look.as_ref().map(|look| &look.brief)), rest),
 			overlaps: (!overlaps.is_empty()).then_some(overlaps),
 			state: t.shown,
 			changed_at: t.changed_at,

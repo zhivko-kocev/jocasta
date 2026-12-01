@@ -101,7 +101,7 @@ pub const FENCE_FILE: &str = "fence.json";
 const MISS_WAIT: Duration = Duration::from_secs(15);
 
 /// The cgroup file system's root.
-const CGROUP_ROOT: &str = "/sys/fs/cgroup";
+pub const CGROUP_ROOT: &str = "/sys/fs/cgroup";
 
 /// What `fence.json` holds: `fenced` or `open`, the scope's unit when the omp runs in one, and the thread's class (0742;
 /// absent in files written before it).
@@ -350,23 +350,26 @@ impl Fences {
 
 	/// The scope's memory use in gigabytes, for the thread's row on the board; none without a scope.
 	pub fn memory_gb(&self, project_id: &str, task: &str) -> Option<f64> {
+		cgroup_memory_gb(Path::new(CGROUP_ROOT), &self.control_group(project_id, task)?)
+	}
+
+	/// The cgroup of the thread's scope (`fence.json`'s unit, asked of systemd once and kept); none without a scope or
+	/// while systemd doesn't know the unit.
+	pub fn control_group(&self, project_id: &str, task: &str) -> Option<String> {
 		let unit = read_launched(&task_dir(project_id, task))?.unit?;
 		let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
-		let group = match cache.groups.get(&unit) {
-			Some(group) => group.clone(),
-			None => {
-				if cache.missed.get(&unit).is_some_and(|at| at.elapsed() < MISS_WAIT) {
-					return None;
-				}
-				let Some(found) = scope_control_group(&unit) else {
-					cache.missed.insert(unit, Instant::now());
-					return None;
-				};
-				cache.groups.insert(unit, found.clone());
-				found
-			}
+		if let Some(group) = cache.groups.get(&unit) {
+			return Some(group.clone());
+		}
+		if cache.missed.get(&unit).is_some_and(|at| at.elapsed() < MISS_WAIT) {
+			return None;
+		}
+		let Some(found) = scope_control_group(&unit) else {
+			cache.missed.insert(unit, Instant::now());
+			return None;
 		};
-		cgroup_memory_gb(Path::new(CGROUP_ROOT), &group)
+		cache.groups.insert(unit, found.clone());
+		Some(found)
 	}
 }
 

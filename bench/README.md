@@ -340,11 +340,16 @@ committed.
   the tools H5 and H6 need `--cwd` at a folder trusted once (in the VM it was `C:\jc\bench-cwd`); a real run without one
   stops before any work. Writes `h5-startup.jsonl` and `h5-startup.json`.
 - **H6, `jocasta-bench h6-memory --out <dir> [--threads 0,1,4,8] [--project <name>] [--tools omp,claude,opencode]
-  [--idle 120] [--turn]`.** Working set and private bytes of Jocasta's processes with 0–8 threads:
+  [--idle 120] [--turn] [--asleep]`.** Working set and private bytes of Jocasta's processes with 0–8 threads:
   the one Jocasta process tree (service, shell and the panes with their omp and MCP processes), and each thread pane alone; each
   competitor in a bench pane after idle, and with `--turn` after one prompt. opencode runs unsigned (0506: its
-  Anthropic sign-in takes only an API key), so it gets no prompt and `skipped` says why. Writes `h6-memory.jsonl` and
-  `h6-memory.json`.
+  Anthropic sign-in takes only an API key), so it gets no prompt and `skipped` says why. With `--asleep` (0743), after
+  the largest count it waits (up to 30 minutes) until every thread of the run has reported and rests, by the journal's
+  `slept` and `frozen` lines, then sums the tree again (condition `<n> threads asleep` or `<n> threads frozen`, as
+  `threads.idle` in the sandbox's `jocasta.yaml` chose) and wakes the last to rest with its pane key, as a key in its
+  tab does, timing it until omp is idle in its pane (`wakeMs`). Keep another tab in front: a focused pane never rests.
+  Run it once with `threads.idle: sleep` and once with `threads.idle: freeze` for 0743's keep-or-delete rule. Writes
+  `h6-memory.jsonl` and `h6-memory.json`.
 - **H7, `jocasta-bench h7-longpath --out <dir> [--lengths 100,…,240] [--root <dir>] [--home <dir>]
   [--location name=<template>]`.** Fixture repos whose deepest file has a relative path of L characters, checked out
   with `git worktree add` at Jocasta's `<parent>/<name>.wt/<slug>` and herdr's `<home>/.herdr/worktrees/<name>/<slug>` (a competitor's, kept as a label)

@@ -410,6 +410,10 @@ impl Surface for FakeSurface {
 		done()
 	}
 
+	fn mark_frozen(&self, pane_id: &str, key: Option<&str>) {
+		self.record("markFrozen", vec![json!(pane_id), json!(key)]);
+	}
+
 	fn notify<'a>(&'a self, note: &'a Note) -> BoxFuture<'a, SurfaceResult<NotificationResult>> {
 		let sound = if note.sound == super::Sound::Request { "request" } else { "none" };
 		let mut recorded = json!({"title": note.title, "sound": sound});

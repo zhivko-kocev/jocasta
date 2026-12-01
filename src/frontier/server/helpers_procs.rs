@@ -111,6 +111,9 @@ impl Surface for Hooked {
 	fn send_keys<'a>(&'a self, pane_id: &'a str, keys: &'a [String]) -> BoxFuture<'a, SurfaceResult<()>> {
 		self.inner.send_keys(pane_id, keys)
 	}
+	fn mark_frozen(&self, pane_id: &str, key: Option<&str>) {
+		self.inner.mark_frozen(pane_id, key);
+	}
 	fn notify<'a>(&'a self, note: &'a Note) -> BoxFuture<'a, SurfaceResult<NotificationResult>> {
 		self.inner.notify(note)
 	}

@@ -180,7 +180,11 @@ Journal pointers (2026-12-01, record 0749): a thread's journal lines carry `sess
 
 Quota-aware admission (2026-12-01, record 0744): while every account's 5-hour window is at `threads.quotaHoldAt` (0.85) or more, a heavy start waits for quota; `thread_start` takes `priority` (`now`, `whenever`; `--whenever`), `now` starts first, and the pressure sleep takes `whenever` threads first. The waits share one enum, `pending::Hold`. Open for him: the pressure sleep only reorders threads it could already put to sleep (reported ones), so `whenever` changes little there unless an idle unreported `whenever` thread may also be slept.
 
-Next: sleep and freeze (0743), the contract block (0746), the merge train (0751), review by risk and mutants (0752, 0753), the bets file (0754), the credential broker (0758), the driver spike M3, and the rest of the approved plan of 2026-12-01.
+Sleep measured and frozen threads (2026-12-01, record 0743): `h6-memory --asleep` measures the tree once the threads rest and times one wake; `threads.idle: freeze` freezes a thread's scope (`cgroup.freeze`, then `memory.reclaim`) where a scope and swap exist, thaws it before any key, prompt, fix or finish, and sleeps it after `threads.frozenMaxMinutes` (240); `jocasta diagnose` prints a `freeze:` line. Kept only if the measurement of 0738 says so (lane M). A service killed outright leaves a frozen scope frozen until it is thawed or killed.
+
+The driver spike M3 (2026-12-01, registered in 0738; never merged): passed. Claude Code 2.1.333 ran as a thread's pane program from start to Finish in a sandbox (worktree, the `Stop` hook as the turn-end check, report, review, Finish through the door, a ledger row) with 2 changed lines outside the two driver files, in about 0.6 hours, against a scripted model stand-in (Claude Code is not signed in on this PC). Evidence in the thesis kit (`data/linux-pc/2026-12-01/m3-driver/`). Not covered: the fence, plan mode, sleep and relaunch. Whether 0537 is amended so other agents may run as threads is his question; nothing is built toward it.
+
+Next: the contract block (0746), the merge train (0751), review by risk and mutants (0752, 0753), the bets file (0754), the credential broker (0758), and the rest of the approved plan of 2026-12-01.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

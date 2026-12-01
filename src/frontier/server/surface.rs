@@ -269,6 +269,9 @@ pub trait Surface: Send + Sync {
 	/// Keys by their names (`f9`) to the pane, as typed: the one input that still goes through the terminal,
 	/// push-to-talk (F9), which omp reads as a key, not as a message (0675).
 	fn send_keys<'a>(&'a self, pane_id: &'a str, keys: &'a [String]) -> BoxFuture<'a, SurfaceResult<()>>;
+	/// The pane's processes are frozen (0743): with `key`, its first key asks for its wake with that pane key, as a
+	/// sleeper's does; `None` once it is thawed. A surface that doesn't see his keys does nothing.
+	fn mark_frozen(&self, _pane_id: &str, _key: Option<&str>) {}
 	/// A system notification (0554): title and body as given, with the request sound or none. Resolves `Shown`, or why
 	/// not.
 	fn notify<'a>(&'a self, note: &'a Note) -> BoxFuture<'a, SurfaceResult<NotificationResult>>;

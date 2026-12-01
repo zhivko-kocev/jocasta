@@ -142,6 +142,11 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"presence",
 		"a flag of a `jocasta-bench` script that parses its own argv; the bench binary carries it",
 	),
+	(
+		"flag:--asleep",
+		"presence",
+		"a flag of `jocasta-bench h6-memory` (0743), which parses its own argv; its effect needs a sandbox Jocasta whose threads report; the bench binary carries it",
+	),
 	("flag:--mode", "presence", "omp's flag, in the argv Jocasta builds for a pane or a trial; the binary carries it"),
 	(
 		"flag:--config",

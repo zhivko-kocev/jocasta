@@ -264,6 +264,78 @@ pub fn cgroup_memory_gb(root: &Path, control_group: &str) -> Option<f64> {
 	Some(text.trim().parse::<f64>().ok()? / 1_073_741_824.0)
 }
 
+/// The folder of the cgroup at `control_group` under the cgroup file system's `root`.
+fn group_dir(root: &Path, control_group: &str) -> PathBuf {
+	root.join(control_group.trim_start_matches('/'))
+}
+
+/// Freezes every process of the cgroup at `control_group` (0743): `1` into its `cgroup.freeze`.
+pub fn freeze(root: &Path, control_group: &str) -> std::io::Result<()> {
+	std::fs::write(group_dir(root, control_group).join("cgroup.freeze"), "1")
+}
+
+/// Thaws the cgroup at `control_group` (0743): `0` into its `cgroup.freeze`.
+pub fn thaw(root: &Path, control_group: &str) -> std::io::Result<()> {
+	std::fs::write(group_dir(root, control_group).join("cgroup.freeze"), "0")
+}
+
+/// Whether the cgroup at `control_group` can be frozen: it exists and has `cgroup.freeze` (cgroup v2).
+pub fn freezable(root: &Path, control_group: &str) -> bool {
+	group_dir(root, control_group).join("cgroup.freeze").is_file()
+}
+
+/// Pushes the cgroup's memory out (0743): its `memory.current` written to its `memory.reclaim`. The kernel refuses a
+/// reclaim it could only do in part, which is fine: what went out went. The bytes before and after; none when the
+/// cgroup's `memory.current` can't be read.
+pub fn reclaim(root: &Path, control_group: &str) -> Option<(u64, u64)> {
+	let dir = group_dir(root, control_group);
+	let read = || std::fs::read_to_string(dir.join("memory.current")).ok()?.trim().parse::<u64>().ok();
+	let before = read()?;
+	let _partial = std::fs::write(dir.join("memory.reclaim"), before.to_string());
+	Some((before, read().unwrap_or(before)))
+}
+
+/// Whether `<proc>/swaps` lists a swap device: a line under its header.
+pub fn swap_present(proc_root: &Path) -> bool {
+	std::fs::read_to_string(proc_root.join("swaps"))
+		.is_ok_and(|text| text.lines().skip(1).any(|line| !line.trim().is_empty()))
+}
+
+/// Why this system has no scope for a thread to freeze, before the cgroup tree is read: not Linux, or no user scopes
+/// ([`scopes_work`]); none when it has them.
+pub fn freeze_missing() -> Option<&'static str> {
+	if !cfg!(target_os = "linux") {
+		Some("freezing is Linux only")
+	} else if !scopes_work() {
+		Some("systemd-run --user --scope doesn't work here, so a thread has no scope")
+	} else {
+		None
+	}
+}
+
+/// Whether this system can freeze a thread (0743): `missing` is why not before anything is read
+/// ([`freeze_missing`]), then cgroup v2 at `root` and a swap device in `proc_root`; `Err` says why not.
+pub fn freeze_possible(missing: Option<&str>, root: &Path, proc_root: &Path) -> Result<(), String> {
+	if let Some(why) = missing {
+		return Err(why.to_owned());
+	}
+	if !root.join("cgroup.controllers").is_file() {
+		return Err(format!("no cgroup v2 at {}", root.display()));
+	}
+	if !swap_present(proc_root) {
+		return Err(format!("{} lists no swap device; add zram or a swap file", proc_root.join("swaps").display()));
+	}
+	Ok(())
+}
+
+/// `jocasta diagnose`'s line: `freeze: possible (threads.idle: <idle>)` or `freeze: not possible (<why>)`.
+pub fn freeze_line(possible: &Result<(), String>, idle: &str) -> String {
+	match possible {
+		Ok(()) => format!("freeze: possible (threads.idle: {idle})"),
+		Err(why) => format!("freeze: not possible ({why})"),
+	}
+}
+
 /// The cgroup a scope unit runs in, from systemd's user manager; none while the unit isn't there.
 pub fn scope_control_group(unit: &str) -> Option<String> {
 	let (code, text) =

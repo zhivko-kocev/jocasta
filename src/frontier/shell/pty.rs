@@ -200,6 +200,8 @@ pub struct Pane {
 	title: Arc<Mutex<String>>,
 	size: Arc<Mutex<WindowSize>>,
 	live: Mutex<Live>,
+	/// Set while the pane's processes are frozen (0743): the first key into it asks for its wake, as a sleeper's does.
+	frozen_wake: Mutex<Option<Wake>>,
 }
 
 fn window_size(cols: u16, rows: u16) -> WindowSize {
@@ -292,7 +294,7 @@ impl Pane {
 			let _ = ui.send(Ui::Exit(uid, clean));
 		})?;
 		let live = Live { cols, rows, master: Some(pair.master), killer: Some(killer) };
-		Ok(Self { uid, term, proxy, pid, title, size, live: Mutex::new(live) })
+		Ok(Self { uid, term, proxy, pid, title, size, live: Mutex::new(live), frozen_wake: Mutex::new(None) })
 	}
 
 	/// A sleeping pane (0689): no process and no pty, its grid showing [`sleeper_screen`]`(text)`; a key in it calls
@@ -308,7 +310,7 @@ impl Pane {
 		let mut parser: Processor = Processor::new();
 		parser.advance(&mut *term.lock(), sleeper_screen(text).as_bytes());
 		let live = Live { cols, rows, master: None, killer: None };
-		Self { uid, term, proxy, pid: None, title, size, live: Mutex::new(live) }
+		Self { uid, term, proxy, pid: None, title, size, live: Mutex::new(live), frozen_wake: Mutex::new(None) }
 	}
 
 	/// The title its program set (OSC 0/2), empty when none.
@@ -321,11 +323,23 @@ impl Pane {
 		locked(&self.live).killer.is_none()
 	}
 
-	/// Bytes to the program, as typed.
+	/// Its processes are frozen (`Some(wake)`: the next key asks for the wake) or not any more (0743).
+	pub fn set_frozen(&self, wake: Option<Wake>) {
+		*locked(&self.frozen_wake) = wake;
+	}
+
+	/// Bytes to the program, as typed. Into a frozen pane they wait in its pty while the first one asks for the wake; a
+	/// focus report (the shell's, not his) asks nothing.
 	pub fn send(&self, bytes: &[u8]) {
-		if !bytes.is_empty() {
-			self.proxy.write(bytes);
+		if bytes.is_empty() {
+			return;
 		}
+		if !matches!(bytes, b"\x1b[I" | b"\x1b[O")
+			&& let Some(wake) = locked(&self.frozen_wake).take()
+		{
+			wake(Box::new(|_woke| {}));
+		}
+		self.proxy.write(bytes);
 	}
 
 	/// Resizes the pty and the grid; nothing when the size is the same.
