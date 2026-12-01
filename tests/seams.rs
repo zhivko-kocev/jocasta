@@ -249,7 +249,7 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	(
 		"env:JOCASTA_PATH_ENTRY",
 		"presence",
-		"read where the effect needs a window, a pane, a credential or a real install; the artefact carries the name",
+		"Windows only: set by `jocasta uninstall` on the PowerShell it runs; the Windows artefact carries the name",
 	),
 	(
 		"env:JOCASTA_PORT_OFFSET",
@@ -537,7 +537,8 @@ fn the_table_is_well_formed_and_every_name_it_gives_is_carried_by_an_artefact() 
 		assert!(seen.insert(*id), "{id} is listed twice");
 		assert!(matches!(*status, "live" | "presence"), "{id}: status {status}");
 		assert!(*status == "live" || !note.is_empty(), "{id}: a presence row says why");
-		if let Some(name) = carried_name(id, status) {
+		let elsewhere = !cfg!(windows) && note.starts_with("Windows only:");
+		if let Some(name) = carried_name(id, status).filter(|_| !elsewhere) {
 			assert!(carried().contains(&name), "{id}: no artefact carries `{name}`");
 		}
 	}
