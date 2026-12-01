@@ -47,7 +47,7 @@ async fn set_up(
 ) -> Option<String> {
 	let (project, path) = thread.with(|t| (t.project.id.clone(), t.path.clone()));
 	for step in mise_setup_steps(&project, &path, Some(env), mise).await {
-		let options = MiseRunOptions { timeout_ms: CHECK_TIMEOUT_MS, env: Some(env), mise };
+		let options = MiseRunOptions { timeout_ms: CHECK_TIMEOUT_MS, env: Some(env), mise, signal: None };
 		let run = mise_setup_step(&project, &path, step, options).await?;
 		thread.with(|t| c.journal.thread("setup", t, json!({ "step": step.as_str(), "exit": run.exit, "ms": run.ms })));
 		if run.exit != Some(0) {

@@ -19,6 +19,7 @@ use crate::frontier::server::egress::EGRESS_LOG;
 use crate::frontier::server::egress_list::{Allowlist, network_of};
 use crate::frontier::server::fences::{class_label, fence_label};
 use crate::frontier::server::review_notes::{ReviewNotes, review_file};
+use crate::frontier::server::review_risk;
 use crate::frontier::server::task_file::task_dir;
 use crate::frontier::server::thread::{Thread, ThreadRef};
 use crate::frontier::server::timeline;
@@ -27,6 +28,7 @@ use crate::frontier::server::worktrees::git_out;
 use crate::shared::clock::now_ms;
 use crate::shared::errors::Result;
 use crate::shared::log::{LogLevel, log};
+use crate::shared::settings::read_skip_low_risk;
 
 #[cfg(test)]
 #[path = "thread_brief_tests.rs"]
@@ -215,6 +217,11 @@ fn facts(t: &Thread, trunk: Option<&str>, git: &Git, spent: Option<f64>) -> Sect
 	rows.push(fact("Diff", format!("+{added}/−{removed} in {files} file{plural}")));
 	if let Some(result) = t.review.as_ref().and_then(|review| review.result.as_ref()) {
 		rows.push(fact("Review", review_said(result.notes, result.tests, result.blocking)));
+		// Review by risk (0752): said, never acted on before M2.
+		if let Some(proof) = &result.proof {
+			let risk = review_risk::risk(proof, result.tests, &result.checks);
+			rows.push(fact("Risk", if read_skip_low_risk() { risk.said_with_skip() } else { risk.said() }));
+		}
 	}
 	let budget = t.task.as_ref().and_then(crate::frontier::server::pane_launch::thread_budget);
 	if let Some(spent) = spent {

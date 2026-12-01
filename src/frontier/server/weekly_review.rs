@@ -253,7 +253,12 @@ impl WeeklyReviews {
 			&project.id,
 			&project.main_path,
 			"scorecard",
-			MiseRunOptions { timeout_ms: options.scorecard_ms.unwrap_or(SCORECARD_MS), env: Some(&check_env), mise },
+			MiseRunOptions {
+				timeout_ms: options.scorecard_ms.unwrap_or(SCORECARD_MS),
+				env: Some(&check_env),
+				mise,
+				signal: None,
+			},
 		)
 		.await;
 		let without = |why: &str| Scorecard { prompt: Vec::new(), report: format!(" · no scorecard: {why}") };

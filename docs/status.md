@@ -186,7 +186,9 @@ The driver spike M3 (2026-12-01, registered in 0738; never merged): passed. Clau
 
 The bets file and the tab in front (2026-12-01, record 0754, plan step 32): `evals/bets.yml` names six policies with the weakness each bets on, its arm and its last result; `jocasta-bench bets --due` lists those whose last model is not the role's model now (five today); each entry has a `role`, a builder's addition. `status --json` gains `front: {project, thread}`, which ultron's notes read.
 
-Next: the contract block (0746), the merge train (0751), review by risk and mutants (0752, 0753), the credential broker (0758), and the rest of the approved plan of 2026-12-01.
+Review by risk and mutants (2026-12-01/02, records 0752, 0753): each reviewed change gets `Risk: high | normal | low (<why>)` on its page; `review.skipLowRisk` (off) skips nothing until M2, registered in 0752, shows the reviewer adds under one true finding per ten low-tier changes. After a report's full checks pass, a project's `mutants` task runs in the background with `JOCASTA_DIFF` (15 minutes at most) and its line becomes the Works row `Tests kill <k> of <t> mutants on the changed lines`; this repository pins `cargo-mutants` 27.1.0 (Linux and Windows; no macOS arm64 build) and runs it through `scripts/mutants.ts`, counting timed-out mutants as killed and unbuildable ones out of the total. The bare-`jocasta` start test failed once under the load of parallel builds and passed alone (it did the same for step 13's builder).
+
+Next: the contract block (0746), the merge train (0751), the credential broker (0758), and the rest of the approved plan of 2026-12-01.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

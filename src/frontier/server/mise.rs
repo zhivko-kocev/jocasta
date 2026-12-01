@@ -23,7 +23,7 @@ use crate::shared::fsx::as_object;
 use crate::shared::git::{GitOptions, git_async};
 use crate::shared::log::{LogLevel, log};
 use crate::shared::pathkey::{is_inside, path_key, real_path};
-use crate::shared::process::{RunOptions, on_path, run_program};
+use crate::shared::process::{AbortSignal, RunOptions, on_path, run_program};
 
 /// How long one mise call may take before it counts as failed.
 const MISE_TIMEOUT_MS: i64 = 15_000;
@@ -425,6 +425,8 @@ pub struct MiseRunOptions<'a> {
 	/// The checks' env; the process's by default.
 	pub env: Option<&'a Env>,
 	pub mise: Mise<'a>,
+	/// Ends the task's tree when it aborts (the service's stop signal).
+	pub signal: Option<AbortSignal>,
 }
 
 /// Runs the folder's mise task `name` to its end (0616) under the same trust rules as [`mise_check`]: a trusted config's
@@ -436,7 +438,7 @@ pub async fn mise_run_task(
 	name: &str,
 	options: MiseRunOptions<'_>,
 ) -> Option<MiseTaskRun> {
-	let MiseRunOptions { timeout_ms, env: base, mise } = options;
+	let MiseRunOptions { timeout_ms, env: base, mise, signal } = options;
 	let base = base.cloned().unwrap_or_else(process_env);
 	let mise = mise.argv()?;
 	let name_only = [name];
@@ -450,6 +452,7 @@ pub async fn mise_run_task(
 		cwd: Some(cwd.to_path_buf()),
 		env: Some(env),
 		timeout_ms: Some(timeout_ms),
+		signal,
 		..RunOptions::default()
 	};
 	Some(match run_program(&argv, run_options).await {
@@ -543,7 +546,7 @@ pub async fn mise_setup_step(
 	step: SetupStep,
 	options: MiseRunOptions<'_>,
 ) -> Option<StepRun> {
-	let MiseRunOptions { timeout_ms, env: base, mise } = options;
+	let MiseRunOptions { timeout_ms, env: base, mise, signal } = options;
 	let base = base.cloned().unwrap_or_else(process_env);
 	let mise = mise.argv()?;
 	let env = jocasta_env(project_id, cwd, &base).await;
@@ -556,6 +559,7 @@ pub async fn mise_setup_step(
 		cwd: Some(cwd.to_path_buf()),
 		env: Some(env),
 		timeout_ms: Some(timeout_ms),
+		signal,
 		..RunOptions::default()
 	};
 	let started = std::time::Instant::now();

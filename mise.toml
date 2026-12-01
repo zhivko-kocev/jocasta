@@ -11,6 +11,9 @@ cargo-deny = "0.20.2"
 "github:bnjbvr/cargo-machete" = "0.9.2"
 # Runs the Rust tests, each in its own process, so the tests' environment lock never makes one wait (0644).
 "aqua:nextest-rs/nextest/cargo-nextest" = "0.9.151"
+# Mutants on a thread's changed lines after its report (0753); this repo only. No macOS arm64 build is published, so
+# it is pinned for the systems that have one.
+"github:sourcefrog/cargo-mutants" = { version = "27.1.0", os = ["linux", "windows"] }
 
 # Cargo's build jobs, held down so a build, its link and a test run fit in his PC's memory beside his work.
 # The rest of what sessions exported by hand (0734) is already here: `RUSTUP_TOOLCHAIN` and the PATH of bun, cargo and the
@@ -82,6 +85,12 @@ run = "bun scripts/omp2-watch.ts"
 [tasks.omp-seams]
 description = "every omp setting Jocasta's shipped files and project overlay write is known to the omp on PATH (0693)"
 run = "bun scripts/omp-seams.ts"
+
+# Not part of `check`: Jocasta runs it after a thread's report passes its full checks, with JOCASTA_DIFF naming a file
+# that holds `git diff <trunk>...HEAD`, and shows its last line as the Works row (0753).
+[tasks.mutants]
+description = "cargo-mutants on the lines of the diff JOCASTA_DIFF names; ends with `mutants: <killed> of <total> killed` (0753)"
+run = "bun scripts/mutants.ts"
 
 [tasks.kernel-lines]
 description = "the kernel's files, lines and code lines (tests/kernel-modules.txt) beside the rest of the product's (0740)"

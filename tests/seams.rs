@@ -227,6 +227,11 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"read where the effect needs a window, a pane, a credential or a real install; the artefact carries the name",
 	),
 	(
+		"env:JOCASTA_DIFF",
+		"presence",
+		"set by the running service on a project's `mutants` task after a thread's report (0753), which needs a thread; the binary carries the name",
+	),
+	(
 		"env:JOCASTA_EVALS_REAL",
 		"presence",
 		"read where the effect needs a window, a pane, a credential or a real install; the artefact carries the name",

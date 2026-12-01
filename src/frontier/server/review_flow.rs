@@ -26,6 +26,7 @@ use crate::frontier::server::context::{Calls, Link, ServiceContext};
 use crate::frontier::server::human_file;
 use crate::frontier::server::journal::{About, WaitedFor};
 use crate::frontier::server::mise::{Found, Mise, mise_env, mise_task_among, skipped_said, trust_copies};
+use crate::frontier::server::mutants;
 use crate::frontier::server::report::{ReportedTest, report_line};
 use crate::frontier::server::review_notes::{NoteCounts, ReviewNotes, head_of, review_file};
 use crate::frontier::server::review_prompt::{ReviewContext, review_prompt};
@@ -433,9 +434,14 @@ impl ReviewFlow {
 		// A sleeping thread's omp comes back before the review is asked of it (0676).
 		c.sleep.wake_thread(thread).await?;
 		let t = thread.get();
-		// A new review starts with no notes (0678): `review.json` holds the reviewed HEAD and what the reviewer hands in.
+		// A new review starts with no notes (0678): `review.json` holds the reviewed HEAD and what the reviewer hands in;
+		// a mutants row of the same HEAD, from the run after its report, stays (0753).
 		if let (Some(task), Ok(head)) = (t.task.as_ref(), head_of(&t.path).await) {
-			ReviewNotes { head, ..ReviewNotes::default() }.write(&review_file(&t.project.id, &task.id))?;
+			let file = review_file(&t.project.id, &task.id);
+			let old = ReviewNotes::read(&file);
+			let works =
+				if old.head == head { old.works.into_iter().filter(mutants::is_row).collect() } else { Vec::new() };
+			ReviewNotes { head, works, ..ReviewNotes::default() }.write(&file)?;
 		}
 		// After "Approve and execute" the session is a new one without the plan: the plan recorded at approval (0453, 0540).
 		let from_session = match &t.session_path {
@@ -1076,6 +1082,11 @@ impl ReviewFlow {
 			)));
 		}
 		Ok(tests_of(&run))
+	}
+
+	/// After a report's full checks passed (0753): the project's `mutants` task on its own task, never awaited.
+	pub fn after_report(&self, thread: &ThreadRef) {
+		mutants::after_report(&self.link.ctx(), thread);
 	}
 
 	/// The files the thread changed against trunk, from git (0677): what `report_result` stores as the report's files.

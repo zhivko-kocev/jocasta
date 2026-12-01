@@ -64,6 +64,7 @@ const MEMORY_DEFAULT: &str = "no memory limit on a thread";
 const QUOTA_DEFAULT: &str = "using the default quota hold, 85%";
 const THREADS_DEFAULT: &str = "using the default cost cap and running limit";
 const WEEKLY_OFF: &str = "no project gets the weekly review";
+const REVIEW_DEFAULT: &str = "every change gets its reviewer turn";
 
 fn rule(reason: &str, instead: &'static str, map: bool) -> KeyRule {
 	KeyRule { reason: reason.to_owned(), instead, map }
@@ -167,6 +168,8 @@ fn rule_of(key: &str) -> Option<KeyRule> {
 		}
 		"weekly" => rule("weekly must be a mapping", WEEKLY_OFF, true),
 		"weekly.projects" => rule("weekly.projects must be a list of project names", WEEKLY_OFF, false),
+		"review" => rule("review must be a mapping", REVIEW_DEFAULT, true),
+		"review.skipLowRisk" => rule("review.skipLowRisk must be true or false", REVIEW_DEFAULT, false),
 		_ => return None,
 	})
 }
@@ -308,6 +311,7 @@ fn validate(settings: &Map<String, Value>) -> Vec<Fault> {
 			"checks" => check_checks(value, &mut faults),
 			"threads" => check_threads(value, &mut faults),
 			"weekly" => check_weekly(value, &mut faults),
+			"review" => check_review(value, &mut faults),
 			_ => faults.push(fault(&[], name, true)),
 		}
 	}
@@ -328,6 +332,18 @@ fn check_weekly(value: &Value, faults: &mut Vec<Fault>) {
 				}
 			}
 			_ => faults.push(fault(&["weekly"], name, true)),
+		}
+	}
+}
+
+/// `review.skipLowRisk` (0752): true or false.
+fn check_review(value: &Value, faults: &mut Vec<Fault>) {
+	let Some(map) = value.as_object() else { return faults.push(fault(&[], "review", false)) };
+	for (name, value) in map {
+		match name.as_str() {
+			"skipLowRisk" if !value.is_boolean() => faults.push(fault(&["review"], name, false)),
+			"skipLowRisk" => {}
+			_ => faults.push(fault(&["review"], name, true)),
 		}
 	}
 }
@@ -749,6 +765,16 @@ pub fn read_weekly_projects() -> Vec<String> {
 		.and_then(Value::as_array)
 		.map(|names| names.iter().filter_map(Value::as_str).map(|name| name.trim().to_owned()).collect())
 		.unwrap_or_default()
+}
+
+/// `review.skipLowRisk` (0752): whether he asked for low-risk changes to skip their reviewer turn; false when unset or
+/// bad. Nothing skips one yet: the thread's page says it waits for the M2 measurement.
+pub fn read_skip_low_risk() -> bool {
+	let Ok(settings) = read_settings() else { return false };
+	if check_settings(&settings, "review.skipLowRisk").is_err() {
+		return false;
+	}
+	settings.get("review").and_then(|review| review.get("skipLowRisk")).and_then(Value::as_bool).unwrap_or(false)
 }
 
 /// `service.paneIdleMinutes` (0676): minutes a pane's omp idles before it sleeps; 15 when unset or bad, 0 = never.
@@ -1202,6 +1228,18 @@ mod tests {
 		assert_eq!(read_max_running(), 4);
 		write_settings(&env, "threads:\n  maxRunning: many\n");
 		assert_eq!(read_max_running(), 4);
+	}
+
+	#[test]
+	fn review_skip_low_risk_is_false_unless_set_true_and_a_bad_value_falls_back_0752() {
+		let env = temp_jocasta();
+		assert!(!read_skip_low_risk());
+		write_settings(&env, "review:\n  skipLowRisk: true\n");
+		assert_eq!(settings_problems(), Vec::<String>::new());
+		assert!(read_skip_low_risk());
+		write_settings(&env, "review:\n  skipLowRisk: yes please\n");
+		assert!(!read_skip_low_risk());
+		assert_eq!(settings_problems().len(), 1);
 	}
 
 	#[test]

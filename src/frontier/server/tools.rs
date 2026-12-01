@@ -874,6 +874,8 @@ impl Tools {
 		});
 		c.status.write_task(&thread);
 		thread.with(|t| c.journal.thread("report", t, json!({ "outcome": report.outcome })));
+		// The tests' strength on the changed lines, when the project has a `mutants` task (0753); nothing waits for it.
+		c.review.after_report(&thread);
 		if !report.decisions.is_empty() {
 			self.index_decisions(&thread, at, &report.decisions);
 			let said = report
