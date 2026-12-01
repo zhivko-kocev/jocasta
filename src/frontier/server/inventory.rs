@@ -7,6 +7,9 @@
 //! file whose bytes are what this build ships (the omp snapshot, the shipped skills, the bridge extension) or what setup
 //! wrote (a marker's fingerprint) approves itself. An approved file that is gone is dropped from the state without a
 //! word: removing a file is not a new load.
+//!
+//! The device file (`<config>/platform.json`, 0748) is hashed with them, by its absolute path: Jocasta runs the argv it
+//! names, so a new or changed one holds every launch until his Allow.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -24,6 +27,7 @@ use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::{read_json_object, write_atomically};
 use crate::shared::log::{LogLevel, log};
 use crate::shared::paths::data_dir;
+use crate::shared::platform::PLATFORM_FILE;
 
 /// The approved state's file name in the data folder.
 pub const INVENTORY_FILE: &str = "inventory.json";
@@ -150,6 +154,7 @@ fn scan(scope: &Scope<'_>) -> Files {
 		files_under(&scope.agent_dir.join(dir), &mut user);
 	}
 	user.extend(USER_FILES.iter().map(|file| scope.agent_dir.join(file)).filter(|path| path.is_file()));
+	user.extend(Some(scope.config_dir.join(PLATFORM_FILE)).filter(|path| path.is_file()));
 	for path in user {
 		add(key_of(&path), path);
 	}
@@ -261,9 +266,13 @@ impl Inventory {
 				format!("{} ({})", key_of(path), if state.entries.contains_key(key) { "changed" } else { "new" })
 			})
 			.collect();
-		let message = match paths.as_slice() {
-			[one] => format!("omp would load a changed file: {one}"),
-			many => format!("omp would load {} changed files:", many.len()),
+		let platform = scope.config_dir.join(PLATFORM_FILE);
+		let message = match (paths.as_slice(), changes.held.as_slice()) {
+			([one], [(_, path, _)]) if *path == platform => {
+				format!("Jocasta would run devices from a changed file: {one}")
+			}
+			([one], _) => format!("omp would load a changed file: {one}"),
+			(many, _) => format!("omp would load {} changed files:", many.len()),
 		};
 		let ask = Confirmation {
 			message,

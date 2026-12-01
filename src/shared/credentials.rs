@@ -3,13 +3,15 @@
 //! the env var `JOCASTA_CALENDAR_ICAL_SECRET` stays a fallback (0301), taken out of this process's environment at the
 //! service's start so no child (herdr and its panes, omp) inherits it (SEC-5). The Gmail app password
 //! (`jocasta/gmail-app-password`, `JOCASTA_GMAIL_APP_PASSWORD`) and the Jira token (`jocasta/jira-token`,
-//! `JOCASTA_JIRA_TOKEN`) are kept the same way (0680). Off Windows there is no store: reads find nothing and writes
-//! refuse.
+//! `JOCASTA_JIRA_TOKEN`) are kept the same way (0680). Off Windows the store is the device file's `secrets` device
+//! (0748): `<command> get <name>` reads (5 s at most, exit 1 is none), `<command> set <name>` stores the secret on its
+//! stdin, `<command> rm <name>` removes it; with no such device reads find nothing and writes refuse.
 
 use std::sync::Mutex;
 
 use crate::shared::env;
 use crate::shared::errors::{Error, Result};
+use crate::shared::log::{LogLevel, log};
 
 /// The calendar secret's Credential Manager target (0430).
 pub const CALENDAR_CREDENTIAL: &str = "jocasta/calendar-ical";
@@ -70,10 +72,76 @@ pub fn read_credential(target: &str) -> Option<String> {
 	text.map(|text| text.trim().to_owned()).filter(|text| !text.is_empty())
 }
 
-/// The secret of generic credential `target`, or `None` when there is none (or no store on this platform).
+/// The secret of `target` from the platform's `secrets` device (0748), or `None` when there is no device or it holds
+/// none.
 #[cfg(not(windows))]
-pub fn read_credential(_target: &str) -> Option<String> {
-	None
+pub fn read_credential(target: &str) -> Option<String> {
+	let platform = crate::shared::platform::current()?;
+	device_get(&platform.devices.secrets.as_ref()?.command, target, DEVICE_GET_MS)
+}
+
+/// How long a secrets device may take to answer a read (0748).
+#[cfg_attr(windows, allow(dead_code))]
+const DEVICE_GET_MS: i64 = 5_000;
+
+/// How long a secrets device may take to store or remove (it may ask him to unlock his keyring).
+#[cfg_attr(windows, allow(dead_code))]
+const DEVICE_WRITE_MS: i64 = 60_000;
+
+/// `<command> get <target>`: its trimmed output on exit 0; `None` on exit 1 (none stored), and on any other end, which
+/// the log names.
+#[cfg_attr(windows, allow(dead_code))]
+fn device_get(command: &[String], target: &str, timeout_ms: i64) -> Option<String> {
+	let result = crate::shared::platform::run_device(command, &["get", target], None, timeout_ms)?;
+	match result.code {
+		Some(0) => Some(result.stdout.trim().to_owned()).filter(|secret| !secret.is_empty()),
+		Some(1) => None,
+		code => {
+			let end =
+				if result.timed_out { format!("timed out after {timeout_ms} ms") } else { format!("exited {code:?}") };
+			let message = format!("the secrets device's `get {target}` {end}; the secret is read as none");
+			log(LogLevel::Warn, "secrets", &message, None);
+			None
+		}
+	}
+}
+
+/// `<command> set <target>` with `secret` on its stdin.
+#[cfg_attr(windows, allow(dead_code))]
+fn device_set(command: &[String], target: &str, secret: &str) -> Result<()> {
+	let stdin = Some(secret.as_bytes().to_vec());
+	let result = crate::shared::platform::run_device(command, &["set", target], stdin, DEVICE_WRITE_MS);
+	match result {
+		Some(result) if result.code == Some(0) => Ok(()),
+		Some(result) if result.timed_out => {
+			Err(Error::other(format!("secrets: the secret store took too long to save {target}")))
+		}
+		Some(result) => {
+			Err(Error::other(format!("secrets: the secret store refused to save {target} (exit {:?})", result.code)))
+		}
+		None => Err(Error::other(format!("secrets: the secret store couldn't start to save {target}"))),
+	}
+}
+
+/// `<command> rm <target>`; `false` when it didn't remove one.
+#[cfg_attr(windows, allow(dead_code))]
+fn device_rm(command: &[String], target: &str) -> bool {
+	crate::shared::platform::run_device(command, &["rm", target], None, DEVICE_WRITE_MS)
+		.is_some_and(|result| result.code == Some(0))
+}
+
+/// Whether this machine has a secret store: Credential Manager on Windows, else the platform's `secrets` device.
+pub fn store_present() -> bool {
+	cfg!(windows) || crate::shared::platform::current().is_some_and(|platform| platform.devices.secrets.is_some())
+}
+
+/// The store's name in his words: `Windows Credential Manager`, `<platform>'s secret store`, or `your secret store`.
+pub fn store_name() -> String {
+	if cfg!(windows) {
+		return "Windows Credential Manager".to_owned();
+	}
+	crate::shared::platform::current()
+		.map_or_else(|| "your secret store".to_owned(), |platform| format!("{}'s secret store", platform.name))
 }
 
 /// A NUL-terminated UTF-16 string for a `LPCWSTR`.
@@ -110,10 +178,14 @@ pub fn write_credential(target: &str, secret: &str) -> Result<()> {
 	Ok(())
 }
 
-/// Writes `secret` as generic credential `target`: there is no store off Windows, so this refuses.
+/// Writes `secret` as `target` through the platform's `secrets` device (0748); with no device this refuses.
 #[cfg(not(windows))]
-pub fn write_credential(_target: &str, _secret: &str) -> Result<()> {
-	Err(Error::other("Credential Manager is only on Windows"))
+pub fn write_credential(target: &str, secret: &str) -> Result<()> {
+	let platform = crate::shared::platform::current();
+	match platform.as_ref().and_then(|platform| platform.devices.secrets.as_ref()) {
+		Some(device) => device_set(&device.command, target, secret),
+		None => Err(Error::other("secrets: this machine has no secret store (no secrets device in platform.json)")),
+	}
 }
 
 /// Removes generic credential `target`; `false` when there was none.
@@ -125,10 +197,14 @@ pub fn delete_credential(target: &str) -> bool {
 	unsafe { CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) != 0 }
 }
 
-/// Removes generic credential `target`; `false` when there was none (off Windows there never is).
+/// Removes `target` through the platform's `secrets` device (0748); `false` when there was none or no device.
 #[cfg(not(windows))]
-pub fn delete_credential(_target: &str) -> bool {
-	false
+pub fn delete_credential(target: &str) -> bool {
+	let platform = crate::shared::platform::current();
+	platform
+		.as_ref()
+		.and_then(|platform| platform.devices.secrets.as_ref())
+		.is_some_and(|d| device_rm(&d.command, target))
 }
 
 /// An env fallback, once taken out of the environment.
@@ -201,47 +277,5 @@ pub fn jira_secret() -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-	use super::*;
-	use crate::shared::testing::temp_jocasta;
-
-	#[test]
-	fn the_calendars_env_fallback_leaves_the_environment_once_taken_sec_5() {
-		let mut temp = temp_jocasta();
-		temp.set_var(CALENDAR_ENV, Some("https://calendar.example/secret.ics"));
-		assert_eq!(take_calendar_env().as_deref(), Some("https://calendar.example/secret.ics"));
-		assert_eq!(env::var(CALENDAR_ENV), None);
-		assert_eq!(take_calendar_env().as_deref(), Some("https://calendar.example/secret.ics"));
-	}
-
-	#[test]
-	fn the_mail_and_jira_env_fallbacks_leave_the_environment_once_taken() {
-		let mut temp = temp_jocasta();
-		temp.set_var(GMAIL_ENV, Some("abcd efgh ijkl mnop"));
-		temp.set_var(JIRA_ENV, Some("jira-token-value"));
-		take_source_envs();
-		assert_eq!((env::var(GMAIL_ENV), env::var(JIRA_ENV)), (None, None));
-		assert_eq!(GMAIL_TAKEN.take().as_deref(), Some("abcd efgh ijkl mnop"));
-		assert_eq!(JIRA_TAKEN.take().as_deref(), Some("jira-token-value"));
-	}
-
-	#[test]
-	fn a_blob_is_utf8_as_written_here_or_utf16le_as_cmdkey_stores_it() {
-		assert_eq!(blob_text(b"https://x.example/a.ics"), "https://x.example/a.ics");
-		let utf16: Vec<u8> = "pass".encode_utf16().flat_map(u16::to_le_bytes).collect();
-		assert_eq!(blob_text(&utf16), "pass");
-		assert_eq!(blob_text("é".as_bytes()), "é");
-	}
-
-	#[cfg(windows)]
-	#[test]
-	fn credential_manager_round_trip_on_a_throwaway_target_0430() {
-		let target = format!("jocasta-test/platform-{}", std::process::id());
-		assert_eq!(read_credential(&target), None);
-		write_credential(&target, "https://calendar.example/secret.ics").unwrap();
-		let read = read_credential(&target);
-		delete_credential(&target);
-		assert_eq!(read.as_deref(), Some("https://calendar.example/secret.ics"));
-		assert_eq!(read_credential(&target), None);
-	}
-}
+#[path = "credentials_tests.rs"]
+mod tests;

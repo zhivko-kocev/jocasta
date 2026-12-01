@@ -317,6 +317,8 @@ pub async fn start_server(mut options: ServerOptions) -> Result<JocastaServer> {
 	// The calendar's secret leaves this process's environment before anything is spawned (SEC-5, 0430).
 	take_calendar_env();
 	take_source_envs();
+	// The device file is read once here (0748) and again when it changes; the log says what it gave.
+	log(LogLevel::Info, "platform", &crate::shared::platform::diagnose_line(), None);
 	let tokens = Tokens { api: random_hex() };
 	let bridge = options.bridge.get_or_insert_with(Bridge::new).clone();
 	bridge.set_secrets(stored_secrets(Some(&tokens.api)));

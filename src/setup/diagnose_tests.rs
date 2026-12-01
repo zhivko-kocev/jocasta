@@ -70,6 +70,7 @@ impl Fixture {
 			}),
 			now: Some(1_792_751_400_000),
 			fence: None,
+			platform: None,
 		}
 	}
 }
@@ -249,5 +250,20 @@ fn diagnose_prints_the_fence_line_after_the_inventory_line_0730() {
 	assert_eq!(
 		out,
 		["inventory: none approved yet", "fence: not possible (bwrap is not installed; install bubblewrap)"]
+	);
+}
+
+#[test]
+fn diagnose_prints_the_platform_line_after_the_fence_line_0748() {
+	let fixture = Fixture::new();
+	fixture.logs(&[("2026-10-23", 1)]);
+	let mut deps = fixture.deps();
+	deps.fence = Some("fence: bubblewrap 0.13.1".to_owned());
+	deps.platform = Some(crate::shared::platform::line(None));
+	let (code, out) = run(&deps);
+	assert_eq!(code.unwrap(), 0);
+	assert_eq!(
+		out,
+		["inventory: none approved yet", "fence: bubblewrap 0.13.1", "platform: none (devices are not possible here)"]
 	);
 }

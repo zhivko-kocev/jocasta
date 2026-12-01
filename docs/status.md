@@ -174,7 +174,9 @@ Thread classes (2026-12-01, record 0742): each thread has `outside`, `logins` an
 
 HUMAN.md (2026-12-01, record 0745): his `~/.jocasta/agent/HUMAN.md` and a project's `HUMAN.md` on trunk give a thread's first prompt `From HUMAN.md (his; follow it):` and the reviewer `Settled by him (never a finding):`; a finding on or below a `deliberate:` line is not kept. Open for him: a `deliberate:` mark added by the change itself counts too (as the plan says); whether only marks already on trunk should count is his call.
 
-Next: the device file (0748), sleep and freeze (0743), quota (0744), the contract block (0746), journal pointers (0749), the driver spike M3, and the rest of the approved plan of 2026-12-01. The credential broker's check says it can be built (`docs/research/credential-broker.md`, with a broker beside the gateway).
+The device file (2026-12-01, record 0748): `~/.jocasta/agent/platform.json`, written by the platform (ultron writes it since its step 42), gives Jocasta presence, attention, secrets, bench, cell, scope, swap, a local model and the phone as argv it runs and nothing else; it is in the inventory, so a changed file holds launches until your Allow; `jocasta diagnose` prints a `platform:` line; on Linux the three secrets come from the `secrets` device before their environment variables. Added beyond the plan: `rm <name>` on the secrets device, so uninstall can remove what setup stored.
+
+Next: sleep and freeze (0743), quota (0744), the contract block (0746), journal pointers (0749), the merge train (0751), review by risk and mutants (0752, 0753), the bets file (0754), the credential broker (0758), the driver spike M3, and the rest of the approved plan of 2026-12-01.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

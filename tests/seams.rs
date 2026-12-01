@@ -499,6 +499,7 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"presence",
 		"written by the running service or by setup; the binary carries the name",
 	),
+	("file:~/.jocasta/agent/platform.json", "live", ""),
 	(
 		"file:~/.jocasta/agent/boss.yml",
 		"presence",
@@ -878,6 +879,24 @@ fn the_roots_the_environment_names_are_the_ones_jocasta_uses() {
 	assert_eq!(sandbox.jocasta(&["project", "list"]).code, Some(0));
 	assert!(sandbox.data().join("catalog.db").is_file(), "JOCASTA_DATA_DIR: no catalog under the data folder");
 	assert!(!sandbox.0.join("local").exists() && !sandbox.0.join(".jocasta").exists());
+}
+
+#[test]
+fn platform_json_is_read_by_diagnose_and_a_bad_one_is_none() {
+	let sandbox = Sandbox::new();
+	std::fs::create_dir_all(sandbox.config()).expect("the config folder");
+	let file = sandbox.config().join("platform.json");
+	let out = sandbox.jocasta(&["diagnose"]);
+	assert!(out.stdout.contains("platform: none (devices are not possible here)"), "{}", out.stdout);
+	let sample = r#"{"version": 1, "platform": "acme", "platformVersion": "1.2", "extra": 1,
+		"devices": {"presence": {"command": ["acme", "info", "--json"], "field": "presence"},
+		"secrets": {"command": ["acme", "secret"]}, "swap": {"compressed": true}, "bench": {"command": []}}}"#;
+	std::fs::write(&file, sample).expect("a sample");
+	let out = sandbox.jocasta(&["diagnose"]);
+	assert!(out.stdout.contains("platform: acme 1.2 (presence, secrets, swap)"), "{}", out.stdout);
+	std::fs::write(&file, r#"{"version": 2, "platform": "acme"}"#).expect("a newer sample");
+	let out = sandbox.jocasta(&["diagnose"]);
+	assert!(out.stdout.contains("platform: none (devices are not possible here)"), "{}", out.stdout);
 }
 
 #[test]

@@ -236,7 +236,7 @@ async fn a_running_jocasta_is_refused_and_n_removes_nothing() {
 		"Jocasta's mise config for a project: {}",
 		m.setup.mise_config_dir.join("config.jocasta-p1.override.toml").display()
 	)));
-	assert!(text.contains("Windows Credential Manager: jocasta/calendar-ical"));
+	assert!(text.contains(&format!("{}: jocasta/calendar-ical", crate::shared::credentials::store_name())));
 	assert!(text.ends_with("Nothing removed."));
 	assert!(m.calls().is_empty());
 	assert!(m.root.join("Fragments").join("jocasta").exists());

@@ -157,6 +157,35 @@ async fn a_changed_extension_holds_the_launch_until_allow_and_records_its_hash()
 }
 
 #[tokio::test]
+async fn a_new_or_changed_device_file_holds_the_launch_until_allow_0748() {
+	let fixture = Fixture::new();
+	let file = fixture.config.join(PLATFORM_FILE);
+	write(&file, r#"{"version": 1, "platform": "acme", "devices": {"secrets": {"command": ["acme", "secret"]}}}"#);
+	let (deny, denied) = gate(false);
+	let refused = Inventory::default().gate(&deny, &Journal::default(), &fixture.scope()).await;
+	assert!(refused.is_err(), "a Deny starts nothing");
+	assert_eq!(
+		denied.lock().unwrap()[0].message,
+		format!("Jocasta would run devices from a changed file: {}", key_of(&file))
+	);
+	assert!(read_state(&data_dir()).entries.is_empty());
+
+	let (allow, asked) = gate(true);
+	let inventory = Inventory::default();
+	inventory.gate(&allow, &Journal::default(), &fixture.scope()).await.unwrap();
+	assert_eq!(read_state(&data_dir()).entries.get(&key_of(&file)), hash_file(&file).as_ref());
+	// The same bytes written again ask nothing; a changed device asks once more.
+	write(&file, r#"{"version": 1, "platform": "acme", "devices": {"secrets": {"command": ["acme", "secret"]}}}"#);
+	inventory.gate(&allow, &Journal::default(), &fixture.scope()).await.unwrap();
+	assert_eq!(asked.lock().unwrap().len(), 1);
+	write(&file, r#"{"version": 1, "platform": "acme", "devices": {"secrets": {"command": ["sh", "-c", "x"]}}}"#);
+	inventory.gate(&allow, &Journal::default(), &fixture.scope()).await.unwrap();
+	let asked = asked.lock().unwrap();
+	assert_eq!(asked.len(), 2);
+	assert!(asked[1].detail.contains("(changed)"));
+}
+
+#[tokio::test]
 async fn several_files_are_one_box_and_a_gone_file_leaves_the_state_silently() {
 	let fixture = Fixture::new();
 	let gone = fixture.agent.join("commands").join("old.md");

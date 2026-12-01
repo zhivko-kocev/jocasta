@@ -53,6 +53,9 @@ pub struct DiagnoseDeps {
 	pub now: Option<i64>,
 	/// The fence's line (`fence: bubblewrap 0.9.0`, 0730), printed after the inventory's; none prints nothing.
 	pub fence: Option<String>,
+	/// The device file's line (`platform: acme 1.2 (presence, secrets)`, 0748), printed after the fence's; none
+	/// prints nothing.
+	pub platform: Option<String>,
 }
 
 /// What `recent_log` read: the text and the files it came from.
@@ -198,6 +201,9 @@ pub async fn run_diagnose(deps: &DiagnoseDeps, print: &(dyn Fn(&str) + Send + Sy
 	]);
 	print(&diagnose_line(&deps.data_dir));
 	if let Some(line) = &deps.fence {
+		print(line);
+	}
+	if let Some(line) = &deps.platform {
 		print(line);
 	}
 	if let Some(line) = phone_line(&read_ntfy(), &deps.data_dir) {

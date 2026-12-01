@@ -56,8 +56,8 @@ Setup's changes are numbered migrations (0466). Each one shows its diff and is w
 - from an install that still has the old graph (`~/.jocasta/agent/compose.yaml`), Graphiti's and FalkorDB's containers taken down when Docker runs, with one question whether their images and volume go too, and the compose file and `containers\` removed (migration 16, 0603); whatever stays is named with the one command that removes it;
 - the old `jocasta` herdr plugin's folder `~/.jocasta/agent/herdr-plugin/` and its marker removed (migration 18, 0649), and herdr's leftovers removed (migration 22 `herdr-gone`, 0683): `<omp agent>/extensions/herdr-omp-agent-state.ts` and `~/.jocasta/agent/herdr.toml`; a herdr installed apart from Jocasta keeps the link setup made before, until `herdr plugin unlink jocasta` there;
 - a note when git is older than 2.54 or missing: the question about pushes to main, master and develop needs it, and a pane's pushes there go unasked until you update git (0613);
-- on Windows, the calendar's secret address from `JOCASTA_CALENDAR_ICAL_SECRET` into Windows Credential Manager (0430; on Linux and macOS the variable is read at each start);
-- the Gmail app password (`jocasta/gmail-app-password`, or `JOCASTA_GMAIL_APP_PASSWORD`) and the Jira API token (`jocasta/jira-token`, or `JOCASTA_JIRA_TOKEN`): asked for, hidden, only when `pollers.gmail.address` or `pollers.jira.site` and `email` are set in `jocasta.yaml` and the secret isn't stored yet (0680).
+- the calendar's secret address from `JOCASTA_CALENDAR_ICAL_SECRET` into your secret store: Windows Credential Manager on Windows (0430), elsewhere the platform's `secrets` device when `platform.json` names one (0748); with no store the variable is read at each start;
+- the Gmail app password (`jocasta/gmail-app-password`, or `JOCASTA_GMAIL_APP_PASSWORD`) and the Jira API token (`jocasta/jira-token`, or `JOCASTA_JIRA_TOKEN`): asked for, hidden, only when `pollers.gmail.address` or `pollers.jira.site` and `email` are set in `jocasta.yaml`, the machine has a secret store and the secret isn't stored yet (0680, 0748).
 
 To put one file back to the shipped version, run `jocasta setup --refresh jocasta.json` (the Terminal scheme), by name or full path: it shows the diff, asks "Refresh? [y/N]" and keeps the old file as `<file>.bak.<YYYYMMDD-HHMMSS>` beside it (0467).
 
@@ -213,6 +213,26 @@ Each thread has a class (0742), three facts Jocasta works out itself: `outside` 
 `threads.maxMemoryGb` in `jocasta.yaml` (a number above 0; not set means no limit) limits the memory of each thread's omp and everything it starts, where `systemd-run --user` works (Linux with systemd); the board shows what each thread uses, as `1.2 GB` on its row.
 
 The limit, stated: the thread's omp still reads its own login store (`~/.omp/agent` is writable inside), Jocasta's data folder stays readable, and a host that is on the list can still receive data (a push to GitHub, a package registry): the doors (0726) and the thread page's `Network` section are what see that.
+
+## The device file
+
+A platform such as ultron tells Jocasta what the machine offers in `~/.jocasta/agent/platform.json` (0748). The platform writes it; Jocasta never does, and on a machine without it nothing changes: every device is "not possible here".
+
+```json
+{"version": 1, "platform": "acme", "platformVersion": "1.2",
+ "devices": {"presence": {"command": ["acme", "info", "--json"], "field": "presence"},
+             "attention": {"command": ["acme", "attention", "--raise"], "classes": ["approve", "question", "done", "info"]},
+             "secrets": {"command": ["acme", "secret"]}, "bench": {"command": ["acme", "bench"]},
+             "cell": {"tool": "bwrap"}, "scope": {"tool": "systemd-run"}, "swap": {"compressed": true},
+             "localModel": {"endpoint": "http://127.0.0.1:11434"}, "phone": {"command": ["acme", "phone"]}}}
+```
+
+- Unknown keys are ignored. A device that is missing, or whose entry doesn't parse (a `command` that isn't a list of strings with a program first), is not possible here; the others still count. Another `version`, no `platform` or a file that isn't JSON counts as no file, and the log says why.
+- Jocasta runs only the argv the file holds, with the device's words appended, never through a shell. Because it runs them as you, the file is in the inventory (0728): a new or changed `platform.json` holds every launch until you Allow `Jocasta would run devices from a changed file: <path>`.
+- It is read when Jocasta starts and again whenever it is rewritten. `jocasta diagnose` prints `platform: <name> <version> (<devices>)` or `platform: none (devices are not possible here)`.
+- `secrets`: off Windows the calendar address, the Gmail app password and the Jira token are read with `<command> get <name>` (5 s at most; exit 1 means none stored), saved by `jocasta setup` with `<command> set <name>` (the secret on stdin) and removed by `jocasta uninstall` with `<command> rm <name>`. The three environment variables stay the fallback.
+- `presence`: the command prints a JSON object; its `field` (default `presence`) holds `here`, `focus` or `away`. Jocasta asks at most every 30 s; with no device, a failed run or another word your presence is unknown, which is never read as away.
+- `attention`, `bench`, `cell`, `scope`, `swap`, `localModel` and `phone` are read and shown by `jocasta diagnose`; the features that use them name them when they come.
 
 ## What the guard doesn't stop
 

@@ -23,6 +23,7 @@ pub mod log;
 pub mod omp_session;
 pub mod pathkey;
 pub mod paths;
+pub mod platform;
 pub mod poll;
 pub mod pollers;
 pub mod private;

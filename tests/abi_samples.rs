@@ -15,6 +15,7 @@ use jocasta::frontier::server::journal::{About, journal_line};
 use jocasta::frontier::server::status::{StatusDocument, StatusThread};
 use jocasta::frontier::server::tool_specs::tools_for;
 use jocasta::frontier::tui::{TOKYO_NIGHT, font_family, load_palette, palette};
+use jocasta::shared::platform;
 use serde_json::{Value, json};
 
 /// A fixed moment, so the samples don't change from run to run.
@@ -123,8 +124,7 @@ fn palette_file() -> Value {
 	})
 }
 
-/// The device file of the approved plan's step 18 (record 0748 to come): ultron writes it; Jocasta reads it from that
-/// step. Until then the sample is its agreed format.
+/// The device file (0748): ultron writes it; Jocasta reads it with `platform::parse`, which the sample passes through.
 fn platform_file() -> Value {
 	json!({
 		"version": 1,
@@ -246,7 +246,11 @@ fn every_sample_is_what_the_product_writes_and_reads_now() {
 	let Value::Object(given) = brief_spec() else { panic!("a spec is an object") };
 	let spec = spec::read(&given).unwrap();
 	assert_eq!(spec.sections.len(), 7);
-	assert_eq!(platform_file()["version"], 1);
+	let read = platform::parse(&pretty(&platform_file())).expect("the sample is a device file Jocasta reads");
+	assert_eq!(
+		platform::line(Some(&read)),
+		"platform: ultron 0.4.0 (presence, attention, secrets, bench, cell, scope, swap, localModel, phone)"
+	);
 
 	let mut problems = Vec::new();
 	sample("notifications.jsonl", &notifications(), &mut problems);

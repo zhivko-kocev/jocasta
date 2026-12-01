@@ -202,6 +202,7 @@ async fn run_diagnose_route() -> Result<i32> {
 		setup_check: Box::new(|| Box::pin(setup_check())),
 		now: None,
 		fence: Some(crate::shared::fence::probe().line()),
+		platform: Some(crate::shared::platform::diagnose_line()),
 	};
 	run_diagnose(&deps, &out).await
 }

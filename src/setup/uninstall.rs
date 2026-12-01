@@ -20,6 +20,7 @@ use crate::frontier::server::launch::ServiceState;
 use crate::setup::markers::{Undo, fingerprint};
 use crate::setup::run_value::{RUN_KEY, delete_run_value, read_run_value};
 use crate::setup::setup::{McpUndo, SetupIo, SetupUndo, answered_yes};
+use crate::shared::credentials::store_name;
 use crate::shared::env;
 use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::{read_json_object, remove_tree, write_atomically};
@@ -606,7 +607,7 @@ fn undo_removal(item: &SetupUndo) -> Result<Removal> {
 			Action::Restore(PathBuf::from(path), backup.as_ref().map(PathBuf::from), fingerprint.clone()),
 		),
 		SetupUndo::Other(Undo::Credential { target }) => {
-			(format!("Windows Credential Manager: {target}"), Action::Credential(target.clone()))
+			(format!("{}: {target}", store_name()), Action::Credential(target.clone()))
 		}
 		_ => return Err(Error::other(format!("no undo kind {}.", item.to_json()))),
 	};

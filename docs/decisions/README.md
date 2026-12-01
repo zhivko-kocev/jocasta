@@ -436,7 +436,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0427](0427-ponytail-kept.md) | Ponytail kept, easy to remove | product | decided | program | 2026-10-14 | 0469, 0577, 0612 |
 | [0428](0428-companion-is-the-dashboard.md) | The companion is the dashboard on the second screen | product | decided | program | 2026-10-14 | 0439, 0548, 0557 |
 | [0429](0429-dashboard-extras.md) | The dashboard's extra column | product | decided | program | 2026-10-14 | 0439, 0442, 0443, 0444, 0456, 0548, 0555, 0581 |
-| [0430](0430-security-hardening.md) | Security hardening beyond the plan | product | decided | program | 2026-10-14 | 0484 |
+| [0430](0430-security-hardening.md) | Security hardening beyond the plan | product | decided | program | 2026-10-14 | 0484, 0748 |
 | [0431](0431-companion-log-and-herdr-restart.md) | Companion log file and herdr restart | product | decided | program | 2026-10-14 | 0472, 0582 |
 | [0432](0432-ux-extras.md) | UX extras from the review | product | decided | program | 2026-10-14 | 0440, 0581 |
 | [0433](0433-spend-is-all-omp-today.md) | The day's spend is all omp spend | product | decided | program | 2026-10-14 | 0452 |
@@ -685,7 +685,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0677](0677-deterministic-loops.md) | Deterministic validation loops | product | v1 | lightweight program | 2026-11-24 | 0726 |
 | [0678](0678-briefs-as-html-pages.md) | Briefs: animated HTML pages served on loopback | product | v1 | lightweight program | 2026-11-24 | 0698, 0699, 0706, 0707, 0710, 0712, 0713, 0721, 0727, 0733, 0735, 0737, 0745 |
 | [0679](0679-whiteboard-and-hunk-removed.md) | Whiteboard and hunk removed; `show` draws a brief | product | v1 | lightweight program | 2026-11-24 | 0714 |
-| [0680](0680-day-flows-and-new-sources.md) | Day flows and three new read-only sources | product | v1 | lightweight program | 2026-11-24 | 0706, 0707, 0709, 0711, 0712, 0733, 0735 |
+| [0680](0680-day-flows-and-new-sources.md) | Day flows and three new read-only sources | product | v1 | lightweight program | 2026-11-24 | 0706, 0707, 0709, 0711, 0712, 0733, 0735, 0748 |
 | [0681](0681-privacy-boundary.md) | Privacy boundary: one door to the model | product | v1 | lightweight program | 2026-11-24 |  |
 | [0682](0682-validation-environment-mise-tasks.md) | Validation environment: the project's own mise tasks | process | v1 | lightweight program | 2026-11-24 |  |
 | [0683](0683-own-shell-on-alacritty-terminal.md) | Own shell on `alacritty_terminal`, gated by a spike | product | v1 | lightweight program | 2026-11-24 | 0702, 0717, 0737 |
@@ -733,7 +733,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0725](0725-h10-containment.md) | H10, containment under assumed compromise | benchmark, security | v1 | 0.3 program | 2026-12-01 | 0738 |
 | [0726](0726-the-doors.md) | The doors: the tree that leaves has a passing check on record | product, security | v1 | 0.3 program | 2026-12-01 | 0727, 0735 |
 | [0727](0727-the-proof-card.md) | The proof card: what a change can do, shown before it leaves | product, security | v1 | 0.3 program, part one | 2026-12-01 | 0745 |
-| [0728](0728-the-inventory.md) | The inventory: what omp loads from outside its own install | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 |  |
+| [0728](0728-the-inventory.md) | The inventory: what omp loads from outside its own install | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 | 0748 |
 | [0729](0729-the-network-log.md) | The network log: a proxy per pane and the hosts it reached | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 | 0742 |
 | [0730](0730-the-fence.md) | The fence: a thread's pane in a sandbox with one way out | product, security, dependency | v1 | 0.3 program, part one | 2026-12-01 | 0742 |
 | [0732](0732-terminal-motion.md) | Terminal motion: the windows' tokens in the shell, four effects on tachyonfx | product, dependency | v1 | 0.3 program, part three | 2026-12-01 |  |
@@ -748,3 +748,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0741](0741-command-line-words.md) | Command-line words: a word for every boss tool, and which ask | product, seam, security rule | v1 | 0.3 program, part three | 2026-12-01 |  |
 | [0742](0742-thread-classes.md) | Thread classes: what a thread reads, holds and reaches | product, security, file format | v1 | 0.3 program, the kernel | 2026-12-01 |  |
 | [0745](0745-human-md.md) | HUMAN.md: what he wants agents to know about him | product, file format | v1 | 0.3 program, part six | 2026-12-01 |  |
+| [0748](0748-the-device-file.md) | The device file | product, seam, file format, security | v1 | 0.3 program, part seven | 2026-12-01 |  |

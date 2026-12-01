@@ -28,7 +28,7 @@ use crate::frontier::tui::TOKYO_NIGHT;
 use crate::setup::markers::{Marker, Undo, read_marker, recorded_undo, write_marker};
 use crate::shared::credentials::{
 	CALENDAR_CREDENTIAL, CALENDAR_ENV, GMAIL_CREDENTIAL, JIRA_CREDENTIAL, gmail_secret, jira_secret, read_credential,
-	write_credential,
+	store_name, store_present, write_credential,
 };
 use crate::shared::env;
 use crate::shared::errors::{Error, Result};
@@ -211,14 +211,15 @@ impl SecretStore for CredentialSecrets {
 	}
 }
 
-/// Credential Manager as the mail and Jira secrets' store; `None` off Windows.
+/// The machine's secret store (Credential Manager, else the platform's `secrets` device, 0748) as the mail and Jira
+/// secrets' store; `None` when it has none.
 pub fn default_secret_store() -> Option<Arc<dyn SecretStore>> {
-	cfg!(windows).then(|| Arc::new(CredentialSecrets) as Arc<dyn SecretStore>)
+	store_present().then(|| Arc::new(CredentialSecrets) as Arc<dyn SecretStore>)
 }
 
-/// Credential Manager as the calendar's store, with the env value taken at start; `None` off Windows.
+/// The machine's secret store as the calendar's, with the env value taken at start; `None` when it has none.
 pub fn default_calendar_store(from_env: Option<String>) -> Option<Arc<dyn CalendarStore>> {
-	cfg!(windows).then(|| Arc::new(CredentialStore { from_env }) as Arc<dyn CalendarStore>)
+	store_present().then(|| Arc::new(CredentialStore { from_env }) as Arc<dyn CalendarStore>)
 }
 
 fn homedir() -> PathBuf {
@@ -477,13 +478,14 @@ fn plan_setup(paths: &SetupPaths, deps: &SetupDeps) -> Result<SetupPlan> {
 		deps.calendar.as_ref().filter(|c| c.env_secret().is_some_and(|s| !s.is_empty()) && !c.stored())
 	{
 		let secret = calendar.env_secret().unwrap_or_default();
-		let path = format!("Credential Manager: {CALENDAR_CREDENTIAL}");
+		let store_name = store_name();
+		let path = format!("{store_name}: {CALENDAR_CREDENTIAL}");
 		let store = calendar.clone();
 		changes.push(PlannedChange {
 			name: "calendar".to_owned(),
 			path: path.clone(),
 			change: Some(SetupChange {
-				title: format!("the calendar's secret address from {CALENDAR_ENV} into Windows Credential Manager"),
+				title: format!("the calendar's secret address from {CALENDAR_ENV} into {store_name}"),
 				path,
 				diff: vec![format!("+ {CALENDAR_CREDENTIAL} (the address itself isn't shown)")],
 				kept: Vec::new(),
@@ -648,7 +650,7 @@ async fn ask_sources(paths: &SetupPaths, store: Option<&dyn SecretStore>, io: &d
 			applied_at: now_iso(),
 		};
 		write_marker(&paths.jocasta_config_dir, source.marker, &marker)?;
-		io.print(&format!("saved in Windows Credential Manager as {}", source.target));
+		io.print(&format!("saved in {} as {}", store_name(), source.target));
 	}
 	Ok(())
 }
@@ -674,7 +676,7 @@ async fn ask_calendar(paths: &SetupPaths, calendar: Option<&dyn CalendarStore>, 
 	}
 	calendar.save(&answer)?;
 	write_marker(&paths.jocasta_config_dir, "calendar", &Marker { applied_at: now_iso(), ..calendar_marker() })?;
-	io.print(&format!("saved in Windows Credential Manager as {CALENDAR_CREDENTIAL}"));
+	io.print(&format!("saved in {} as {CALENDAR_CREDENTIAL}", store_name()));
 	Ok(())
 }
 
