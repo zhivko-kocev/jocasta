@@ -55,10 +55,12 @@ depends = ["verify"]
 # fresh folder under `~/jocasta-check` of WSL Ubuntu and `mise run check` runs there; elsewhere `check` is the check.
 # Each run gets its own folder, removed when it ends, so two doors checking at once never share a tree; they share
 # one cargo target folder, so the whole check (build and tests) holds `~/jocasta-check/.lock` and runs take turns.
+# The copy is made a repository of one commit holding exactly those files, as a checkout is (the bench stamps its
+# commit).
 [tasks.check-wsl]
 description = "on Windows: copy the tracked files into a fresh folder under ~/jocasta-check in WSL Ubuntu and run mise run check there (0726)"
 run = "echo check-wsl is for Windows; here mise run check is the check"
-run_windows = 'git ls-files -z | tar --null -T - -cf - | wsl.exe -d Ubuntu -- bash -lc "mkdir -p ~/jocasta-check && d=\$(mktemp -d ~/jocasta-check/run-XXXXXX) && trap \"rm -rf \$d\" EXIT && tar -xf - -C \$d && cd \$d && export CARGO_TARGET_DIR=~/jocasta-check/target && mise trust && mise install && flock ~/jocasta-check/.lock mise run check"'
+run_windows = 'git ls-files -z | tar --null -T - -cf - | wsl.exe -d Ubuntu -- bash -lc "mkdir -p ~/jocasta-check && d=\$(mktemp -d ~/jocasta-check/run-XXXXXX) && trap \"rm -rf \$d\" EXIT && tar -xf - -C \$d && cd \$d && git init -q && git add -A && git -c user.name=check-wsl -c user.email=check-wsl@localhost commit -qm check-wsl && export CARGO_TARGET_DIR=~/jocasta-check/target && mise trust && mise install && mise run setup && flock ~/jocasta-check/.lock mise run check"'
 
 # The door's own check (0726): every push from a pane, every merge and every PR needs a passing check for its tree, and
 # the door runs this task after `verify`. On Windows it is the Linux check; elsewhere `verify` is all there is.

@@ -24,8 +24,8 @@ use crate::frontier::server::task_file::task_dir;
 use crate::frontier::server::wording::Door;
 use crate::shared::errors::{Error, Result};
 use crate::shared::fence::{
-	Fence, Places, bwrap_argv, cgroup_memory_gb, inside_argv, probe, sanitize_unit, scope_active, scope_argv,
-	scope_control_group, scopes_work, socket_path,
+	Fence, Places, bwrap_argv, cgroup_memory_gb, inside_argv, sanitize_unit, scope_active, scope_argv,
+	scope_control_group, socket_path,
 };
 use crate::shared::fsx::write_atomically;
 use crate::shared::install::self_command;
@@ -33,6 +33,19 @@ use crate::shared::log::{LogLevel, log};
 use crate::shared::paths::{config_dir, omp_agent_dir};
 use crate::shared::projects::Project;
 use crate::shared::settings::read_max_memory_gb;
+
+/// Whether this system can fence a pane, and whether it has user scopes: probed once per run.
+#[cfg(not(test))]
+fn system() -> (bool, bool) {
+	(matches!(crate::shared::fence::probe(), Fence::Bubblewrap { .. }), crate::shared::fence::scopes_work())
+}
+
+/// In tests the service never wraps a pane with the host's tools: a Linux machine with bubblewrap or systemd would
+/// change every pane's command line. The wrapping itself is tested through its argv builders.
+#[cfg(test)]
+fn system() -> (bool, bool) {
+	(false, false)
+}
 
 #[cfg(test)]
 #[path = "fences_tests.rs"]
@@ -120,7 +133,8 @@ impl Fences {
 	pub fn wrap(&self, link: &Link, spot: &Spot<'_>, command: Vec<String>) -> Vec<String> {
 		let mut argv = command.clone();
 		let mut fenced = false;
-		if let (Fence::Bubblewrap { .. }, Some(task)) = (probe(), spot.task) {
+		let (can_fence, has_scopes) = system();
+		if let (true, Some(task)) = (can_fence, spot.task) {
 			match fenced_argv(link, spot, task, &command) {
 				Ok(wrapped) => {
 					argv = wrapped;
@@ -132,7 +146,7 @@ impl Fences {
 			}
 		}
 		let mut unit = None;
-		if scopes_work() {
+		if has_scopes {
 			let name = free_unit(&sanitize_unit(spot.task.unwrap_or(spot.title)));
 			argv = scope_argv(&name, read_max_memory_gb(), argv);
 			unit = Some(name);
