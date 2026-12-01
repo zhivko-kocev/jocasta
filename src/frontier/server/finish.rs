@@ -601,6 +601,7 @@ impl Finisher {
 		}
 		// Kept until a refresh no longer sees the workspace: one read during the closing may still list its panes.
 		c.set_finishing(&t.workspace_id, Finishing::Removed);
+		c.egress.close_thread(&t.path);
 		c.day.thread_unblocked(&t.pane_id)?;
 		let failures = {
 			// A task file write that began before the close never lands after it.

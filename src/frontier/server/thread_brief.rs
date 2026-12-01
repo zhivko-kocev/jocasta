@@ -14,7 +14,10 @@ use crate::frontier::brief::model::{
 use crate::frontier::brief::spec::Reference;
 use crate::frontier::brief::store;
 use crate::frontier::server::context::ServiceContext;
+use crate::frontier::server::egress::EGRESS_LOG;
+use crate::frontier::server::egress_list::{Allowlist, network_of};
 use crate::frontier::server::review_notes::{ReviewNotes, review_file};
+use crate::frontier::server::task_file::task_dir;
 use crate::frontier::server::thread::{Thread, ThreadRef};
 use crate::frontier::server::wording::{money, review_said};
 use crate::frontier::server::worktrees::git_out;
@@ -101,6 +104,10 @@ async fn build(c: &Arc<ServiceContext>, t: &Thread, id: &str, extras: &BriefExtr
 		t.task.as_ref().map(|task| ReviewNotes::read(&review_file(&t.project.id, &task.id))).unwrap_or_default();
 	if let Some(works) = works(t, extras, &notes) {
 		sections.push(works);
+	}
+	// The hosts the thread's pane reached (0729), from the log its proxy keeps in the thread's folder.
+	if let Some(task) = &t.task {
+		sections.extend(network_of(&task_dir(&t.project.id, &task.id).join(EGRESS_LOG), &Allowlist::load()));
 	}
 	sections.extend(notes.system.as_ref().map(|system| system.section()));
 	if !notes.notes.is_empty() {

@@ -1174,6 +1174,32 @@ async fn refreshing_a_thread_brief_stores_thread_task_id_with_its_facts_and_note
 }
 
 #[tokio::test]
+async fn a_thread_brief_shows_the_hosts_its_panes_proxy_logged_as_the_network_section_with_new_on_an_unlisted_host() {
+	let w = World::new().await;
+	let thread = review_world_thread(&w);
+	let project = thread.with(|t| t.project.id.clone());
+	let log = crate::frontier::server::task_file::task_dir(&project, "task-1").join("egress.jsonl");
+	std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+	let line = |host: &str| format!("{{\"at\":1,\"host\":\"{host}\",\"port\":443,\"up\":10,\"down\":20,\"ms\":5}}\n");
+	std::fs::write(&log, [line("api.anthropic.com"), line("example.org")].concat()).unwrap();
+	thread_brief::refresh(&w.t.ctx, &thread, &thread_brief::BriefExtras::default()).await.unwrap();
+	let brief = store::load("thread-task-1").expect("the stored brief");
+	let Some(Section::Facts { rows, .. }) =
+		brief.sections.iter().find(|s| matches!(s, Section::Facts { heading: Some(h), .. } if h == "Network"))
+	else {
+		panic!("a Network section: {:?}", brief.sections.iter().map(Section::type_name).collect::<Vec<_>>())
+	};
+	let rows: Vec<(&str, &str)> = rows.iter().map(|row| (row.label.as_str(), row.value.as_str())).collect();
+	assert_eq!(
+		rows,
+		[
+			("example.org", "new · 1 connection · 10 B up · 20 B down"),
+			("api.anthropic.com", "1 connection · 10 B up · 20 B down")
+		]
+	);
+}
+
+#[tokio::test]
 async fn a_briefs_send_goes_through_thread_send_and_returns_the_updated_brief() {
 	let (confirm, log) = confirming(vec![true]);
 	let w = World::with(|options| options.confirm = Some(confirm)).await;

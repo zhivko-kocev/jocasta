@@ -13,6 +13,7 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
 use crate::frontier::protocol::js_number_text;
 use crate::frontier::server::boss::{EnsureBossOptions, PANE_KEY_ENV, boss_command, ensure_boss_pane, new_pane_key};
 use crate::frontier::server::context::{Link, Shared};
+use crate::frontier::server::egress::Subject;
 use crate::frontier::server::events::BossPane;
 use crate::frontier::server::inventory::Scope;
 use crate::frontier::server::mise::{Mise, mise_env, trust_copies};
@@ -365,7 +366,7 @@ impl PaneLauncher {
 		for (name, value) in &self.config().hook_env {
 			set_env(&mut boss_env, name, value.clone());
 		}
-		options.env = self.bridged(boss_env);
+		options.env = self.egressed(self.bridged(boss_env), &Subject::Boss);
 		options.adopt = adopt;
 		let link = self.link.clone();
 		options.stale = Some(Box::new(move |pane| link.ctx().panes.unkeyed_boss(pane)));
@@ -432,7 +433,10 @@ impl PaneLauncher {
 		let key = new_pane_key();
 		let mut own = match env {
 			Some(env) => env,
-			None => self.with_mise(project_id, cwd, self.pane_env()).await,
+			None => {
+				let env = self.with_mise(project_id, cwd, self.pane_env()).await;
+				self.egressed(env, &Subject::Project(project_id))
+			}
 		};
 		set_env(&mut own, PANE_KEY_ENV, key.clone());
 		let pane_env = self.bridged(own);
@@ -513,6 +517,15 @@ impl PaneLauncher {
 		merged
 	}
 
+	/// `env` with the variables that send the pane's traffic through its own proxy, which is listening from now on
+	/// (0729): after mise's env, so no project config names another proxy. `env` alone when no proxy could be opened.
+	pub fn egressed(&self, mut env: Env, subject: &Subject<'_>) -> Env {
+		for (name, value) in self.link.ctx().egress.env(subject) {
+			set_env(&mut env, &name, value);
+		}
+		env
+	}
+
 	/// The env the task's checks run with (0542, 0559, SVC-16): the service's own without Jocasta's, herdr's and omp's
 	/// keys (not the push hook: a check pushes nothing).
 	pub fn check_env(&self) -> HashMap<String, String> {
@@ -521,8 +534,9 @@ impl PaneLauncher {
 
 	/// A thread pane's env (0457, 0473): the thread's own, then mise's, once the worktree's unchanged
 	/// copies of the main checkout's trusted mise configs are trusted (0596); with the layer off, the layer's switch too,
-	/// so its `jocasta mcp` lists no thread tools (0576).
-	pub async fn thread_pane_env(&self, project: &Project, path: &Path) -> Result<Env> {
+	/// so its `jocasta mcp` lists no thread tools (0576); and its proxy's variables (0729), which log into the folder of
+	/// `task`, the thread's task id when it has one.
+	pub async fn thread_pane_env(&self, project: &Project, path: &Path, task: Option<&str>) -> Result<Env> {
 		let c = self.link.ctx();
 		let open: Vec<PathBuf> = c.threads.of_project(&project.id).iter().map(|t| t.with(|t| t.path.clone())).collect();
 		let own = thread_env(&base_name(&project.main_path), &base_name(path), c.numbers.of(path, &open)?);
@@ -538,7 +552,8 @@ impl PaneLauncher {
 			base.extend(env.iter().cloned());
 			trust_copies(&project.id, &project.main_path, path, Some(&base), mise).await;
 		}
-		Ok(self.bridged(self.with_mise(&project.id, path, &env).await))
+		let env = self.bridged(self.with_mise(&project.id, path, &env).await);
+		Ok(self.egressed(env, &Subject::Thread { project: &project.id, task, path }))
 	}
 }
 

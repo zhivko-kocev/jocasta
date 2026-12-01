@@ -733,4 +733,5 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0725](0725-h10-containment.md) | H10, containment under assumed compromise | benchmark, security | v1 | 0.3 program | 2026-12-01 |  |
 | [0726](0726-the-doors.md) | The doors: the tree that leaves has a passing check on record | product, security | v1 | 0.3 program | 2026-12-01 |  |
 | [0728](0728-the-inventory.md) | The inventory: what omp loads from outside its own install | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 |  |
+| [0729](0729-the-network-log.md) | The network log: a proxy per pane and the hosts it reached | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 |  |
 | [0736](0736-instruments.md) | Instruments: friction, seam contracts and shots | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |

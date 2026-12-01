@@ -1,0 +1,45 @@
+# The hosts a pane is expected to reach (0729, 0730): the Network section of a thread's page marks a host that is not
+# here `new`. Jocasta's network log is the pane's proxy (`HTTPS_PROXY`, `PI_PROXY`), so a name is a host as a client
+# puts it in its request. An entry is an exact host name, or `*.` and a domain for every host under it (not the domain
+# itself). His own `~/.jocasta/agent/egress.yml` has the same one key and adds to this list; nothing here is removed by it.
+allow:
+  # The model providers of the snapshot's roles (`config/omp/config.yml`): Anthropic's API and its sign-in.
+  - "*.anthropic.com"
+  - claude.ai
+  # What omp's startup contacts besides the role's provider (spike 2026-12-01, omp 19.3.0): the model catalogs of the
+  # providers it knows. A turn on `PI_PROXY` shows these hosts next to api.anthropic.com.
+  - api.commandcode.ai
+  - coding-intl.dashscope.aliyuncs.com
+  - catalog.stencil.so
+  - hyper.charm.land
+  - api.kilo.ai
+  - api.venice.ai
+  - zenmux.ai
+  # The `web` role's fallback chain: `web/duckduckgo`, `web/startpage`.
+  - "*.duckduckgo.com"
+  - duckduckgo.com
+  - "*.startpage.com"
+  - startpage.com
+  # Rust: crates.io and its index.
+  - crates.io
+  - index.crates.io
+  - static.crates.io
+  # JavaScript and Python.
+  - registry.npmjs.org
+  - pypi.org
+  - files.pythonhosted.org
+  # Go.
+  - proxy.golang.org
+  - sum.golang.org
+  # Source hosting: GitHub and Azure DevOps.
+  - github.com
+  - api.github.com
+  - "*.githubusercontent.com"
+  - codeload.github.com
+  - dev.azure.com
+  - "*.visualstudio.com"
+  # The tools mise installs: mise itself, Node.js and Bun.
+  - mise.jdx.dev
+  - mise-versions.jdx.dev
+  - nodejs.org
+  - bun.sh

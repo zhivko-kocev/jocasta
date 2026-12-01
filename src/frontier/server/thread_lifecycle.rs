@@ -782,6 +782,7 @@ impl ThreadLifecycle {
 			ctx.day.thread_unblocked(&pane_id)?;
 		}
 		ctx.status.forget(thread);
+		ctx.egress.close_thread(&thread.with(|t| t.path.clone()));
 		// What waited for this thread's work in trunk won't get it (0687); its room is free for a start that waits.
 		if let Some(task_id) = thread.with(|t| t.task.as_ref().map(|task| task.id.clone())) {
 			ctx.pending.block_waiting_on(&task_id, "stopped").await;
@@ -869,7 +870,8 @@ impl ThreadLifecycle {
 		if let Some(old) = old {
 			ctx.omps.end(old).await;
 		}
-		let env = ctx.panes.thread_pane_env(&project, &path).await?;
+		let task_id = thread.with(|t| t.task.as_ref().map(|task| task.id.clone()));
+		let env = ctx.panes.thread_pane_env(&project, &path, task_id.as_deref()).await?;
 		let restore = ctx.launched.paused(&pane_id);
 		if restore.is_none() && phase != Phase::Task {
 			thread.with(|t| t.cut = Some(t.phase));

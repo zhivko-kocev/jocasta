@@ -27,6 +27,7 @@ use crate::frontier::protocol::{ClientMessage, ServerMessage};
 use crate::frontier::server::allow::Answer;
 use crate::frontier::server::bridge::{PaneAgent, PaneEvent};
 use crate::frontier::server::day::DayOptions;
+use crate::frontier::server::egress::proxy_env;
 use crate::frontier::server::overlay::overlay_file;
 use crate::frontier::server::popups::PopupEnd;
 use crate::frontier::server::review_prompt::{ReviewContext, review_prompt};
@@ -518,6 +519,10 @@ impl PartialEq<Env> for Keyed {
 	fn eq(&self, actual: &Env) -> bool {
 		let mut actual: BTreeMap<String, String> = actual.iter().cloned().collect();
 		actual.remove(BRIDGE_ENV);
+		// A pane's proxy port is its own (0729): the variables that name it are checked by the egress tests.
+		for name in proxy_env(0).into_iter().map(|(name, _)| name) {
+			actual.remove(&name);
+		}
 		actual.remove("JOCASTA_PANE_KEY").is_some() && actual == self.0
 	}
 }

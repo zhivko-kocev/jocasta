@@ -602,12 +602,13 @@ impl ThreadStarts {
 		let head = Arc::new(Mutex::new(None::<String>));
 		let prepare: Prepare = {
 			let (ctx, project, key, head) = (Arc::clone(&c), project.clone(), launch.key.to_owned(), Arc::clone(&head));
+			let task_id = launch.task.id.clone();
 			Box::new(move |path: PathBuf| {
 				Box::pin(async move {
 					copy_worktree_include(&project.main_path, &path).await?;
 					*head.lock().unwrap_or_else(PoisonError::into_inner) =
 						git_out(&path, &["rev-parse", "HEAD"]).await?;
-					let mut env = ctx.panes.thread_pane_env(&project, &path).await?;
+					let mut env = ctx.panes.thread_pane_env(&project, &path, Some(&task_id)).await?;
 					set_env(&mut env, PANE_KEY_ENV, &key);
 					Ok(env)
 				})
@@ -771,6 +772,7 @@ impl ThreadStarts {
 		if git_out(&project.main_path, &verify).await?.is_some_and(|found| !found.is_empty()) {
 			git_async(&project.main_path, &["branch", "-D", &place.branch], GIT_MS, GitOptions::default()).await?;
 		}
+		c.egress.close_thread(&place.path);
 		c.numbers.forget(&place.path)
 	}
 

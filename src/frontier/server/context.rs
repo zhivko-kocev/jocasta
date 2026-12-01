@@ -20,6 +20,7 @@ use crate::frontier::server::bridge::Bridge;
 use crate::frontier::server::checks::{Admission, CheckRunner, CheckRunnerOptions, checks_dir};
 use crate::frontier::server::day::{Day, SharedCatalog};
 use crate::frontier::server::doors::Doors;
+use crate::frontier::server::egress::Egress;
 use crate::frontier::server::events::{BossPane, Events};
 use crate::frontier::server::finish::Finisher;
 use crate::frontier::server::inventory::Inventory;
@@ -238,6 +239,8 @@ pub struct ServiceContext {
 	pub inventory: Inventory,
 	/// The trees he denied at the doors (0726).
 	pub doors: Doors,
+	/// Each pane's network proxy and its log (0729).
+	pub egress: Egress,
 	/// Each open thread's phase as the refresh tick last saw it, for the board's phase lines (0718).
 	pub phase_lines: PhaseLines,
 }
@@ -297,6 +300,7 @@ impl ServiceContext {
 			journal: Journal::default(),
 			inventory: Inventory::default(),
 			doors: Doors::default(),
+			egress: Egress::default(),
 			phase_lines: PhaseLines::default(),
 			catalog,
 			options,

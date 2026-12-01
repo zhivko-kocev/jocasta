@@ -43,6 +43,8 @@ mod e2e_relaunch_tests;
 mod e2e_thread_start_tests;
 #[cfg(test)]
 mod e2e_tools_tests;
+pub mod egress;
+pub mod egress_list;
 pub mod embedded;
 pub mod events;
 pub mod feed;

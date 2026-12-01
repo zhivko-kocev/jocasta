@@ -292,9 +292,64 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"read by `mise run smoke` (the live smoke test), not by a binary; mise.toml carries it",
 	),
 	(
+		"env:HTTPS_PROXY",
+		"presence",
+		"set in a pane's environment by the running service (0729), read nowhere; the binary carries the name",
+	),
+	(
+		"env:HTTP_PROXY",
+		"presence",
+		"set in a pane's environment by the running service (0729), read nowhere; the binary carries the name",
+	),
+	(
+		"env:https_proxy",
+		"presence",
+		"set in a pane's environment by the running service (0729), read nowhere; the binary carries the name",
+	),
+	(
+		"env:http_proxy",
+		"presence",
+		"set in a pane's environment by the running service (0729), read nowhere; the binary carries the name",
+	),
+	(
+		"env:PI_PROXY",
+		"presence",
+		"set in a pane's environment by the running service (0729), read by omp, not by Jocasta; the binary carries the name",
+	),
+	(
+		"env:NO_PROXY",
+		"presence",
+		"set in a pane's environment by the running service (0729), read nowhere; the binary carries the name",
+	),
+	(
+		"env:no_proxy",
+		"presence",
+		"set in a pane's environment by the running service (0729), read nowhere; the binary carries the name",
+	),
+	(
 		"file:<data>/inventory.json",
 		"presence",
 		"written by the running service when he allows a changed file; the binary carries the name",
+	),
+	(
+		"file:<thread dir>/egress.jsonl",
+		"presence",
+		"written by the running service when a pane's proxy carries a connection; the binary carries the name",
+	),
+	(
+		"file:<data>/egress/<pane>.jsonl",
+		"presence",
+		"written by the running service when a pane's proxy carries a connection; the binary carries the name",
+	),
+	(
+		"file:config/egress.yml",
+		"presence",
+		"shipped in the install's config folder and read by the running service; the binary carries the name",
+	),
+	(
+		"file:~/.jocasta/agent/egress.yml",
+		"presence",
+		"his own file, read by the running service; the binary carries the name",
 	),
 	("file:<data>/jocasta-service.json", "live", ""),
 	("file:~/.jocasta/agent/projects.yaml", "live", ""),

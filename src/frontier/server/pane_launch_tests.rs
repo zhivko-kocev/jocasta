@@ -508,7 +508,7 @@ async fn a_thread_panes_env_is_the_threads_own_and_with_the_layer_off_the_layers
 	let t = world();
 	let project = thread_of(None).with(|thread| thread.project.clone());
 	let path = t.ctx.options.sessions_dir.clone().unwrap().join("demo.wt").join("Readme Line");
-	let env = t.ctx.panes.thread_pane_env(&project, &path).await.unwrap();
+	let env = t.ctx.panes.thread_pane_env(&project, &path, None).await.unwrap();
 	assert_eq!(env_of(&env, "JOCASTA_THREAD").as_deref(), Some("Readme Line"));
 	assert_eq!(env_of(&env, "COMPOSE_PROJECT_NAME").as_deref(), Some("demo-readme-line"));
 	assert_eq!(env_of(&env, "JOCASTA_PORT_OFFSET").as_deref(), Some("10"));
@@ -522,8 +522,33 @@ async fn a_thread_panes_env_is_the_threads_own_and_with_the_layer_off_the_layers
 	});
 	let _off = off;
 	assert!(!t.ctx.layer);
-	let env = t.ctx.panes.thread_pane_env(&project, &path).await.unwrap();
+	let env = t.ctx.panes.thread_pane_env(&project, &path, None).await.unwrap();
 	assert_eq!(env_of(&env, LAYER_ENV).as_deref(), Some("off"));
+}
+
+#[tokio::test]
+async fn a_thread_pane_and_a_project_pane_get_the_seven_proxy_variables_each_at_a_port_of_its_own() {
+	let t = world();
+	let project = thread_of(None).with(|thread| thread.project.clone());
+	let path = t.ctx.options.sessions_dir.clone().unwrap().join("demo.wt").join("Readme Line");
+	let env = t.ctx.panes.thread_pane_env(&project, &path, Some("t-1")).await.unwrap();
+	let url = env_of(&env, "PI_PROXY").unwrap();
+	assert!(url.starts_with("http://127.0.0.1:"), "{url}");
+	for name in ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"] {
+		assert_eq!(env_of(&env, name), Some(url.clone()), "{name}");
+	}
+	for name in ["NO_PROXY", "no_proxy"] {
+		assert_eq!(env_of(&env, name).as_deref(), Some("localhost,127.0.0.1,::1"), "{name}");
+	}
+	// The same thread again (a relaunch) keeps its proxy; a project pane has another.
+	let again = t.ctx.panes.thread_pane_env(&project, &path, Some("t-1")).await.unwrap();
+	assert_eq!(env_of(&again, "PI_PROXY"), Some(url.clone()));
+	let own = t.ctx.panes.egressed(Vec::new(), &Subject::Project(&project.id));
+	assert_ne!(env_of(&own, "PI_PROXY"), Some(url));
+	assert_eq!(own.len(), 7);
+	// The env every pane starts from names no proxy: the port is the pane's.
+	assert_eq!(env_of(t.ctx.panes.pane_env(), "PI_PROXY"), None);
+	t.ctx.egress.close_thread(&path);
 }
 
 #[tokio::test]
