@@ -28,7 +28,9 @@ use crate::shared::pathkey::{path_key, real_path, same_dir};
 use crate::shared::paths::projects_file;
 use crate::shared::projects::Project;
 use crate::shared::projects_file::{PushWay, read_projects_file, set_push_way};
-use crate::shared::push_hook::{NO_COMMIT, PushAnswer, PushRequest, PushedRef, is_protected};
+use crate::shared::push_hook::{
+	NO_COMMIT, PRIVATE_REFS, PRIVATE_REFS_SAID, PushAnswer, PushRequest, PushedRef, is_protected,
+};
 
 /// How many commit subjects his box names before "and N more".
 const SUBJECTS_NAMED: usize = 5;
@@ -142,6 +144,9 @@ impl PushGate {
 
 	async fn decide_push(&self, request: &PushRequest) -> Result<PushAnswer> {
 		let c = &self.ctx;
+		if request.refs.iter().any(|pushed| pushed.r#ref.starts_with(PRIVATE_REFS)) {
+			return Ok(refuse(PRIVATE_REFS_SAID));
+		}
 		let Some(checkout) = c.places.checkout(&request.dir)? else {
 			return Ok(refuse(format!(
 				"Jocasta found no git repository at {}, so this push is refused.",

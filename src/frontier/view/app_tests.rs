@@ -6,7 +6,8 @@ use serde_json::json;
 use super::*;
 use crate::frontier::brief::layout::lay_out;
 use crate::frontier::brief::model::{
-	Anchor, DiffHunk, DiffLine, Kind, MapItem, Mark, NodeState, Proof, Published, RanProof, Severity, WorksRow,
+	Anchor, DiffHunk, DiffLine, Kind, MapItem, Mark, NodeState, Proof, Published, RanProof, Severity, TimelineRow,
+	TimelineTurn, WorksRow,
 };
 use crate::shared::testing::temp_jocasta;
 
@@ -229,10 +230,34 @@ fn thread_brief() -> Brief {
 				links: vec![MapLink { a: "h".to_owned(), b: "t".to_owned() }],
 			},
 			diff(),
+			timeline(),
 		],
 	};
 	lay_out(&mut brief).unwrap();
 	brief
+}
+
+/// What happened on the thread: a turn it keeps (with its files) and events around it.
+fn timeline() -> Section {
+	let row = |at_ms: i64, text: &str, turn: Option<TimelineTurn>| TimelineRow { at_ms, text: text.to_owned(), turn };
+	Section::Timeline {
+		heading: Some("Timeline".to_owned()),
+		rows: vec![
+			row(1_795_000_000_000, "started", None),
+			row(
+				1_795_000_060_000,
+				"turn 1 \u{b7} 2 files +41 \u{2212}7",
+				Some(TimelineTurn {
+					n: 1,
+					files: vec![
+						"src/billing/handlers.rs +38 \u{2212}7".to_owned(),
+						"src/billing/tests.rs +3 \u{2212}0".to_owned(),
+					],
+				}),
+			),
+			row(1_795_000_120_000, "verify failed", None),
+		],
+	}
 }
 
 fn pr_brief() -> Brief {
@@ -777,4 +802,56 @@ fn edge_brief() -> Brief {
 	};
 	lay_out(&mut brief).unwrap();
 	brief
+}
+
+#[test]
+fn opening_a_files_code_or_a_cards_is_told_to_the_service_once_and_the_section_alone_tells_nothing_0735() {
+	let mut window = settled_window(thread_brief());
+	let path = "src/billing/invoice_reconciliation/handlers.rs".to_owned();
+	let _ = window.update(Message::Toggle(Fold::Diff(6)));
+	assert!(window.told.is_empty(), "the section opening says nothing about a file");
+	let file = Fold::File(6, path.clone());
+	let _ = window.update(Message::Toggle(file.clone()));
+	assert_eq!(window.told, HashSet::from([path.clone()]));
+	assert!(window.animating());
+	// Closing it, and opening it again, tells nothing new; a card's code is the same file.
+	let _ = window.update(Message::Toggle(file.clone()));
+	let _ = window.update(Message::Toggle(file));
+	let _ = window.update(Message::Toggle(Fold::Code("n1".to_owned())));
+	assert_eq!(window.told.len(), 1);
+	// A turn row's fold is not a file.
+	let _ = window.update(Message::Toggle(Fold::Turn(1)));
+	assert_eq!(window.told.len(), 1);
+}
+
+#[test]
+fn only_a_thread_page_tells_what_was_opened() {
+	let mut window = settled_window(pr_brief());
+	let _ = window.update(Message::Toggle(Fold::File(0, "src/a.rs".to_owned())));
+	assert!(window.told.is_empty());
+}
+
+#[test]
+fn a_turn_row_opens_to_its_files_and_the_rewinds_answer_takes_the_brief_and_asks_again_if_it_is_open() {
+	let mut window = settled_window(thread_brief());
+	assert_eq!(window.fold(&Fold::Turn(1)), None);
+	let _ = window.update(Message::Toggle(Fold::Turn(1)));
+	let start = window.now;
+	let _ = window.update(Message::Tick(start + FAST + std::time::Duration::from_millis(1)));
+	assert_eq!(window.fold(&Fold::Turn(1)), Some(1.0));
+	// The open row draws its files and `Rewind to here`; a closed thread's page draws no button.
+	let _ = window.view();
+	window.live = Some(false);
+	let _ = window.view();
+	window.live = Some(true);
+	let act = Act::Rewind { turn: 1 };
+	let mut after = thread_brief();
+	after.subtitle = "rewound".to_owned();
+	let _ = window.update(Message::Answered(act, Ok(serde_json::to_value(&after).unwrap())));
+	assert_eq!(window.brief.subtitle, "rewound");
+	assert!(window.busy.is_none());
+	// A refusal stays on the thread's own status line.
+	let refusal = Act::Rewind { turn: 1 };
+	let _ = window.update(Message::Answered(refusal, Err("Rewind: it is working".to_owned())));
+	assert_eq!(window.banners.get(&Target::Thread).map(String::as_str), Some("Rewind: it is working"));
 }

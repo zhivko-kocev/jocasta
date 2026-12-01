@@ -125,7 +125,14 @@ fn the_weeks_numbers_come_from_the_journal_lines_inside_the_window_only() {
 	let at = from + HOUR;
 	let gate = |exit: serde_json::Value| line(at, "gate", "t-1", serde_json::json!({ "depth": "full", "exit": exit }));
 	let lines = vec![
-		line(at, "finished", "t-1", serde_json::json!({ "mode": "merge", "cost_usd": 4.0, "wall_ms": 60_000 })),
+		line(
+			at,
+			"finished",
+			"t-1",
+			serde_json::json!({
+				"mode": "merge", "cost_usd": 4.0, "wall_ms": 60_000, "changed_lines": 100, "opened_lines": 40
+			}),
+		),
 		line(at, "finished", "t-2", serde_json::json!({ "mode": "pr", "cost_usd": 10.0, "wall_ms": 180_000 })),
 		line(at, "finished", "t-3", serde_json::json!({ "mode": "pr", "cost_usd": null, "wall_ms": null })),
 		gate(serde_json::json!(0)),
@@ -138,6 +145,11 @@ fn the_weeks_numbers_come_from_the_journal_lines_inside_the_window_only() {
 		line(at, "sent_back", "t-2", serde_json::json!({})),
 		line(at, "sent_back", "t-2", serde_json::json!({})),
 		line(at, "stuck", "t-2", serde_json::json!({ "gate": "quick" })),
+		line(at, "door", "t-1", serde_json::json!({ "door": "push", "verdict": "passed" })),
+		line(at, "door", "t-1", serde_json::json!({ "door": "merge", "verdict": "no_checks" })),
+		line(at, "door", "t-2", serde_json::json!({ "door": "pr", "verdict": "failed" })),
+		line(at, "door", "t-2", serde_json::json!({ "door": "pr", "verdict": "secret" })),
+		line(at, "door", "t-2", serde_json::json!({ "door": "pr", "verdict": "overridden" })),
 		line(at, "over_budget", "t-3", serde_json::json!({})),
 		// Outside the window, and not journal lines at all.
 		line(from - 1, "finished", "t-9", serde_json::json!({ "cost_usd": 99.0 })),
@@ -159,15 +171,25 @@ fn the_weeks_numbers_come_from_the_journal_lines_inside_the_window_only() {
 			cost_median: Some(7.0),
 			cost_total: Some(14.0),
 			wall_median_ms: Some(120_000.0),
+			merged_cost_mean: Some(4.0),
+			merged_lines: Some((100, 40)),
+			doors_passed: 2,
+			doors_refused: 2,
+			doors_overridden: 1,
 		}
 	);
 	let rows = numbers.rows();
 	assert_eq!(rows[1], ("Gate fail rate".to_owned(), "2 of 4 (50%)".to_owned()));
 	assert_eq!(rows[2], ("Sent back after review".to_owned(), "1 of 2 (50%)".to_owned()));
 	assert_eq!(rows[5].1, "$7.00");
-	assert_eq!(rows[7].1, "2 min");
+	assert_eq!(rows[7], ("Lead time, median".to_owned(), "2 min".to_owned()));
+	assert_eq!(rows[8], ("Cost per merged thread".to_owned(), "$4.00".to_owned()));
+	assert_eq!(rows[9], ("Lines merged unread (on the page)".to_owned(), "60 of 100 (60%)".to_owned()));
+	assert_eq!(rows[10], ("Doors".to_owned(), "2 passed, 2 refused, 1 overridden".to_owned()));
 	// A week with nothing in it says so instead of dividing by zero.
 	let empty = weekly_numbers(Vec::<String>::new(), from, NOW);
 	assert_eq!(empty.rows()[1].1, "none");
 	assert_eq!(empty.rows()[5].1, "not known");
+	assert_eq!(empty.rows()[9].1, "not known");
+	assert_eq!(empty.rows()[10].1, "0 passed, 0 refused, 0 overridden");
 }

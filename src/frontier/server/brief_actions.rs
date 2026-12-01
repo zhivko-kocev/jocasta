@@ -8,9 +8,11 @@ use serde_json::Value;
 
 use crate::frontier::brief::store;
 use crate::frontier::server::context::ServiceContext;
+use crate::frontier::server::reading;
 use crate::frontier::server::thread::ThreadRef;
 use crate::frontier::server::thread_brief::{BriefExtras, refresh};
 use crate::frontier::server::tools::Tools;
+use crate::frontier::server::turns;
 use crate::frontier::server::wording::Door;
 use crate::frontier::server::{pr_actions, pr_review};
 use crate::shared::errors::{Error, Result};
@@ -25,8 +27,9 @@ fn thread_of(c: &Arc<ServiceContext>, id: &str) -> Result<ThreadRef> {
 		.ok_or_else(|| Error::user("That thread isn't open any more; its brief is a record, not a control."))
 }
 
-/// Runs `action` on the brief `id`: a thread brief's `{"op":"finish","mode":"merge"|"pr"}` or `{"op":"send","text":…}`
-/// on its thread, a pull request brief's `edit`, `polish`, `english`, `verdict`, `add`, `summary`, `publish` or `submit`
+/// Runs `action` on the brief `id`: a thread brief's `{"op":"finish","mode":"merge"|"pr"}`, `{"op":"send","text":…}`,
+/// `{"op":"rewind","turn":<n>}` (0735, the worktree back to a kept turn) or `{"op":"opened","file":…}` (0735, he opened a
+/// file's code) on its thread, a pull request brief's `edit`, `polish`, `english`, `verdict`, `add`, `summary`, `publish` or `submit`
 /// (`pr_actions.rs`); the brief as it is after, whole (a `polish` or `english` adds its suggestion).
 pub async fn act(c: &Arc<ServiceContext>, tools: &Tools, id: &str, action: &Value) -> Result<Value> {
 	if id.starts_with("pr-") {
@@ -48,6 +51,18 @@ pub async fn act(c: &Arc<ServiceContext>, tools: &Tools, id: &str, action: &Valu
 				return Err(Error::user("send: there is nothing to send."));
 			}
 			tools.send(&thread, &text, Door::Key).await?;
+		}
+		"rewind" => {
+			let turn = action.get("turn").and_then(Value::as_u64).and_then(|turn| usize::try_from(turn).ok());
+			let turn = turn.ok_or_else(|| Error::user("rewind: the turn is a number."))?;
+			turns::rewind(c, &thread, turn).await?;
+		}
+		// He opened a file's code on the page (0735): noted, and the page stays as it is.
+		"opened" => {
+			let file = action.get("file").and_then(Value::as_str).unwrap_or("");
+			thread.with(|t| reading::note_opened(t, file))?;
+			let brief = store::load(id).ok_or_else(|| Error::user("That brief is gone."))?;
+			return serde_json::to_value(brief).map_err(|error| Error::other(error.to_string()));
 		}
 		other => return Err(Error::user(format!("The brief has no action `{other}`."))),
 	}

@@ -32,6 +32,7 @@ use crate::frontier::server::thread::{ThreadRef, subject};
 use crate::frontier::server::thread_brief;
 use crate::frontier::server::thread_lifecycle::Awaiting;
 use crate::frontier::server::thread_start::{StartOptions, after_of, budget_of, done_when_of, heavy_of};
+use crate::frontier::server::turns;
 use crate::frontier::server::wording::{Door, asker, asks, branch_slug, brief_title, person, quoted};
 use crate::frontier::server::works::{REVIEW_TRY, prove, review_try};
 use crate::frontier::server::worktrees::remove_checkout;
@@ -932,6 +933,7 @@ impl Tools {
 			return Err(Error::user(format!("{folder} couldn't be removed ({failed}); it stays.")));
 		}
 		if let Some(mut task) = find_task(&project.id, &leftover.folder) {
+			turns::forget(&project.main_path, &task.id).await;
 			close_task(&mut task, CloseFacts { how: CloseHow::Removed, commit: None }, |error| c.warn(error), None);
 		}
 		let stays = leftover

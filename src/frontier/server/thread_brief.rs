@@ -1,7 +1,7 @@
 //! The thread brief (0678, 0712): `thread-<tid>`, built by code when a review is ready and again when the thread is
 //! stuck, from what git, the check run and the ledger say, in the order every review page has: facts, whether it works
 //! (its checks, the reviewer's tries and the clean-room check, 0706), the system view (0710), the reviewer's notes as
-//! cards, the changed files as a map and the diff. Nothing here asks a model.
+//! cards, what happened (the timeline, 0735), the changed files as a map and the diff. Nothing here asks a model.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -21,6 +21,7 @@ use crate::frontier::server::fences::fence_label;
 use crate::frontier::server::review_notes::{ReviewNotes, review_file};
 use crate::frontier::server::task_file::task_dir;
 use crate::frontier::server::thread::{Thread, ThreadRef};
+use crate::frontier::server::timeline;
 use crate::frontier::server::wording::{money, review_said};
 use crate::frontier::server::worktrees::git_out;
 use crate::shared::clock::now_ms;
@@ -122,6 +123,8 @@ async fn build(c: &Arc<ServiceContext>, t: &Thread, id: &str, extras: &BriefExtr
 	if !notes.notes.is_empty() {
 		sections.push(Section::Cards { heading: Some("Review notes".to_owned()), cards: notes.notes });
 	}
+	// What happened and the turns he can rewind to (0735).
+	sections.extend(timeline::section(t).await);
 	if !git.numstat.is_empty() {
 		sections.push(map(&git, CHANGED_FILES.to_owned()));
 	}

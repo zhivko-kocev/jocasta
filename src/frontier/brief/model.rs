@@ -96,6 +96,13 @@ pub enum Section {
 		heading: Option<String>,
 		rows: Vec<ListRow>,
 	},
+	/// What happened on a thread, oldest first (0735): one row per journal event; a turn's row opens to its files and
+	/// can rewind the worktree to it.
+	Timeline {
+		#[serde(default, skip_serializing_if = "Option::is_none")]
+		heading: Option<String>,
+		rows: Vec<TimelineRow>,
+	},
 }
 
 impl Section {
@@ -113,6 +120,7 @@ impl Section {
 			Self::System { .. } => "system",
 			Self::Verdict { .. } => "verdict",
 			Self::List { .. } => "list",
+			Self::Timeline { .. } => "timeline",
 		}
 	}
 }
@@ -434,4 +442,24 @@ pub struct ListRow {
 	pub url: Option<String>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub note: Option<String>,
+}
+
+/// One row of a `timeline` section: when, what, and for a turn its number and files.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimelineRow {
+	pub at_ms: i64,
+	pub text: String,
+	/// A turn the thread still keeps (0735): the page offers `Rewind to here` on it.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub turn: Option<TimelineTurn>,
+}
+
+/// A kept turn of a timeline: its number and the files it changed, each as `path +<added> −<removed>`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TimelineTurn {
+	pub n: usize,
+	#[serde(default)]
+	pub files: Vec<String>,
 }

@@ -121,6 +121,19 @@ async fn world(reply: Reply) -> World {
 
 const ANSWERED: Reply = Reply::Answer(true, PopupEnd::Answered);
 
+#[tokio::test]
+async fn a_jocasta_turn_ref_is_refused_before_anything_else_is_looked_at_0735() {
+	let w = world(ANSWERED).await;
+	let refs = vec![PushedRef {
+		r#ref: "refs/jocasta/t-1a2b/turn/1".to_owned(),
+		local: w.head(&w.main),
+		remote: NONE.to_owned(),
+	}];
+	let answer = w.push_refs(&w.main, refs, None).await;
+	assert_eq!(answer, PushAnswer { allow: false, reason: Some(PRIVATE_REFS_SAID.to_owned()) });
+	assert!(w.asked().is_empty());
+}
+
 #[test]
 fn a_body_is_a_push_request_only_with_a_dir_a_remote_and_refs_of_three_strings() {
 	let body = |value: serde_json::Value| value.as_object().unwrap().clone();

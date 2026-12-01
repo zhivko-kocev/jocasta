@@ -556,13 +556,13 @@ async fn the_allow_window_names_what_it_does_and_a_deny_leaves_everything_in_pla
 	assert_eq!(asks[0].message, "Merge demo/Readme line into main?");
 	assert_eq!(
 		asks[0].detail,
-		"The boss asks to squash-merge branch feature/readme-line (2 commits) into main in demo's main checkout, then remove the thread's worktree and workspace and delete the branch.\nUntested: this project has no verify or test task."
+		"The boss asks to squash-merge branch feature/readme-line (2 commits) into main in demo's main checkout, then remove the thread's worktree and workspace and delete the branch.\nUntested: this project has no verify or test task.\nYou opened 0 of 1 changed file."
 	);
 	assert!(asks[1].detail.starts_with("A `jocasta thread finish` command asks to squash-merge"), "{}", asks[1].detail);
 	assert_eq!(asks[2].message, "Open a PR for demo/Readme line?");
 	assert_eq!(
 		asks[2].detail,
-		"The boss asks to have the thread push branch feature/readme-line (2 commits) and open a pull request against main with gh; its worktree and workspace go once the PR is open.\nUntested: this project has no verify or test task."
+		"The boss asks to have the thread push branch feature/readme-line (2 commits) and open a pull request against main with gh; its worktree and workspace go once the PR is open.\nUntested: this project has no verify or test task.\nYou opened 0 of 1 changed file."
 	);
 	w.assert_in_place();
 }
@@ -1301,4 +1301,38 @@ async fn a_thread_brief_has_what_this_change_can_do_one_row_per_group_or_the_lin
 			("Checks changed", "mise.toml (verify)"),
 		]
 	);
+}
+
+#[tokio::test]
+async fn the_allow_window_says_how_many_changed_files_he_opened_the_finished_line_counts_them_and_the_turns_go_0735() {
+	let asked = Arc::new(Mutex::new(Vec::new()));
+	let w = world(|options| options.confirm = Some(allowing(true, &asked)));
+	fs::write(w.path.join("NOTES.md"), "one\ntwo\n").unwrap();
+	sh(&w.path, &["add", "NOTES.md"]);
+	commit_in(&w.path, "demo\nA line.\n", "Two files");
+	// Its turn is kept, and he opened one of the two files on the page.
+	crate::frontier::server::turns::turn_ended(&w.t.ctx, &w.thread).await;
+	let id = w.thread.with(|t| t.task.as_ref().unwrap().id.clone());
+	assert_eq!(crate::frontier::server::turns::kept(&w.path, &id).await, [1]);
+	crate::frontier::server::reading::note_opened(&w.thread.get(), "NOTES.md").unwrap();
+	assert_merged(&w.finish("merge").await.unwrap(), "1 commit", "; its worktree, workspace and branch are removed.");
+	let asks = asked.lock().unwrap().clone();
+	assert!(asks[0].detail.ends_with("\nYou opened 1 of 2 changed files."), "{}", asks[0].detail);
+	let journal = fs::read_to_string(crate::shared::paths::data_dir().join("journal.jsonl")).unwrap();
+	let finished: Value = journal
+		.lines()
+		.filter_map(|line| serde_json::from_str::<Value>(line).ok())
+		.find(|line| line["kind"] == "finished")
+		.expect("the finished line");
+	assert_eq!(
+		(
+			finished["opened_files"].clone(),
+			finished["changed_files"].clone(),
+			finished["opened_lines"].clone(),
+			finished["changed_lines"].clone()
+		),
+		(1.into(), 2.into(), 2.into(), 3.into())
+	);
+	// The thread is gone, and so are its turns.
+	assert_eq!(sh(&w.main, &["for-each-ref", "--format=%(refname)", "refs/jocasta/"]), "");
 }

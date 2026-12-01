@@ -1,7 +1,8 @@
 //! The weekly brief (0680): `weekly-<yyyy>-W<ww>`, built by code when the weekly review is due and again as each project's
 //! drift review answers. Production numbers (0621) and the ledger's cost per project, the journal's numbers for the week
 //! (0688), what each check cost, the week's stuck and over-budget threads, leftover worktrees, and the scorecard and
-//! drift review each project kept. Nothing here asks a model.
+//! drift review each project kept, and (0735) the hosts the panes reached and the latest friction shares. Nothing here
+//! asks a model.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -16,9 +17,11 @@ use crate::frontier::server::check_costs::{CheckCost, CheckCosts};
 use crate::frontier::server::checks::checks_dir;
 use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::day_briefs::weekly_id_of;
+use crate::frontier::server::egress::EGRESS_LOG;
+use crate::frontier::server::egress_list::{Allowlist, EgressLine, host_uses, read_log};
 use crate::frontier::server::journal::JOURNAL_FILE;
 use crate::frontier::server::production::{WeeklyNumbers, production_lines, weekly_numbers};
-use crate::frontier::server::task_file::{TaskRecord, project_tasks};
+use crate::frontier::server::task_file::{TaskRecord, project_tasks, task_dir};
 use crate::shared::day::{DayRef, day_label, hhmm, weekday};
 use crate::shared::errors::{Error, Result};
 use crate::shared::paths::{data_dir, project_dir};
@@ -40,6 +43,24 @@ pub struct ProjectWeek {
 	pub drift: Option<String>,
 }
 
+/// The hosts the panes reached over the week and how many of them were off the allowlist (0729, 0735).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct HostsWeek {
+	pub contacted: usize,
+	pub new: usize,
+}
+
+/// The shares of the latest `friction.json` (0736), in percent.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Friction {
+	/// Shell calls that only search or read, over all shell calls, and how many shell calls there were.
+	pub search_or_read: (f64, u64),
+	/// Shell calls that begin by setting the environment up.
+	pub env_setup: (f64, u64),
+	/// Tool calls that failed, over all tool calls, and how many there were.
+	pub failed: (f64, u64),
+}
+
 /// What the weekly brief is built from.
 pub struct WeeklyInput {
 	pub id: String,
@@ -50,6 +71,9 @@ pub struct WeeklyInput {
 	pub check_costs: Vec<Fact>,
 	pub trouble: Vec<ListRow>,
 	pub leftovers: Vec<ListRow>,
+	pub hosts: HostsWeek,
+	/// The latest friction run's shares; none when the weekly review has written none.
+	pub friction: Option<Friction>,
 }
 
 /// The brief, its flows laid out (it has none).
@@ -66,7 +90,20 @@ pub fn build(input: &WeeklyInput) -> Brief {
 	if production.is_empty() {
 		production.push(Fact { label: "Projects".to_owned(), value: "no thread records yet".to_owned(), url: None });
 	}
-	let journal = input.numbers.rows().into_iter().map(|(label, value)| Fact { label, value, url: None }).collect();
+	let mut journal: Vec<Fact> =
+		input.numbers.rows().into_iter().map(|(label, value)| Fact { label, value, url: None }).collect();
+	let hosts = format!("{} ({} new)", input.hosts.contacted, input.hosts.new);
+	journal.push(Fact { label: "Hosts contacted".to_owned(), value: hosts, url: None });
+	if let Some(friction) = &input.friction {
+		let share = |label: &str, (percent, of): (f64, u64), what: &str| Fact {
+			label: label.to_owned(),
+			value: format!("{percent}% of {of} {what}"),
+			url: None,
+		};
+		journal.push(share("Shell calls that only search or read", friction.search_or_read, "shell calls"));
+		journal.push(share("Shell calls that begin by setting the environment up", friction.env_setup, "shell calls"));
+		journal.push(share("Tool calls that failed", friction.failed, "tool calls"));
+	}
 	let costs = if input.check_costs.is_empty() {
 		vec![Fact { label: "Checks".to_owned(), value: "no cost recorded yet".to_owned(), url: None }]
 	} else {
@@ -146,6 +183,50 @@ pub fn trouble_rows<S: AsRef<str>>(
 	rows
 }
 
+/// The hosts of the connections in `lines` that ended in `from_ms..to_ms`, and how many of them `list` doesn't allow.
+pub fn hosts_week(lines: &[EgressLine], from_ms: i64, to_ms: i64, list: &Allowlist) -> HostsWeek {
+	let week: Vec<EgressLine> = lines.iter().filter(|line| (from_ms..to_ms).contains(&line.at)).cloned().collect();
+	let uses = host_uses(&week, list);
+	HostsWeek { contacted: uses.len(), new: uses.iter().filter(|host| host.new).count() }
+}
+
+/// The shares of a `friction.json` (0736): none when it isn't one.
+pub fn friction_of(value: &Value) -> Option<Friction> {
+	let share = |percent: &str, of: &str| Some((value.get(percent)?.as_f64()?, value.get(of)?.as_u64()?));
+	Some(Friction {
+		search_or_read: share("shellOnlySearchOrReadPct", "shellCalls")?,
+		env_setup: share("shellStartingWithEnvSetupPct", "shellCalls")?,
+		failed: share("failedPct", "toolCalls")?,
+	})
+}
+
+/// The newest `friction.json` under `dir`'s dated folders (`<date>/friction.json`, as `jocasta-bench friction --out`
+/// writes it), read; none when there is none.
+fn latest_friction(dir: &Path) -> Option<Friction> {
+	let mut dated: Vec<std::path::PathBuf> =
+		std::fs::read_dir(dir).ok()?.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()).collect();
+	dated.sort();
+	dated.iter().rev().find_map(|folder| {
+		let text = std::fs::read_to_string(folder.join("friction.json")).ok()?;
+		friction_of(&serde_json::from_str(&text).ok()?)
+	})
+}
+
+/// Every connection the week's panes logged: each thread's `egress.jsonl` and the boss's and project panes' in
+/// `<data>/egress/`.
+fn egress_lines(records: &[(String, Vec<TaskRecord>)]) -> Vec<EgressLine> {
+	let mut lines = Vec::new();
+	for (project, tasks) in records {
+		for record in tasks {
+			lines.extend(read_log(&task_dir(project, &record.id).join(EGRESS_LOG)));
+		}
+	}
+	for entry in std::fs::read_dir(data_dir().join("egress")).into_iter().flatten().flatten() {
+		lines.extend(read_log(&entry.path()));
+	}
+	lines
+}
+
 /// A project's week: 0621's production lines, the cost of the threads open in the window, what the project kept.
 fn project_week(project: &Project, records: &[TaskRecord], iso_week: &str, now: i64) -> ProjectWeek {
 	let open_in_week = |record: &&TaskRecord| {
@@ -214,6 +295,7 @@ async fn refresh(c: &Arc<ServiceContext>, monday: &str) -> Result<()> {
 	let (from, to) = (now - WEEK_MS, now + 1);
 	let journal = std::fs::read_to_string(data_dir().join(JOURNAL_FILE)).unwrap_or_default();
 	let mut projects = Vec::new();
+	let mut all_records: Vec<(String, Vec<TaskRecord>)> = Vec::new();
 	let mut names: HashMap<String, (String, String)> = HashMap::new();
 	for project in c.places.listed() {
 		let records = project_tasks(&project.id);
@@ -222,6 +304,7 @@ async fn refresh(c: &Arc<ServiceContext>, monday: &str) -> Result<()> {
 		}
 		if !records.is_empty() {
 			projects.push(project_week(&project, &records, &iso_week, now));
+			all_records.push((project.id.clone(), records));
 		}
 	}
 	let leftovers = c
@@ -249,6 +332,8 @@ async fn refresh(c: &Arc<ServiceContext>, monday: &str) -> Result<()> {
 		check_costs: check_rows(CheckCosts::load(checks_dir(&data_dir()).join("costs.json")).all()),
 		trouble: trouble_rows(journal.lines(), from, to, &names),
 		leftovers,
+		hosts: hosts_week(&egress_lines(&all_records), from, to, &Allowlist::load()),
+		friction: latest_friction(&data_dir().join("friction")),
 	};
 	let mut brief = build(&input);
 	lay_out(&mut brief).map_err(Error::other)?;

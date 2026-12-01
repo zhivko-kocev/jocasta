@@ -6,7 +6,7 @@
 //! bisect that can't decide says why in one line instead. It runs in the background and never holds the thread's start.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::{Value, json};

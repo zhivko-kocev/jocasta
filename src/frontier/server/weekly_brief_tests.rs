@@ -25,6 +25,8 @@ fn input() -> WeeklyInput {
 		check_costs: Vec::new(),
 		trouble: Vec::new(),
 		leftovers: Vec::new(),
+		hosts: HostsWeek { contacted: 5, new: 2 },
+		friction: None,
 	}
 }
 
@@ -154,4 +156,68 @@ fn a_project_week_has_the_lines_the_cost_of_threads_open_in_the_window_and_what_
 	// Another week's kept files are not this week's.
 	let other = project_week(&project, &records, "2026-W40", now);
 	assert_eq!((other.scorecard, other.drift), (None, None));
+}
+
+#[test]
+fn the_journal_section_ends_with_the_hosts_and_the_latest_friction_shares_when_there_are_any() {
+	let without = build(&input());
+	let labels = |brief: &Brief| rows(brief, 1).into_iter().map(|(label, _)| label).collect::<Vec<_>>();
+	assert_eq!(labels(&without).last().map(String::as_str), Some("Hosts contacted"));
+	assert_eq!(rows(&without, 1).last().unwrap().1, "5 (2 new)");
+	let mut with = input();
+	with.friction = Some(Friction { search_or_read: (59.2, 5097), env_setup: (9.5, 5097), failed: (3.7, 51614) });
+	let brief = build(&with);
+	let found = rows(&brief, 1);
+	let tail: Vec<(&str, &str)> =
+		found[found.len() - 3..].iter().map(|(label, value)| (label.as_str(), value.as_str())).collect();
+	assert_eq!(
+		tail,
+		[
+			("Shell calls that only search or read", "59.2% of 5097 shell calls"),
+			("Shell calls that begin by setting the environment up", "9.5% of 5097 shell calls"),
+			("Tool calls that failed", "3.7% of 51614 tool calls"),
+		]
+	);
+}
+
+#[test]
+fn hosts_count_the_connections_of_the_week_and_the_ones_off_the_list() {
+	let line = |at: i64, host: &str| EgressLine { at, host: host.to_owned(), port: 443, up: 1, down: 2, ms: 3 };
+	let list = Allowlist::from_texts([("test", "allow:\n  - crates.io\n  - \"*.github.com\"\n")]);
+	let lines = [
+		line(10, "crates.io"),
+		line(11, "crates.io"),
+		line(12, "api.github.com"),
+		line(13, "evil.example"),
+		line(14, "Evil.Example."),
+		// Outside the week.
+		line(1, "old.example"),
+		line(99, "late.example"),
+	];
+	assert_eq!(hosts_week(&lines, 10, 20, &list), HostsWeek { contacted: 3, new: 1 });
+	assert_eq!(hosts_week(&[], 10, 20, &list), HostsWeek::default());
+}
+
+#[test]
+fn the_latest_dated_friction_file_gives_the_three_shares_and_a_file_without_them_is_none() {
+	let _j = temp_jocasta();
+	let dir = data_dir().join("friction");
+	let write = |date: &str, text: &str| {
+		fs::create_dir_all(dir.join(date)).unwrap();
+		fs::write(dir.join(date).join("friction.json"), text).unwrap();
+	};
+	assert_eq!(latest_friction(&dir), None);
+	let file = |search: f64| {
+		serde_json::json!({
+			"shellCalls": 100, "shellOnlySearchOrReadPct": search, "shellStartingWithEnvSetupPct": 9.0,
+			"toolCalls": 400, "failedPct": 2.5
+		})
+		.to_string()
+	};
+	write("2026-12-01", &file(59.0));
+	write("2026-12-08", &file(41.5));
+	write("2026-12-09", "{}");
+	// The newest folder with a readable file wins; one that isn't a friction file is passed over.
+	let found = latest_friction(&dir).unwrap();
+	assert_eq!((found.search_or_read, found.env_setup, found.failed), ((41.5, 100), (9.0, 100), (2.5, 400)));
 }

@@ -335,6 +335,11 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"written by the running service when he allows a changed file; the binary carries the name",
 	),
 	(
+		"file:<thread dir>/opened.json",
+		"presence",
+		"written by the running service when he opens a file's code on a thread's page; the binary carries the name",
+	),
+	(
 		"file:<thread dir>/egress.jsonl",
 		"presence",
 		"written by the running service when a pane's proxy carries a connection; the binary carries the name",

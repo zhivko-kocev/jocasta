@@ -41,13 +41,23 @@ fn count(n: usize, noun: &str) -> String {
 
 /// The diff's closed button: `Show code (2 files, +10 −3)`.
 pub fn diff_summary(files: &[DiffFile]) -> String {
+	let (added, removed) = lines_changed(files);
+	format!("Show code ({}, +{added} \u{2212}{removed})", count(files.len(), "file"))
+}
+
+/// The lines `files` add and remove.
+pub fn lines_changed(files: &[DiffFile]) -> (usize, usize) {
 	let lines = files.iter().flat_map(|file| &file.hunks).flat_map(|hunk| &hunk.lines);
-	let (added, removed) = lines.fold((0, 0), |(a, r), line| match line.kind.as_str() {
+	lines.fold((0, 0), |(a, r), line| match line.kind.as_str() {
 		"+" => (a + 1, r),
 		"-" => (a, r + 1),
 		_ => (a, r),
-	});
-	format!("Show code ({}, +{added} \u{2212}{removed})", count(files.len(), "file"))
+	})
+}
+
+/// When a timeline row happened, in his local time: `1 Dec 13:45`.
+pub fn when(at_ms: i64) -> String {
+	Local.timestamp_millis_opt(at_ms).single().map_or_else(String::new, |at| at.format("%-d %b %H:%M").to_string())
 }
 
 /// A duration as he reads it: `340 ms`, `1.2 s`, `2 min 5 s`; none (or 0) is `not timed`.
@@ -115,6 +125,7 @@ pub fn is_empty(section: &Section) -> bool {
 			!no_change && nodes.is_empty() && brings.is_empty() && takes.is_empty()
 		}
 		Section::List { rows, .. } => rows.is_empty(),
+		Section::Timeline { rows, .. } => rows.is_empty(),
 	}
 }
 
@@ -182,6 +193,8 @@ pub enum Act {
 	Help { card: String, text: String, op: &'static str },
 	/// Switch a card's verdict.
 	Verdict { card: String, verdict: Verdict },
+	/// Rewind the thread's worktree to a kept turn (0735).
+	Rewind { turn: usize },
 	/// Publish a card.
 	Publish { card: String },
 	/// Finish the thread: `merge` or `pr`.
@@ -209,6 +222,7 @@ impl Act {
 			Self::Publish { card } => json!({ "op": "publish", "card": card }),
 			Self::Finish { mode } => json!({ "op": "finish", "mode": mode }),
 			Self::Send { text } => json!({ "op": "send", "text": text }),
+			Self::Rewind { turn } => json!({ "op": "rewind", "turn": turn }),
 			Self::Add { text, file, line } => {
 				let mut wire = json!({ "op": "add", "text": text });
 				if !file.is_empty() {
@@ -230,16 +244,19 @@ impl Act {
 			Self::Edit { card, .. } | Self::Help { card, .. } | Self::Verdict { card, .. } | Self::Publish { card } => {
 				Some(card)
 			}
-			Self::Finish { .. } | Self::Send { .. } | Self::Add { .. } | Self::Summary { .. } | Self::Submit { .. } => {
-				None
-			}
+			Self::Finish { .. }
+			| Self::Send { .. }
+			| Self::Rewind { .. }
+			| Self::Add { .. }
+			| Self::Summary { .. }
+			| Self::Submit { .. } => None,
 		}
 	}
 
 	/// What the window says while it waits.
 	pub fn waiting(&self) -> &'static str {
 		match self {
-			Self::Finish { .. } => "Waiting for your Allow in Jocasta\u{2026}",
+			Self::Finish { .. } | Self::Rewind { .. } => "Waiting for your Allow in Jocasta\u{2026}",
 			Self::Send { .. } => "Sending\u{2026}",
 			Self::Help { op: "english", .. } => "Putting it into English\u{2026}",
 			Self::Help { .. } => "Polishing\u{2026}",

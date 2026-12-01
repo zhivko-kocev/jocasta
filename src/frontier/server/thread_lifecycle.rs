@@ -20,6 +20,7 @@ use crate::frontier::server::surface::{AgentState, PaneInfo};
 use crate::frontier::server::thread::{
 	Phase, PlanProposed, ThreadRef, is_idle, plan_of, set_phase, settled, show, subject,
 };
+use crate::frontier::server::turns;
 use crate::frontier::server::wording::{LESSON_OFFER, PLAN_REVIEW_COMMAND, REPORT_STEER, quoted};
 use crate::frontier::server::worktrees::git_out;
 use crate::shared::clock::now_ms;
@@ -395,6 +396,8 @@ impl ThreadLifecycle {
 				Ok(())
 			}
 			Phase::Task => {
+				// The tree this turn left, kept before anything else looks at it (0735).
+				turns::turn_ended(&ctx, thread).await;
 				let head = git_out(&path, &["rev-parse", "HEAD"]).await?;
 				self.task_run_ended(thread, stats, head).await
 			}
@@ -637,6 +640,7 @@ impl ThreadLifecycle {
 			if let Some(task) = &mut t.task {
 				task.plan = Some(plan);
 			}
+			self.link.ctx().journal.thread("plan_approved", t, serde_json::json!({}));
 		});
 	}
 

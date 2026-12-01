@@ -110,8 +110,18 @@ pub struct WeeklyNumbers {
 	/// Median and total of the `finished` lines' `cost_usd`; none when no line had one.
 	pub cost_median: Option<f64>,
 	pub cost_total: Option<f64>,
-	/// Median of the `finished` lines' `wall_ms`.
+	/// Median of the `finished` lines' `wall_ms`: the lead time.
 	pub wall_median_ms: Option<f64>,
+	/// Mean `cost_usd` of the `finished` lines whose mode is `merge` and that had one.
+	pub merged_cost_mean: Option<f64>,
+	/// The lines of the threads merged this week and how many of them he had opened on the page (0735), over the
+	/// `finished` lines of mode `merge` that carry the counts; none when no line did.
+	pub merged_lines: Option<(usize, usize)>,
+	/// `door` lines (0726): crossings that passed (also a project with no checks), that were refused (failed, untested
+	/// or a secret) and that he overrode with his Allow.
+	pub doors_passed: usize,
+	pub doors_refused: usize,
+	pub doors_overridden: usize,
 }
 
 /// `numerator` of `denominator` as `3 of 12 (25%)`, `none` for no denominator.
@@ -135,9 +145,21 @@ impl WeeklyNumbers {
 			("Over budget".to_owned(), self.over_budget.to_string()),
 			("Cost a finished thread, median".to_owned(), cost(self.cost_median)),
 			("Cost of the finished threads, total".to_owned(), cost(self.cost_total)),
+			("Lead time, median".to_owned(), self.wall_median_ms.map_or_else(|| "not known".to_owned(), duration)),
+			("Cost per merged thread".to_owned(), cost(self.merged_cost_mean)),
 			(
-				"Wall time a finished thread, median".to_owned(),
-				self.wall_median_ms.map_or_else(|| "not known".to_owned(), duration),
+				"Lines merged unread (on the page)".to_owned(),
+				self.merged_lines.map_or_else(
+					|| "not known".to_owned(),
+					|(changed, opened)| rate(changed.saturating_sub(opened), changed),
+				),
+			),
+			(
+				"Doors".to_owned(),
+				format!(
+					"{} passed, {} refused, {} overridden",
+					self.doors_passed, self.doors_refused, self.doors_overridden
+				),
 			),
 		]
 	}
@@ -150,6 +172,7 @@ pub fn weekly_numbers<S: AsRef<str>>(lines: impl IntoIterator<Item = S>, from_ms
 	let mut numbers = WeeklyNumbers::default();
 	let (mut costs, mut walls): (Vec<f64>, Vec<f64>) = (Vec::new(), Vec::new());
 	let (mut sent_back, mut reviewed): (HashSet<String>, HashSet<String>) = (HashSet::new(), HashSet::new());
+	let mut merged_costs: Vec<f64> = Vec::new();
 	for line in lines {
 		let Ok(value) = serde_json::from_str::<Value>(line.as_ref()) else { continue };
 		let in_week = value.get("at").and_then(Value::as_i64).is_some_and(|at| (from_ms..to_ms).contains(&at));
@@ -163,7 +186,20 @@ pub fn weekly_numbers<S: AsRef<str>>(lines: impl IntoIterator<Item = S>, from_ms
 				numbers.finished += 1;
 				costs.extend(value.get("cost_usd").and_then(Value::as_f64));
 				walls.extend(value.get("wall_ms").and_then(Value::as_f64));
+				if text("mode") == "merge" {
+					merged_costs.extend(value.get("cost_usd").and_then(Value::as_f64));
+					let count = |key: &str| value.get(key).and_then(Value::as_u64).map(|count| count as usize);
+					if let (Some(changed), Some(opened)) = (count("changed_lines"), count("opened_lines")) {
+						let (all, read) = numbers.merged_lines.unwrap_or((0, 0));
+						numbers.merged_lines = Some((all + changed, read + opened));
+					}
+				}
 			}
+			"door" => match text("verdict") {
+				"passed" | "no_checks" => numbers.doors_passed += 1,
+				"overridden" => numbers.doors_overridden += 1,
+				_ => numbers.doors_refused += 1,
+			},
 			"gate" => {
 				numbers.gates += 1;
 				numbers.gates_failed += usize::from(value.get("exit").and_then(Value::as_i64) != Some(0));
@@ -187,6 +223,9 @@ pub fn weekly_numbers<S: AsRef<str>>(lines: impl IntoIterator<Item = S>, from_ms
 	}
 	if !walls.is_empty() {
 		numbers.wall_median_ms = Some(median(&walls));
+	}
+	if !merged_costs.is_empty() {
+		numbers.merged_cost_mean = Some(merged_costs.iter().sum::<f64>() / merged_costs.len() as f64);
 	}
 	numbers
 }

@@ -3,7 +3,7 @@
 //! thread's buttons, takes the brief) and nothing replays. An idle window asks for no frames.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -17,28 +17,33 @@ use serde_json::Value;
 
 use crate::frontier::brief::model::{
 	Brief, Card, CheckRow, DiffFile, DiffHunk, Fact, FlowEdge, FlowNode, ListRow, MapGroup, MapLink, Section, Severity,
-	Submitted, SystemEdge, SystemNode, SystemRow, Verdict, WorksRow, WorksState,
+	Submitted, SystemEdge, SystemNode, SystemRow, TimelineRow, Verdict, WorksRow, WorksState,
 };
 use crate::frontier::client::{brief_act, brief_live};
 use crate::frontier::server::pr_review::verdict_said;
 use crate::frontier::view::flow::{FlowCanvas, Presence, direction, shape};
 use crate::frontier::view::model::{
 	Act, CLOSED, EMPTY, NO_SYSTEM_CHANGE, SUMMARY, answer_of, app_id, caption, card_text, diff_summary, duration, exit,
-	generated, hunk_of, is_empty, paragraphs, patch_card, place, proof_text, publishable, screenshot, steps,
-	system_nodes, verdict, verdict_of, works_state,
+	generated, hunk_of, is_empty, lines_changed, paragraphs, patch_card, place, proof_text, publishable, screenshot,
+	steps, system_nodes, verdict, verdict_of, when, works_state,
 };
 use crate::frontier::view::motion::{self, BASE, FAST, Motion, STEP, ease, presence, settled};
 use crate::frontier::view::style::{self, BODY, HEADING, LABEL, META, TITLE, Tone, colours, fade, mono_font};
 use crate::shared::link::{open_file, open_in_browser, web_link};
 
-/// What opens and closes in a window: a diff section (by its index), a card's proof (by its id), a system row's proof
-/// (by its section, list and index) or the hunk under a card (by its id, 0712's `Show its code`).
+/// What opens and closes in a window: a diff section (by its index) and each file's code in it, a card's proof (by its
+/// id), a system row's proof (by its section, list and index), the hunk under a card (by its id, 0712's `Show its
+/// code`) or a timeline row's turn.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Fold {
 	Diff(usize),
 	Proof(String),
 	Row(usize, &'static str, usize),
 	Code(String),
+	/// One file's code in a diff section (by the section's index and the file's path, 0735).
+	File(usize, String),
+	/// A timeline row's turn (by its number): its files and `Rewind to here`.
+	Turn(usize),
 }
 
 /// Whose buttons an action came from: the thread's, a card's, the Add comment box's or the verdict box's.
@@ -102,6 +107,8 @@ pub enum Message {
 	Dismiss,
 	Link(String),
 	File(PathBuf),
+	/// The service noted a file he opened (0735); nothing changes on the page.
+	Seen,
 }
 
 /// A verdict as the switch lists it.
@@ -155,6 +162,8 @@ struct Window {
 	busy: Option<(Target, &'static str)>,
 	banners: HashMap<Target, String>,
 	suggestion: Option<(String, String)>,
+	/// The files the service was told he opened (0735), so each is told once.
+	told: HashSet<String>,
 }
 
 /// Opens the window for `brief` and runs it until it is closed.
@@ -244,6 +253,7 @@ impl Window {
 			busy: None,
 			banners: HashMap::new(),
 			suggestion: None,
+			told: HashSet::new(),
 		};
 		(window, task)
 	}
@@ -280,11 +290,15 @@ impl Window {
 			Message::Toggle(fold) => {
 				self.now = Instant::now();
 				let open = self.folds.get(&fold).is_some_and(Animation::value);
+				let fold_of = fold.clone();
 				let animation = self
 					.folds
 					.entry(fold)
 					.or_insert_with(|| Animation::new(false).duration(FAST).easing(Easing::Custom(ease)));
 				animation.go_mut(!open, self.now);
+				if !open {
+					return self.opened(&fold_of);
+				}
 			}
 			Message::Side(index, after) => {
 				self.now = Instant::now();
@@ -328,8 +342,27 @@ impl Window {
 			Message::File(path) => {
 				let _ = open_file(&path);
 			}
+			Message::Seen => {}
 		}
 		Task::none()
+	}
+
+	/// He opened a file's code on a thread's page (a diff's file or the hunk under a card, 0735): the service notes it,
+	/// once per file; the answer changes nothing here.
+	fn opened(&mut self, fold: &Fold) -> Task<Message> {
+		let file = match fold {
+			Fold::File(_, path) => path.clone(),
+			Fold::Code(card) => {
+				crate::frontier::view::model::card(&self.brief, card).map(|card| card.file.clone()).unwrap_or_default()
+			}
+			_ => return Task::none(),
+		};
+		if self.brief.kind != "thread" || file.is_empty() || !self.told.insert(file.clone()) {
+			return Task::none();
+		}
+		let id = self.brief.id.clone();
+		let wire = serde_json::json!({ "op": "opened", "file": file });
+		Task::perform(async move { brief_act(&id, wire).await }, |_| Message::Seen)
 	}
 
 	/// How many nodes the flow of section `index` has.
@@ -431,7 +464,7 @@ impl Window {
 				}
 				Task::none()
 			}
-			Act::Finish { .. } | Act::Send { .. } => {
+			Act::Finish { .. } | Act::Send { .. } | Act::Rewind { .. } => {
 				if matches!(act, Act::Send { .. }) {
 					self.send = text_editor::Content::new();
 				}
@@ -550,7 +583,8 @@ impl Window {
 			| Section::Works { heading, .. }
 			| Section::System { heading, .. }
 			| Section::Verdict { heading, .. }
-			| Section::List { heading, .. } => heading.as_deref(),
+			| Section::List { heading, .. }
+			| Section::Timeline { heading, .. } => heading.as_deref(),
 		};
 		let body: Element<'a, Message> = if is_empty(section) {
 			text(EMPTY).size(BODY).color(c.muted).into()
@@ -573,6 +607,7 @@ impl Window {
 				Section::Diff { files, .. } => self.diff(index, files),
 				Section::Cards { cards, .. } => self.cards(cards),
 				Section::List { rows, .. } => list(rows),
+				Section::Timeline { rows, .. } => self.timeline(rows),
 			}
 		};
 		let mut part = Column::new().spacing(16);
@@ -832,9 +867,86 @@ impl Window {
 		let Some(alpha) = shown else { return toggle.into() };
 		let mut part = column![toggle].spacing(16);
 		for file in files {
-			part = part.push(diff_file(file, alpha));
+			part = part.push(self.diff_file(index, file, alpha));
 		}
 		part.into()
+	}
+
+	/// One file of an open diff (0735): its path and counts as a button; its hunks open under it, and opening them is
+	/// what the service notes as his reading of the file.
+	fn diff_file<'a>(&'a self, index: usize, file: &'a DiffFile, alpha: f32) -> Element<'a, Message> {
+		let c = colours();
+		let fold = Fold::File(index, file.path.clone());
+		let open = self.fold(&fold);
+		let (added, removed) = lines_changed(std::slice::from_ref(file));
+		let head = button(
+			row![
+				text(&file.path).size(LABEL).font(mono_font()).color(fade(c.fg, alpha)).wrapping(text::Wrapping::Glyph),
+				text(format!("+{added} \u{2212}{removed}")).size(META).color(fade(c.muted, alpha)),
+			]
+			.spacing(12)
+			.align_y(Alignment::Center),
+		)
+		.padding(0)
+		.style(style::link)
+		.on_press(Message::Toggle(fold));
+		let mut part = column![head].spacing(12);
+		if let Some(open) = open {
+			part = part.push(diff_hunks(file, alpha * open));
+		}
+		column![
+			rule::horizontal(1).style(move |_| rule::Style {
+				color: c.line,
+				radius: 0.0.into(),
+				fill_mode: rule::FillMode::Full,
+				snap: true,
+			}),
+			part
+		]
+		.spacing(12)
+		.into()
+	}
+
+	/// The timeline (0735): a row per event, when and what; a kept turn opens to its files and `Rewind to here`.
+	fn timeline<'a>(&'a self, rows: &'a [TimelineRow]) -> Element<'a, Message> {
+		let c = colours();
+		let mut list = Column::new().spacing(10);
+		for item in rows {
+			let when = text(when(item.at_ms)).size(META).color(c.muted).width(Length::Fixed(96.0));
+			let Some(turn) = &item.turn else {
+				list = list.push(
+					row![when, text(&item.text).size(BODY).color(c.fg).wrapping(text::Wrapping::WordOrGlyph)]
+						.spacing(12),
+				);
+				continue;
+			};
+			let fold = Fold::Turn(turn.n);
+			let shown = self.fold(&fold);
+			let label = button(text(&item.text).size(BODY).wrapping(text::Wrapping::WordOrGlyph))
+				.padding(0)
+				.style(style::link)
+				.on_press(Message::Toggle(fold));
+			let mut entry = column![row![when, label].spacing(12)].spacing(8);
+			if let Some(alpha) = shown {
+				let mut body = Column::new().spacing(6);
+				for file in &turn.files {
+					body = body.push(
+						text(file)
+							.size(LABEL)
+							.font(mono_font())
+							.color(fade(c.fg2, alpha))
+							.wrapping(text::Wrapping::Glyph),
+					);
+				}
+				if self.live != Some(false) {
+					body =
+						body.push(self.act_button("Rewind to here", Tone::Plain, Some(Act::Rewind { turn: turn.n })));
+				}
+				entry = entry.push(container(body).padding([0, 108]));
+			}
+			list = list.push(entry);
+		}
+		list.into()
 	}
 
 	fn cards<'a>(&'a self, cards: &'a [Card]) -> Element<'a, Message> {
@@ -1324,22 +1436,11 @@ fn hunk_lines(hunk: &DiffHunk, alpha: f32, mark: Option<usize>) -> Element<'_, M
 	lines.into()
 }
 
-/// One file of a diff at `alpha`: its path, then each hunk's header and lines with their numbers.
-fn diff_file(file: &DiffFile, alpha: f32) -> Element<'_, Message> {
-	let c = colours();
-	let mut part = column![text(&file.path).size(LABEL).font(mono_font()).color(fade(c.fg, alpha))].spacing(4);
+/// The hunks of one diff file at `alpha`, each with its header and numbered lines.
+fn diff_hunks(file: &DiffFile, alpha: f32) -> Element<'_, Message> {
+	let mut part = Column::new().spacing(12);
 	for hunk in &file.hunks {
 		part = part.push(container(hunk_lines(hunk, alpha, None)).width(Fill).style(style::code).padding([6, 0]));
 	}
-	column![
-		rule::horizontal(1).style(move |_| rule::Style {
-			color: c.line,
-			radius: 0.0.into(),
-			fill_mode: rule::FillMode::Full,
-			snap: true,
-		}),
-		part
-	]
-	.spacing(12)
-	.into()
+	part.into()
 }

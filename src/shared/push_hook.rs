@@ -19,6 +19,23 @@ pub static NO_COMMIT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^0+$").exp
 /// The branches no pane pushes to without an answer (0613); the project's own trunk is another when it is named otherwise.
 const PROTECTED: [&str; 3] = ["main", "master", "develop"];
 
+/// The refs a thread's turns live under (0735): they stay in the repository they were made in, and no push carries them.
+pub const PRIVATE_REFS: &str = "refs/jocasta/";
+
+/// What a push of a `refs/jocasta/` ref is told.
+pub const PRIVATE_REFS_SAID: &str =
+	"refs/jocasta/ refs are this thread's own turns and never leave this machine; push a branch instead.";
+
+/// Whether the hook's stdin (`<local ref> <local sha> <remote ref> <remote sha>` a line) pushes from or to a
+/// [`PRIVATE_REFS`] ref.
+fn pushes_private_ref(stdin: &str) -> bool {
+	stdin.lines().any(|line| {
+		let mut words = line.split_whitespace();
+		let (local, _, remote) = (words.next(), words.next(), words.next());
+		[local, remote].into_iter().flatten().any(|name| name.starts_with(PRIVATE_REFS))
+	})
+}
+
 /// One line git gives a `pre-push` hook on stdin: a ref the push updates.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PushedRef {
@@ -144,8 +161,8 @@ pub trait PushHookDeps {
 	fn say(&self, line: &str);
 }
 
-/// The hook's verdict as its exit code (0613, 0726): `args` are the remote's name and address. A push to a folder on this
-/// disk passes without asking anything, and so does one that only deletes branches no one protects; every other push
+/// The hook's verdict as its exit code (0613, 0726): `args` are the remote's name and address. A push of a `refs/jocasta/`
+/// ref is refused at once (0735). A push to a folder on this disk passes without asking anything, and so does one that only deletes branches no one protects; every other push
 /// goes to the service: any ref that brings a commit (a branch or a tag) needs a passing check on record for its tree,
 /// and the updates of the protected branches are decided per repo. The hook knows the three fixed names and the remote's
 /// default branch, and the service adds the project's own trunk to every push it is sent. No answer from the service
@@ -153,6 +170,11 @@ pub trait PushHookDeps {
 pub async fn run_push_hook(args: &[String], stdin: &str, deps: &impl PushHookDeps) -> i32 {
 	let name = args.first().map_or("", String::as_str);
 	let address = args.get(1).map_or(name, String::as_str);
+	// Before the folder rule: no remote at all gets a thread's turns (0735).
+	if pushes_private_ref(stdin) {
+		deps.say(&format!("jocasta: {PRIVATE_REFS_SAID}"));
+		return 1;
+	}
 	if is_folder_remote(address) {
 		return 0;
 	}
@@ -341,6 +363,22 @@ mod tests {
 		// A deletion beside an update still goes along: the service decides each ref.
 		let both = line("refs/heads/old", &none(), SHA) + &new_ref("refs/heads/feature/x");
 		assert_eq!(hook(&url, &both, allow(), None).calls[0].refs.len(), 2);
+	}
+
+	#[test]
+	fn a_push_of_a_jocasta_turn_ref_is_refused_at_once_on_any_remote_even_a_folder_0735() {
+		let turn = "refs/jocasta/t-1a2b/turn/3";
+		for address in ["https://example.org/acme/app.git", "/srv/git/app.git"] {
+			// To a ref of that name, and from one to another name.
+			for stdin in [new_ref(turn), format!("{turn} {SHA} refs/heads/stolen {}\n", none())] {
+				let result = hook(&["origin", address], &stdin, allow(), None);
+				assert_eq!((result.code, result.calls.len()), (1, 0), "{address} {stdin}");
+				assert_eq!(result.said, [format!("jocasta: {PRIVATE_REFS_SAID}")]);
+			}
+		}
+		// A branch whose name only looks like it is an ordinary push.
+		let result = hook(&["origin", "/srv/git/app.git"], &new_ref("refs/heads/refs/jocasta/x"), allow(), None);
+		assert_eq!(result.code, 0);
 	}
 
 	#[test]

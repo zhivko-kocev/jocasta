@@ -1217,6 +1217,42 @@ async fn a_briefs_send_goes_through_thread_send_and_returns_the_updated_brief() 
 }
 
 #[tokio::test]
+async fn a_briefs_opened_notes_the_file_once_and_leaves_the_brief_as_it_is_0735() {
+	let w = World::new().await;
+	let thread = review_world_thread(&w);
+	thread_brief::refresh(&w.t.ctx, &thread, &thread_brief::BriefExtras::default()).await.unwrap();
+	let stored = store::load("thread-task-1").unwrap();
+	let action = json!({"op": "opened", "file": "README.md"});
+	let brief = brief_actions::act(&w.t.ctx, &w.tools, "thread-task-1", &action).await.unwrap();
+	brief_actions::act(&w.t.ctx, &w.tools, "thread-task-1", &action).await.unwrap();
+	assert_eq!(brief, serde_json::to_value(stored).unwrap());
+	let opened: Vec<String> = crate::frontier::server::reading::opened_of(&thread.get()).into_iter().collect();
+	assert_eq!(opened, ["README.md"]);
+	let bad = brief_actions::act(&w.t.ctx, &w.tools, "thread-task-1", &json!({"op": "opened"})).await;
+	assert_eq!(bad.unwrap_err().to_string(), "opened: that is not a file path.");
+}
+
+#[tokio::test]
+async fn a_briefs_rewind_needs_a_turn_number_an_idle_thread_and_a_turn_the_thread_keeps_0735() {
+	let w = World::new().await;
+	let thread = review_world_thread(&w);
+	thread_brief::refresh(&w.t.ctx, &thread, &thread_brief::BriefExtras::default()).await.unwrap();
+	let rewind = |turn: Value| json!({"op": "rewind", "turn": turn});
+	let said = |action: Value| {
+		let (ctx, tools) = (&w.t.ctx, &w.tools);
+		async move { brief_actions::act(ctx, tools, "thread-task-1", &action).await.unwrap_err().to_string() }
+	};
+	assert_eq!(said(rewind(json!("two"))).await, "rewind: the turn is a number.");
+	thread.with(|t| t.state = AgentState::Working);
+	assert_eq!(
+		said(rewind(json!(1))).await,
+		"Rewind: demo/Readme line can't be rewound, it is working; rewind it when it is idle."
+	);
+	thread.with(|t| t.state = AgentState::Idle);
+	assert_eq!(said(rewind(json!(4))).await, "Rewind: demo/Readme line doesn't keep turn 4 (the newest 100 are kept).");
+}
+
+#[tokio::test]
 async fn a_briefs_finish_refuses_a_bad_mode_and_otherwise_runs_the_finisher_the_boss_uses() {
 	let w = World::new().await;
 	let thread = review_world_thread(&w);

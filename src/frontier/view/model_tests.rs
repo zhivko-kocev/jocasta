@@ -98,12 +98,14 @@ fn each_button_sends_the_op_the_service_takes() {
 		(Act::Publish { card: card() }, json!({"op": "publish", "card": "n1"})),
 		(Act::Finish { mode: "merge" }, json!({"op": "finish", "mode": "merge"})),
 		(Act::Send { text: "again".to_owned() }, json!({"op": "send", "text": "again"})),
+		(Act::Rewind { turn: 4 }, json!({"op": "rewind", "turn": 4})),
 	];
 	for (act, wire) in cases {
 		assert_eq!(act.to_json(), wire);
 		assert_eq!(act.card().is_some(), wire.get("card").is_some());
 	}
 	assert_eq!(Act::Finish { mode: "pr" }.waiting(), "Waiting for your Allow in Jocasta\u{2026}");
+	assert_eq!(Act::Rewind { turn: 4 }.waiting(), "Waiting for your Allow in Jocasta\u{2026}");
 }
 
 #[test]

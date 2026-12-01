@@ -14,12 +14,14 @@ use crate::frontier::server::context::{Finishing, Link};
 use crate::frontier::server::day::Landing;
 use crate::frontier::server::doors::{Cleared, Crossing, Leaving, Refusal, UNTESTED_NOTE, refuse_secret};
 use crate::frontier::server::journal::{About, about_thread};
+use crate::frontier::server::reading::reading;
 use crate::frontier::server::review_flow::{TestState, Tested};
 use crate::frontier::server::status::FileReads;
 use crate::frontier::server::surface::AgentState;
 use crate::frontier::server::task_file::{CloseFacts, CloseHow, close_task};
 use crate::frontier::server::thread::{Phase, Thread, ThreadRef, set_phase, subject};
 use crate::frontier::server::thread_lifecycle::Awaiting;
+use crate::frontier::server::turns;
 use crate::frontier::server::wording::{Door, Overlap, asker, overlap_said, person, pr_request};
 use crate::frontier::server::worktrees::{GIT_MS, git_out, remove_checkout};
 use crate::shared::clock::now_ms;
@@ -199,6 +201,8 @@ impl Finisher {
 		let surface = Box::pin(self.surface(thread, &found.trunk)).await;
 		self.no_secret(mode, thread, surface.as_ref()).await?;
 		let mut notes = surface.as_ref().map(Surface::lines).unwrap_or_default();
+		// How much of the change he opened on the page (0735).
+		notes.extend(reading(&c, &thread.get()).await.map(|reading| reading.line()));
 		// The door (0726): the tree that leaves has a passing check on record, or his Allow says otherwise.
 		let more = self.detail((mode, door), thread, &found, &notes);
 		let cleared = self.cleared(mode, thread, door, &more).await?;
@@ -668,6 +672,9 @@ impl Finisher {
 				t.path.display()
 			)));
 		}
+		if let Some(task) = &t.task {
+			turns::forget(&t.project.main_path, &task.id).await;
+		}
 		c.reviewed.mark(&t.path, None)?;
 		c.numbers.forget(&t.path)?;
 		c.status.forget(thread);
@@ -716,7 +723,14 @@ impl Finisher {
 		let c = self.link.ctx();
 		let cost = c.status.spend_of(thread).await;
 		let wall = t.task.as_ref().map(|task| now_ms() - task.created_at);
-		c.journal.thread("finished", t, json!({ "mode": mode, "cost_usd": cost, "wall_ms": wall }));
+		let mut fields = json!({ "mode": mode, "cost_usd": cost, "wall_ms": wall });
+		// How much of the change he opened on the page (0735).
+		if let Some(reading) = reading(&c, t).await
+			&& let Some(fields) = fields.as_object_mut()
+		{
+			fields.extend(reading.fields());
+		}
+		c.journal.thread("finished", t, fields);
 	}
 
 	/// `gh pr view <url> --json number,state,statusCheckRollup` (0668): its output when gh answered, else why not. A PR's
