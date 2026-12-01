@@ -8,9 +8,10 @@ fn how_a_thread_was_launched_is_kept_in_its_folder_and_read_back_for_the_board_a
 	let _jocasta = temp_jocasta();
 	assert_eq!(fence_label("p1", "t1"), None, "nothing is said before a launch");
 	let dir = task_dir("p1", "t1");
-	write_launched(&dir, &Launched { fence: "fenced".to_owned(), unit: Some("jocasta-t1".to_owned()) }).unwrap();
+	let unit = Some("jocasta-t1".to_owned());
+	write_launched(&dir, &Launched { fence: "fenced".to_owned(), unit, class: None }).unwrap();
 	assert_eq!(fence_label("p1", "t1").as_deref(), Some("fenced"));
-	write_launched(&dir, &Launched { fence: "open".to_owned(), unit: None }).unwrap();
+	write_launched(&dir, &Launched { fence: "open".to_owned(), unit: None, class: None }).unwrap();
 	assert_eq!(fence_label("p1", "t1").as_deref(), Some("open"));
 	assert_eq!(std::fs::read_to_string(dir.join(FENCE_FILE)).unwrap(), "{\"fence\":\"open\"}\n");
 }
@@ -20,7 +21,7 @@ fn a_thread_without_a_scope_shows_no_memory() {
 	let _jocasta = temp_jocasta();
 	let fences = Fences::default();
 	assert_eq!(fences.memory_gb("p1", "t1"), None, "no launch yet");
-	write_launched(&task_dir("p1", "t1"), &Launched { fence: "open".to_owned(), unit: None }).unwrap();
+	write_launched(&task_dir("p1", "t1"), &Launched { fence: "open".to_owned(), unit: None, class: None }).unwrap();
 	assert_eq!(fences.memory_gb("p1", "t1"), None, "no scope");
 }
 
@@ -39,7 +40,7 @@ async fn a_thread_pane_runs_in_its_scope_fenced_on_linux_and_its_fence_json_says
 		git: true,
 		paths: Vec::new(),
 	};
-	let spot = Spot { project: &project, worktree: &worktree, task: Some("t1"), title: "Readme line" };
+	let spot = Spot { project: &project, worktree: &worktree, task: Some("t1"), title: "Readme line", outside: false };
 	let command = vec!["omp".to_owned(), "--continue".to_owned()];
 	// As in the service, whose bridge listens: a thread folder too deep for a Unix socket puts it beside the bridge.
 	#[cfg(unix)]
@@ -57,11 +58,95 @@ async fn a_thread_pane_runs_in_its_scope_fenced_on_linux_and_its_fence_json_says
 		assert!(inner.iter().any(|word| word == "--unshare-net"), "{argv:?}");
 		assert!(inner.iter().any(|word| *word == worktree.display().to_string()), "the worktree is bound: {argv:?}");
 		assert_eq!(launched.fence, "fenced");
+		assert_eq!(launched.class, Some(ThreadClass::of(false, true)), "a plain fenced thread is `list`");
 	} else {
 		// The fence's proxy is Linux only: elsewhere the pane runs open, in its scope.
 		assert_eq!(inner, command);
 		assert_eq!(launched.fence, "open");
 	}
+}
+
+#[test]
+fn a_threads_class_follows_its_kind_and_says_its_three_facts() {
+	let plain = TaskRecord::default();
+	let review = TaskRecord {
+		pr: Some(
+			serde_json::from_value(serde_json::json!({
+				"platform": "github", "url": "https://github.com/acme/app/pull/7", "number": 7, "repo": "acme/app",
+				"title": "Add a thing", "author": "client-a", "baseBranch": "main", "headSha": "1111111",
+				"baseSha": "2222222", "ci": "passing", "threads": 0
+			}))
+			.unwrap(),
+		),
+		..TaskRecord::default()
+	};
+	assert!(outside_by_kind("Fix CI: verify on main", Some(&plain)), "a Fix CI thread reads a CI log");
+	assert!(outside_by_kind("Review PR #7", Some(&review)), "a review thread reads a pull request");
+	assert!(!outside_by_kind("Readme line", Some(&plain)) && !outside_by_kind("Readme line", None));
+	assert_eq!(ThreadClass::of(false, false).said(), "logins · open");
+	assert_eq!(ThreadClass::of(false, true).said(), "logins · list");
+	assert_eq!(ThreadClass::of(true, true).said(), "outside · logins · model");
+	assert_eq!(ThreadClass::of(true, false).said(), "outside · logins · open");
+	assert!(ThreadClass::of(true, false).exposed(), "outside text, his logins and an open network");
+	assert!(!ThreadClass::of(true, true).exposed() && !ThreadClass::of(false, false).exposed());
+	let json = serde_json::to_string(&ThreadClass::of(true, true)).unwrap();
+	assert_eq!(json, r#"{"outside":true,"logins":true,"network":"model"}"#);
+	assert_eq!(
+		exposed_line("Review PR #7"),
+		"Review PR #7 reads outside text with your logins and an open network; the fence can't run here."
+	);
+}
+
+#[tokio::test]
+async fn a_review_thread_that_runs_open_is_exposed_and_stays_outside_across_a_relaunch() {
+	let t = test_context(|_| {});
+	let worktree = data_dir().join("demo.wt").join("review");
+	std::fs::create_dir_all(&worktree).unwrap();
+	let project = Project {
+		id: "p1".to_owned(),
+		identity: String::new(),
+		name: "demo".to_owned(),
+		main_path: data_dir().join("demo"),
+		git: true,
+		paths: Vec::new(),
+	};
+	let link = Link::to(&t.ctx);
+	// No fence on this system (the tests' Fences): the launch goes on, open.
+	let review =
+		Spot { project: &project, worktree: &worktree, task: Some("t1"), title: "Review PR #7", outside: true };
+	let argv = t.ctx.fences.wrap(&link, &review, vec!["omp".to_owned()]);
+	assert_eq!(argv, ["omp"]);
+	let class = t.ctx.fences.class("p1", "t1").expect("decided at launch");
+	assert_eq!(class, ThreadClass::of(true, false));
+	assert!(class.exposed());
+	assert_eq!(class_label("p1", "t1").as_deref(), Some("outside · logins · open"));
+	// A plain thread handed a CI log is outside from then on; a relaunch keeps it.
+	let plain = Spot { task: Some("t2"), title: "Readme line", outside: false, ..review };
+	t.ctx.fences.wrap(&link, &plain, vec!["omp".to_owned()]);
+	assert_eq!(t.ctx.fences.class("p1", "t2"), Some(ThreadClass::of(false, false)));
+	assert_eq!(t.ctx.fences.handed_outside("p1", "t2"), ThreadClass::of(true, false));
+	t.ctx.fences.wrap(&link, &plain, vec!["omp".to_owned()]);
+	assert_eq!(read_launched(&task_dir("p1", "t2")).unwrap().class, Some(ThreadClass::of(true, false)));
+}
+
+#[tokio::test]
+async fn a_fenced_thread_handed_outside_text_reaches_only_the_model_hosts_from_then_on() {
+	let t = test_context(|_| {});
+	let dir = task_dir("p1", "t1");
+	let launched = Launched { fence: "fenced".to_owned(), unit: None, class: Some(ThreadClass::of(false, true)) };
+	write_launched(&dir, &launched).unwrap();
+	let hooks = Hooks {
+		link: Link::to(&t.ctx),
+		project: "p1".to_owned(),
+		task: "t1".to_owned(),
+		title: "Readme line".to_owned(),
+	};
+	assert!(!hooks.model_only(), "a fenced thread of class `list`");
+	assert_eq!(t.ctx.fences.handed_outside("p1", "t1"), ThreadClass::of(true, true));
+	assert!(hooks.model_only(), "the proxy reads the class at its next connection");
+	let kept = read_launched(&dir).unwrap();
+	assert_eq!((kept.fence.as_str(), kept.class), ("fenced", Some(ThreadClass::of(true, true))));
+	assert_eq!(class_label("p1", "t1").as_deref(), Some("outside · logins · model"));
 }
 
 /// An environment variable set in the test overlay until it drops.
@@ -101,7 +186,7 @@ async fn bench_fence_off_in_a_sandbox_starts_thread_panes_open_where_the_fence_w
 		git: true,
 		paths: Vec::new(),
 	};
-	let spot = Spot { project: &project, worktree: &worktree, task: Some("t1"), title: "Readme line" };
+	let spot = Spot { project: &project, worktree: &worktree, task: Some("t1"), title: "Readme line", outside: false };
 	let command = vec!["omp".to_owned(), "--continue".to_owned()];
 	assert_eq!(fences.wrap(&Link::to(&t.ctx), &spot, command.clone()), command);
 	assert_eq!(fence_label("p1", "t1").as_deref(), Some("open"));

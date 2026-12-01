@@ -175,6 +175,8 @@ pub struct DayThread {
 	pub halted: Option<String>,
 	pub progress: Option<String>,
 	pub budget: Option<f64>,
+	/// It reads outside text with his logins on an open network (0742): one NEEDS YOU line says so.
+	pub exposed: bool,
 }
 
 /// What starting a scheduled thread came to (0673): started, or skipped with the reason he is told.

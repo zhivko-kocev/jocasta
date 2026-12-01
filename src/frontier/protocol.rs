@@ -349,7 +349,8 @@ pub enum NeedsYouKind {
 	Reviewed,
 	Reminder,
 	Disk,
-	/// A working thread whose session file was not written for a long while (0668).
+	/// A working thread whose session file was not written for a long while (0668), one the loop or cost cap stopped
+	/// (0677, 0686), or one that reads outside text with his logins on an open network (0742).
 	Stuck,
 }
 
@@ -693,6 +694,9 @@ pub struct BoardRow {
 	/// `fenced` or `open`: how its omp was last started (0730); none before a launch wrote it.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub fence: Option<String>,
+	/// Its class (0742), `outside · logins · model`: the true facts, then its network; none before a launch decided it.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub class: Option<String>,
 	/// What its systemd scope uses now, in gigabytes (0730); none without a scope.
 	#[serde(default, skip_serializing_if = "Option::is_none", serialize_with = "js_number_opt")]
 	pub memory_gb: Option<f64>,

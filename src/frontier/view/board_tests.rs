@@ -22,6 +22,7 @@ fn thread(pane: &str, title: &str, phase: &str, line: &str) -> BoardRow {
 		check: Some(true),
 		pr: None,
 		fence: None,
+		class: None,
 		memory_gb: None,
 	}
 }

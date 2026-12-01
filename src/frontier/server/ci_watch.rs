@@ -187,7 +187,15 @@ impl CiWatch {
 			let run = c.finisher.gh(&["run", "view", &id, "--log-failed"], &watch.path).await;
 			Some(run.filter(|run| run.code == Some(0)).map(|run| run.out).unwrap_or_default())
 		};
-		let text = prompt_text(&watch.branch, conclusion, failed.as_deref().filter(|log| !log.is_empty()));
+		let log_text = failed.as_deref().filter(|log| !log.is_empty());
+		let text = prompt_text(&watch.branch, conclusion, log_text);
+		// The log is outside text (0742): from now the thread reads it, before a wake launches its omp again.
+		if log_text.is_some()
+			&& let Some((project, task)) =
+				thread.with(|t| t.task.as_ref().map(|task| (t.project.id.clone(), task.id.clone())))
+		{
+			c.fences.handed_outside(&project, &task);
+		}
 		if let Err(error) = c.sleep.wake_thread(thread).await {
 			log(LogLevel::Warn, "ci", &format!("couldn't wake the thread on {}: {error}", watch.branch), None);
 		}

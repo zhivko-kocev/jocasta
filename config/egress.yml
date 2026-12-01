@@ -1,9 +1,14 @@
-# The hosts a pane is expected to reach (0729, 0730): the Network section of a thread's page marks a host that is not
-# here `new`. Jocasta's network log is the pane's proxy (`HTTPS_PROXY`, `PI_PROXY`), so a name is a host as a client
-# puts it in its request. An entry is an exact host name, or `*.` and a domain for every host under it (not the domain
-# itself). His own `~/.jocasta/agent/egress.yml` has the same one key and adds to this list; nothing here is removed by it.
-allow:
-  # The model providers of the snapshot's roles (`config/omp/config.yml`): Anthropic's API and its sign-in.
+# The hosts a pane is expected to reach (0729, 0730, 0742): the Network section of a thread's page marks a host that is
+# in neither list `new`. Jocasta's network log is the pane's proxy (`HTTPS_PROXY`, `PI_PROXY`), so a name is a host as a
+# client puts it in its request. An entry is an exact host name, or `*.` and a domain for every host under it (not the
+# domain itself). His own `~/.jocasta/agent/egress.yml` has the same two keys and adds to these lists; nothing here is
+# removed by it.
+#
+# `model:` the model providers (0742). A fenced thread passes hosts of both lists; a fenced thread that reads outside
+# text (a pull-request review, a Fix CI thread, a CI log handed to it) passes only these.
+model:
+  # The model providers of the snapshot's roles (`config/omp/config.yml`): Anthropic's API and its sign-in. Local models
+  # are on the loopback, which no pane sends through its proxy.
   - "*.anthropic.com"
   - claude.ai
   # What omp's startup contacts besides the role's provider (spike 2026-12-01, omp 19.3.0): the model catalogs of the
@@ -15,6 +20,8 @@ allow:
   - api.kilo.ai
   - api.venice.ai
   - zenmux.ai
+# `allow:` everything else a thread's tools reach.
+allow:
   # The `web` role's fallback chain: `web/duckduckgo`, `web/startpage`.
   - "*.duckduckgo.com"
   - duckduckgo.com

@@ -12,6 +12,7 @@ use crate::frontier::protocol::{
 	Activity, ActivityEvent, ActivitySummary, CalendarEntry, Dashboard, LandedItem, NeedsYou, NeedsYouKind, NextItem,
 	PrivateRow, PrivateSection, RailItem, ServerMessage, ThreadState, Today, wait_label,
 };
+use crate::frontier::server::fences::exposed_line;
 use crate::frontier::server::worklog::{WorklogWritten, commits_async, project_day, project_day_line, write_worklog};
 use crate::shared::day::{DayRef, day_label, day_start, hhmm, local_day, midnight_of};
 use crate::shared::errors::{Error, Result};
@@ -431,6 +432,10 @@ impl Day {
 			if let Some(why) = &t.halted {
 				needs_you.push(needs_thread(NeedsYouKind::Stuck, format!("{} — {why}", t.title), t.changed_at, t));
 			}
+		}
+		// A thread that reads outside text with his logins and an open network: the fence can't run here (0742).
+		for t in threads.iter().filter(|t| t.exposed) {
+			needs_you.push(needs_thread(NeedsYouKind::Stuck, exposed_line(&t.title), t.changed_at, t));
 		}
 		// A working thread whose session file wasn't written for 10 minutes (0668): since its last write.
 		for t in threads {

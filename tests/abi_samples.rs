@@ -98,6 +98,7 @@ fn board() -> String {
 		check: Some(true),
 		pr: Some(PrFacts { number: 12, ci: PrCi::Passing }),
 		fence: Some("fenced".to_owned()),
+		class: Some("logins · list".to_owned()),
 		memory_gb: Some(0.4),
 	};
 	let board = Board {

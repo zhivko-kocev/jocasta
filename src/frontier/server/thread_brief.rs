@@ -17,7 +17,7 @@ use crate::frontier::server::change_surface;
 use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::egress::EGRESS_LOG;
 use crate::frontier::server::egress_list::{Allowlist, network_of};
-use crate::frontier::server::fences::fence_label;
+use crate::frontier::server::fences::{class_label, fence_label};
 use crate::frontier::server::review_notes::{ReviewNotes, review_file};
 use crate::frontier::server::task_file::task_dir;
 use crate::frontier::server::thread::{Thread, ThreadRef};
@@ -225,6 +225,9 @@ fn facts(t: &Thread, trunk: Option<&str>, git: &Git, spent: Option<f64>) -> Sect
 	}
 	if let Some(fence) = t.task.as_ref().and_then(|task| fence_label(&t.project.id, &task.id)) {
 		rows.push(fact("Fence", fence));
+	}
+	if let Some(class) = t.task.as_ref().and_then(|task| class_label(&t.project.id, &task.id)) {
+		rows.push(fact("Class", class));
 	}
 	if let Some(stuck) = &t.stuck {
 		rows.push(fact("Stopped", stuck.clone()));

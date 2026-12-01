@@ -17,6 +17,7 @@
         "ci": "passing"
       },
       "fence": "fenced",
+      "class": "logins · list",
       "memoryGb": 0.4
     }
   ],

@@ -84,9 +84,9 @@ Paths: `<data>` is the data folder, `<thread dir>` a thread's folder in it, `<pi
 **Formats other programs read**, each with its sample in `tests/abi-samples/`:
 
 - `status --json` (`status.json`), **schema 1**: `{schema, running, version, needsYou, blocked, underway, spendToday, threads: [{project, title, state, needsYou}]}`; `state` is `working`, `blocked`, `idle`, `done` or `unknown`.
-- `board json`, the bridge's `cli` command behind the board window (`board.json`), **schema 1**: `{schema, rows: [{paneId, project, title, phase, line, since, cost?, budget?, context?, check?, pr?: {number, ci}, fence?, memoryGb?}], queued: [text], checks: {running, waiting}, spendToday}`.
+- `board json`, the bridge's `cli` command behind the board window (`board.json`), **schema 1**: `{schema, rows: [{paneId, project, title, phase, line, since, cost?, budget?, context?, check?, pr?: {number, ci}, fence?, class?, memoryGb?}], queued: [text], checks: {running, waiting}, spendToday}`; `class` (0742) is the thread's true facts then its network joined by ` · ` (`outside · logins · model`).
 - `<data>/notifications.jsonl` (`notifications.jsonl`), **v 1**: one line per notification, `{v, at, paneId, reason, class, title, body, result}`. `reason` is `blocked`, `done`, `failed`, `event` or `phase`. `class` says what it asks of him: `approve` (a blocked one waiting on his Allow box or his approval of a plan), `question` (any other blocked one), `done` (done and failed), `info` (event and phase). `result` is the notification's answer (`shown`, `no_foreground_client`, `error`, `repeat` when not shown again, `logged` for a phase line).
-- `<data>/journal.jsonl` (`journal.jsonl`), **journal 1** (no field per line): `{at, kind, project, thread?, …fields}`, append-only; kinds include `thread_started`, `queued`, `gate`, `turn`, `report`, `review_ready`, `sent_back`, `stuck`, `over_budget`, `allow`, `door`, `egress_denied`, `inventory`, `plan_approved`, `rewound`, `published`, `finished`, `stop_all`, `woke`, `bisect`, `ci`, `setup`. A reader skips a kind it does not know.
+- `<data>/journal.jsonl` (`journal.jsonl`), **journal 1** (no field per line): `{at, kind, project, thread?, …fields}`, append-only; kinds include `thread_started`, `queued`, `gate`, `turn`, `report`, `review_ready`, `sent_back`, `stuck`, `over_budget`, `allow`, `door`, `egress_denied` (`{host, class?: "outside"}`: `class` when a thread of network `model` was refused, which asks nothing; 0742), `inventory`, `plan_approved`, `rewound`, `published`, `finished`, `stop_all`, `woke`, `bisect`, `ci`, `setup`. A reader skips a kind it does not know.
 - `~/.jocasta/agent/palette.json` (`palette.json`), **palette 1** (no field): written by ultron, read by Jocasta when its modification time changes: `{colors: {<name>: "#rrggbb"}, font?}`, names `bg-0`, `bg-1`, `bg-2`, `bg-3`, `fg`, `fg-2`, `fg-3`, `comment`, `blue`, `cyan`, `yellow`, `red`, `green`, `purple`, `orange`.
 - `~/.jocasta/agent/platform.json` (`platform.json`), **version 1**: the device file the platform writes, in the format of the approved plan's step 18 (`{version, platform, platformVersion, devices: {presence, attention, secrets, bench, cell, scope, swap, localModel, phone}}`); Jocasta reads it from that step on, and until then the sample is the agreed format for ultron's side.
 - A `show` spec (`brief-spec.json`), **spec 1**: `{title, sections: [{type, heading?, …}]}`, the types `text`, `facts`, `flow`, `map`, `diff`, `list`; a `diff` or `map` may name a `thread` instead. The boss's `show` tool and `jocasta brief open` read it; an unknown key is refused.
@@ -117,16 +117,16 @@ Paths: `<data>` is the data folder, `<thread dir>` a thread's folder in it, `<pi
 | `<data>/logs/jocasta-YYYY-MM-DD.log` | the day's log |
 | `<thread dir>/review.json` | `{head, notes}` of the review |
 | `<thread dir>/opened.json` | `{version: 1, files}`: what he opened on the page |
-| `<thread dir>/fence.json` | how the pane was launched: `open` or `fenced`, its scope |
+| `<thread dir>/fence.json` | how the pane was launched: `{"fence": "fenced" \| "open", "unit"?, "class"?: {"outside": bool, "logins": bool, "network": "open" \| "list" \| "model"}}` (0730, 0742); written at each launch and when a running thread is handed outside text; no `class` means not known |
 | `<thread dir>/egress.jsonl` | the thread's network log |
 | `<thread dir>/egress.sock` | the fenced pane's proxy socket |
 | `~/.jocasta/agent/projects.yaml` | his projects |
 | `~/.jocasta/agent/jocasta.yaml` | his settings |
 | `~/.jocasta/agent/boss.yml` | the boss's overlay |
-| `~/.jocasta/agent/egress.yml` | hosts he adds to `config/egress.yml` |
+| `~/.jocasta/agent/egress.yml` | hosts he adds to `config/egress.yml`, the same two keys |
 | `~/.jocasta/agent/setup/<NNNN>-<slug>.json` | a migration's record |
 | `~/.jocasta/agent/setup/omp-backup/<UTC %Y%m%dT%H%M%SZ>/` | omp's files as they were before setup wrote them |
-| `config/egress.yml` | the shipped list of hosts a pane is expected to reach |
+| `config/egress.yml` | the shipped hosts: `allow:` (a pane is expected to reach) and `model:` (the model providers), each a list of exact names or `*.domain`; a fenced thread of network `list` passes both, one of network `model` (fenced and reading outside text) only `model:` (0729, 0742) |
 
 ## 5. The bridge
 

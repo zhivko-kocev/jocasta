@@ -5,7 +5,7 @@ const SHIPPED: &str = "allow:\n  - api.anthropic.com\n  - \"*.githubusercontent.
 
 fn list(own: Option<&str>) -> Allowlist {
 	let texts = [("shipped", SHIPPED)].into_iter().chain(own.map(|text| ("own", text)));
-	Allowlist::from_texts(texts)
+	Lists::from_texts(texts).all
 }
 
 fn line(host: &str, up: u64, down: u64) -> EgressLine {
@@ -48,10 +48,15 @@ fn the_list_is_read_from_the_shipped_config_and_his_config_folder() {
 	let jocasta = crate::shared::testing::temp_jocasta();
 	let own = crate::shared::paths::config_dir().join(EGRESS_FILE);
 	std::fs::create_dir_all(own.parent().unwrap()).unwrap();
-	std::fs::write(&own, "allow:\n  - mine.example.org\n").unwrap();
+	std::fs::write(&own, "allow:\n  - mine.example.org\nmodel:\n  - llm.example.org\n").unwrap();
 	let list = Allowlist::load();
 	assert!(list.allows("mine.example.org"));
 	assert!(list.allows("api.anthropic.com"), "the repo's config/egress.yml is the shipped list");
+	assert!(list.allows("llm.example.org"), "a model host is one a fenced thread passes too");
+	// The model providers alone (0742): the shipped ones and his, never the rest of the list.
+	let model = Lists::load().model;
+	assert!(model.allows("api.anthropic.com") && model.allows("llm.example.org"));
+	assert!(!model.allows("github.com") && !model.allows("mine.example.org"));
 	drop(jocasta);
 }
 
@@ -148,7 +153,7 @@ fn allow_host_writes_his_file_made_when_missing_and_refuses_a_name_that_is_no_ho
 	allow_host(&file, "b.example.org").unwrap();
 	let text = std::fs::read_to_string(&file).unwrap();
 	assert_eq!(text, "allow:\n  - a.example.org\n  - b.example.org\n");
-	let list = Allowlist::from_texts([("his", text.as_str())]);
+	let list = Lists::from_texts([("his", text.as_str())]).all;
 	assert!(list.allows("a.example.org") && list.allows("b.example.org"));
 	assert!(allow_host(&file, "bad host\nallow: x").is_err());
 	assert!(allow_host(&file, "").is_err());

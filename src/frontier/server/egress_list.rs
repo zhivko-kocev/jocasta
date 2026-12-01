@@ -1,7 +1,8 @@
 //! What a pane's network log says (0729): the allowlist (`config/egress.yml` and his own `<config>/egress.yml`), the
 //! log's lines read back, and the `Network` section of a thread's page, one row per host with its connections and
 //! bytes, a host outside the list marked `new`. The matcher is a pure function of the two texts, so the fence (0730) can
-//! enforce the same list the page shows.
+//! enforce the same list the page shows. Each file has two keys: `allow:` and `model:`, the model providers (0742),
+//! which alone a fenced thread that reads outside text may reach.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -48,7 +49,16 @@ pub struct Allowlist {
 	suffixes: Vec<String>,
 }
 
-impl Allowlist {
+/// Both lists of the files (0742): every host they name, and the model providers alone.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Lists {
+	/// The hosts under `allow:` and `model:`: what a fenced thread passes.
+	pub all: Allowlist,
+	/// The hosts under `model:`: what a fenced thread that reads outside text passes.
+	pub model: Allowlist,
+}
+
+impl Lists {
 	/// The shipped `config/egress.yml` plus his `<config>/egress.yml`, read now; a file that is missing adds nothing.
 	pub fn load() -> Self {
 		let read = |path: &Path| fs::read_to_string(path).ok().map(|text| (path.display().to_string(), text));
@@ -57,23 +67,36 @@ impl Allowlist {
 		Self::from_texts(shipped.iter().chain(own.iter()).map(|(name, text)| (name.as_str(), text.as_str())))
 	}
 
-	/// The list the `(name, text)` YAML documents add up to, each holding `allow:` as a list of host names. A document
-	/// that doesn't parse or has no list is said once in Jocasta's log and adds nothing.
+	/// The lists the `(name, text)` YAML documents add up to, each holding `allow:` and `model:` as lists of host
+	/// names. A document that doesn't parse is said once in Jocasta's log and adds nothing; a key that is missing or
+	/// isn't a list adds nothing.
 	pub fn from_texts<'a>(texts: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
-		let mut list = Self::default();
+		let mut lists = Self::default();
 		for (name, text) in texts {
-			let allowed = match parse_value(text) {
-				Ok(value) => value.get("allow").and_then(|allow| allow.as_array().cloned()),
+			let value = match parse_value(text) {
+				Ok(value) => value,
 				Err(problem) => {
 					log(LogLevel::Warn, "egress", &format!("{name} isn't read: {problem}"), None);
 					continue;
 				}
 			};
-			for entry in allowed.unwrap_or_default().iter().filter_map(|entry| entry.as_str()) {
-				list.add(entry);
+			let hosts = |key: &str| value.get(key).and_then(|list| list.as_array().cloned()).unwrap_or_default();
+			for entry in hosts("allow").iter().filter_map(|entry| entry.as_str()) {
+				lists.all.add(entry);
+			}
+			for entry in hosts("model").iter().filter_map(|entry| entry.as_str()) {
+				lists.all.add(entry);
+				lists.model.add(entry);
 			}
 		}
-		list
+		lists
+	}
+}
+
+impl Allowlist {
+	/// Every host the files name (`allow:` and `model:`), read now.
+	pub fn load() -> Self {
+		Lists::load().all
 	}
 
 	fn add(&mut self, entry: &str) {

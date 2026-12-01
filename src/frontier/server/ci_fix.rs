@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::frontier::server::ci_bisect::{self, Red};
 use crate::frontier::server::context::ServiceContext;
+use crate::frontier::server::fences::FIX_CI;
 use crate::frontier::server::pr_review::{
 	fetch_commit, json_of, last_line, one_line, open_event, project_of, refs, safe_ref,
 };
@@ -104,7 +105,7 @@ async fn github(c: &Arc<ServiceContext>, row: &EventRow) -> Result<String> {
 	}
 	let sha = fetch_commit(&project.main_path, &branch).await?;
 	let brief = brief_text(&name, &branch, &run_url, &sha[..sha.len().min(7)], &tail(&log.out, LOG_LINES));
-	let title = format!("Fix CI: {} on {}", cut(&name, 40), cut(&one_line(&branch), 40));
+	let title = format!("{FIX_CI}{} on {}", cut(&name, 40), cut(&one_line(&branch), 40));
 	let options = StartOptions { start_at: Some(sha.clone()), ..StartOptions::new(Door::Key) };
 	let started = c.starts.start_with(&project.name, &title, &brief, options).await?;
 	// Which commit broke it is looked for in the background (0722): the thread starts without waiting for it.
@@ -183,7 +184,7 @@ async fn azure(c: &Arc<ServiceContext>, url: &str) -> Result<String> {
 	}
 	let sha = fetch_commit(&project.main_path, &branch).await?;
 	let brief = brief_text(&pipeline, &branch, url, &sha[..sha.len().min(7)], &tail(&log.join("\n"), LOG_LINES));
-	let title = format!("Fix CI: {} on {}", cut(&pipeline, 40), cut(&one_line(&branch), 40));
+	let title = format!("{FIX_CI}{} on {}", cut(&pipeline, 40), cut(&one_line(&branch), 40));
 	let options = StartOptions { start_at: Some(sha), ..StartOptions::new(Door::Key) };
 	Ok(c.starts.start_with(&project.name, &title, &brief, options).await?.text)
 }

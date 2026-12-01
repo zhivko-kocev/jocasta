@@ -183,7 +183,11 @@ fn the_journal_section_ends_with_the_hosts_and_the_latest_friction_shares_when_t
 #[test]
 fn hosts_count_the_connections_of_the_week_and_the_ones_off_the_list() {
 	let line = |at: i64, host: &str| EgressLine { at, host: host.to_owned(), port: 443, up: 1, down: 2, ms: 3 };
-	let list = Allowlist::from_texts([("test", "allow:\n  - crates.io\n  - \"*.github.com\"\n")]);
+	let list = crate::frontier::server::egress_list::Lists::from_texts([(
+		"test",
+		"allow:\n  - crates.io\n  - \"*.github.com\"\n",
+	)])
+	.all;
 	let lines = [
 		line(10, "crates.io"),
 		line(11, "crates.io"),

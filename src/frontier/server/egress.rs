@@ -24,7 +24,7 @@ use tokio::task::{JoinHandle, JoinSet};
 #[cfg(unix)]
 use crate::frontier::server::egress_fence::serve_unix;
 use crate::frontier::server::egress_fence::{Enforce, FenceHooks};
-use crate::frontier::server::egress_list::{Allowlist, EgressLine};
+use crate::frontier::server::egress_list::{EgressLine, Lists};
 use crate::frontier::server::surface::Env;
 use crate::frontier::server::task_file::task_dir;
 use crate::shared::clock::now_ms;
@@ -347,7 +347,7 @@ pub(crate) async fn tunnel<C: AsyncRead + AsyncWrite + Unpin + Send>(
 	let (host, port) = match &asked {
 		Want::Tunnel { host, port } | Want::Forward { host, port, .. } => (host.clone(), *port),
 	};
-	let refused = rule.and_then(|rule| rule.judge(&Allowlist::load(), &host));
+	let refused = rule.and_then(|rule| rule.judge(&Lists::load(), &host));
 	let (mut up, mut down) = (0_u64, 0_u64);
 	if let Some(answer) = refused {
 		let _ = client.write_all(&answer).await;

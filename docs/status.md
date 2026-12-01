@@ -168,7 +168,11 @@ The kernel line (2026-12-01, record 0740): `tests/tree_checks.rs` holds 0684 by 
 
 Command-line words (2026-12-01, record 0741): `jocasta today`, `ps`, `top`, `log`, `why` (reads, never ask) and `note`, `remind`, `inbox done`, `worklog`, `review big-picture`, `lesson` (each asks your Allow); every boss tool has a word but `history_search` (the `parity` test). `why` lives in the kernel (`server/why.rs`); `board::phase` moved to `thread.rs` so the kernel imports nothing new. The wait reasons of quota, freeze and pause come with their steps.
 
-Next: the bench (the shared stand-in, `JOCASTA_BENCH_FENCE`, H11), thread classes (0742), HUMAN.md (0745), the device file (0748), and the rest of the approved plan of 2026-12-01.
+The bench (2026-12-01, under 0738): the shared stand-in `bench/standin.rs` reports token usage per case; `JOCASTA_BENCH_FENCE=off` starts a sandbox service without the fence; `jocasta-bench h11-duties` runs the nine kernel-duty cases (dry run checked; the real runs are lane M's).
+
+Thread classes (2026-12-01, record 0742): each thread has `outside`, `logins` and `network` (`open`, `list`, `model`) in `fence.json`, on its page and its board row; a fenced thread that reads outside text reaches only the hosts under `config/egress.yml`'s new `model:` key, refused silently; unfenced and outside, one NEEDS YOU line says so. A fenced review or Fix CI thread can no longer run `gh` or push from its pane (Finish runs in the service).
+
+Next: HUMAN.md (0745), the device file (0748), sleep and freeze (0743), quota (0744), the contract block (0746), journal pointers (0749), the driver spike M3, and the rest of the approved plan of 2026-12-01. The credential broker's check says it can be built (`docs/research/credential-broker.md`, with a broker beside the gateway).
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

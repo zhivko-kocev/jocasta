@@ -15,7 +15,7 @@ use crate::frontier::server::boss::{EnsureBossOptions, PANE_KEY_ENV, boss_comman
 use crate::frontier::server::context::{Link, Shared};
 use crate::frontier::server::egress::Subject;
 use crate::frontier::server::events::BossPane;
-use crate::frontier::server::fences::Spot;
+use crate::frontier::server::fences::{Spot, outside_by_kind};
 use crate::frontier::server::inventory::Scope;
 use crate::frontier::server::mise::{Mise, mise_env, trust_copies};
 use crate::frontier::server::overlay::ensure_overlay;
@@ -434,7 +434,8 @@ impl PaneLauncher {
 			Some(thread) => {
 				let (project, title) = thread.with(|t| (t.project.clone(), t.title.clone()));
 				let task_id = task.as_ref().map(|task| task.id.as_str());
-				self.fenced(&Spot { project: &project, worktree: cwd, task: task_id, title: &title }, started)
+				let outside = outside_by_kind(&title, task.as_ref());
+				self.fenced(&Spot { project: &project, worktree: cwd, task: task_id, title: &title, outside }, started)
 			}
 			None => started,
 		};

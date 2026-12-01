@@ -436,6 +436,32 @@ async fn a_working_thread_silent_for_10_minutes_is_stuck_a_row_of_its_own_with_i
 }
 
 #[tokio::test]
+async fn a_thread_that_reads_outside_text_on_an_open_network_is_one_needs_you_line() {
+	let _j = temp_jocasta();
+	let now = at(2026, 11, 3, 14, 0);
+	let s = Stand::new(now);
+	*s.shared.threads.lock().unwrap() = vec![
+		thread(|t| {
+			t.pane_id = "a".to_owned();
+			t.title = "Review PR #7".to_owned();
+			t.exposed = true;
+		}),
+		thread(|t| {
+			t.pane_id = "b".to_owned();
+			t.title = "Readme line".to_owned();
+		}),
+	];
+	let today = s.day.today().unwrap();
+	let rows: Vec<&NeedsYou> = today.needs_you.iter().filter(|n| n.kind == NeedsYouKind::Stuck).collect();
+	assert_eq!(rows.len(), 1);
+	assert_eq!(rows[0].pane_id.as_deref(), Some("a"));
+	assert_eq!(
+		rows[0].text,
+		"Review PR #7 reads outside text with your logins and an open network; the fence can't run here."
+	);
+}
+
+#[tokio::test]
 async fn the_underway_rows_carry_the_diff_and_the_check_the_service_found() {
 	let _j = temp_jocasta();
 	let s = Stand::new(at(2026, 11, 3, 14, 0));

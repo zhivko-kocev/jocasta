@@ -1,20 +1,23 @@
 //! The fence's half of a pane's proxy (0730): a fenced pane reaches the proxy over a Unix socket from inside its private
 //! network, and there the proxy enforces the allowlist. A host off the list is answered `403` with
 //! `Jocasta: <host> is not in the network allowlist (egress.yml)`, journaled as `egress_denied`, and asked about once per
-//! host and thread; his Allow adds the host to his `egress.yml`, and the next connection passes.
+//! host and thread; his Allow adds the host to his `egress.yml`, and the next connection passes. A thread whose class
+//! says it reads outside text (0742) passes only the model providers, and its refusals raise no question.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use futures_util::future::BoxFuture;
 
-use crate::frontier::server::egress_list::Allowlist;
+use crate::frontier::server::egress_list::Lists;
 
-/// What the service does for a fenced pane's refusals: the journal and the question. The proxy doesn't know the
-/// journal or his Allow gate; the launcher gives it these.
+/// What the service does for a fenced pane's refusals: the journal and the question, and what the thread's class says
+/// now. The proxy doesn't know the journal, his Allow gate or the thread; the launcher gives it these.
 pub trait FenceHooks: Send + Sync {
-	/// A connection to `host` was refused.
-	fn denied(&self, host: &str);
+	/// Whether the thread may reach only the model providers now (its class's network is `model`, 0742).
+	fn model_only(&self) -> bool;
+	/// A connection to `host` was refused; `outside` when it was refused because the thread reads outside text.
+	fn denied(&self, host: &str, outside: bool);
 	/// Asks him whether the thread may reach `host`; Allow adds it to his list. Resolves once answered.
 	fn ask(&self, host: &str) -> BoxFuture<'static, ()>;
 }
@@ -48,18 +51,23 @@ impl Enforce {
 		Self { hooks, asked: Mutex::new(HashSet::new()) }
 	}
 
-	/// What the pane gets for a connection to `host`: none when `list` allows it, else the `403` answer. A refusal is
-	/// journaled, and the first one for a host starts its question (needs the service's runtime).
-	pub fn judge(&self, list: &Allowlist, host: &str) -> Option<Vec<u8>> {
+	/// What the pane gets for a connection to `host`: none when the list the thread's class allows holds it (`model`
+	/// alone for a thread that reads outside text, both otherwise), else the `403` answer. A refusal is journaled; the
+	/// first one for a host starts its question (needs the service's runtime), except for a thread that reads outside
+	/// text, which is never asked about.
+	pub fn judge(&self, lists: &Lists, host: &str) -> Option<Vec<u8>> {
+		let outside = self.hooks.model_only();
+		let list = if outside { &lists.model } else { &lists.all };
 		if list.allows(host) {
 			return None;
 		}
-		self.hooks.denied(host);
-		let first = self
-			.asked
-			.lock()
-			.unwrap_or_else(PoisonError::into_inner)
-			.insert(host.trim().trim_end_matches('.').to_ascii_lowercase());
+		self.hooks.denied(host, outside);
+		let first = !outside
+			&& self
+				.asked
+				.lock()
+				.unwrap_or_else(PoisonError::into_inner)
+				.insert(host.trim().trim_end_matches('.').to_ascii_lowercase());
 		if first {
 			tokio::spawn(self.hooks.ask(host));
 		}

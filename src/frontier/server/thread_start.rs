@@ -13,7 +13,7 @@ use crate::frontier::server::boss::{PANE_KEY_ENV, new_pane_key};
 use crate::frontier::server::bridge::Deliver;
 use crate::frontier::server::context::{Link, Shared};
 use crate::frontier::server::day::ScheduleStart;
-use crate::frontier::server::fences::Spot;
+use crate::frontier::server::fences::{Spot, outside_by_kind};
 use crate::frontier::server::overlay::ensure_overlay;
 use crate::frontier::server::pane_launch::{THREAD_FLAGS, after_overlay, pane_tail, thread_budget};
 use crate::frontier::server::pending::{After, PendingArgs, door_name, running_threads};
@@ -618,8 +618,13 @@ impl ThreadStarts {
 		};
 		// Written only now, once the relay check passed and nothing refused the start.
 		let prompted = c.panes.task_prompted(launch.fresh, Some(launch.task))?;
-		let spot =
-			Spot { project: launch.project, worktree: &picked.path, task: Some(&launch.task.id), title: launch.title };
+		let spot = Spot {
+			project: launch.project,
+			worktree: &picked.path,
+			task: Some(&launch.task.id),
+			title: launch.title,
+			outside: outside_by_kind(launch.title, Some(launch.task)),
+		};
 		let command = c.panes.fenced(&spot, prompted);
 		let created = c
 			.herdr

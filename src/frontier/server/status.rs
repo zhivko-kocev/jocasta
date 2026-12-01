@@ -768,6 +768,11 @@ impl StatusViews {
 			halted: t.stuck.clone(),
 			progress: progress_of(agent.as_ref()),
 			budget: t.task.as_ref().and_then(thread_budget),
+			exposed: t
+				.task
+				.as_ref()
+				.and_then(|task| c.fences.class(&t.project.id, &task.id))
+				.is_some_and(|class| class.exposed()),
 		})
 	}
 

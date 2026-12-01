@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
-use crate::frontier::protocol::{Board, BoardRow, ThreadState, Versioned};
+use crate::frontier::protocol::{Board, BoardRow, Versioned};
 use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::events::{NotificationLine, log_notification};
 use crate::frontier::server::fences::fence_label;
@@ -36,6 +36,7 @@ fn row(c: &ServiceContext, thread: &ThreadRef) -> BoardRow {
 		check: day.check,
 		pr: pr_url.and_then(|url| c.thread_facts.pr_facts(&url)),
 		fence: task.as_deref().and_then(|task| fence_label(&project, task)),
+		class: task.as_deref().and_then(|task| c.fences.class(&project, task)).map(|class| class.said()),
 		memory_gb: task.as_deref().and_then(|task| c.fences.memory_gb(&project, task)),
 	}
 }

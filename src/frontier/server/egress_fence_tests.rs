@@ -1,21 +1,32 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use super::*;
 use crate::frontier::server::egress_list::{EGRESS_FILE, allow_host};
 use crate::shared::paths::config_dir;
 use crate::shared::testing::temp_jocasta;
 
-/// Hooks that record what the proxy hands them; asking writes his answer, Allow, into his `egress.yml` as the service's
-/// hooks do.
+/// Hooks that record what the proxy hands them, each refusal with whether it was for outside text; asking writes his
+/// answer, Allow, into his `egress.yml` as the service's hooks do. `model_only` is the thread's class as the test sets it.
 #[derive(Default)]
 struct Recorded {
-	denied: Mutex<Vec<String>>,
+	model_only: AtomicBool,
+	denied: Mutex<Vec<(String, bool)>>,
 	asked: AtomicUsize,
 }
 
+impl Recorded {
+	fn hosts_denied(&self) -> Vec<String> {
+		self.denied.lock().unwrap().iter().map(|(host, _)| host.clone()).collect()
+	}
+}
+
 impl FenceHooks for Recorded {
-	fn denied(&self, host: &str) {
-		self.denied.lock().unwrap().push(host.to_owned());
+	fn model_only(&self) -> bool {
+		self.model_only.load(Ordering::SeqCst)
+	}
+
+	fn denied(&self, host: &str, outside: bool) {
+		self.denied.lock().unwrap().push((host.to_owned(), outside));
 	}
 
 	fn ask(&self, host: &str) -> BoxFuture<'static, ()> {
@@ -27,8 +38,8 @@ impl FenceHooks for Recorded {
 	}
 }
 
-fn list(text: &str) -> Allowlist {
-	Allowlist::from_texts([("test", text)])
+fn list(text: &str) -> Lists {
+	Lists::from_texts([("test", text)])
 }
 
 #[test]
@@ -54,8 +65,27 @@ async fn a_host_off_the_list_is_refused_and_journaled_each_time_and_asked_about_
 		assert_eq!(answer, refusal("evil.example.org"));
 	}
 	assert!(rule.judge(&allowed, "other.example.org").is_some());
-	assert_eq!(*hooks.denied.lock().unwrap(), ["evil.example.org", "evil.example.org", "other.example.org"]);
+	assert_eq!(hooks.hosts_denied(), ["evil.example.org", "evil.example.org", "other.example.org"]);
+	assert!(hooks.denied.lock().unwrap().iter().all(|(_, outside)| !outside));
 	assert_eq!(hooks.asked.load(Ordering::SeqCst), 2, "one question per host");
+}
+
+#[tokio::test]
+async fn a_thread_that_reads_outside_text_reaches_only_the_model_hosts_and_its_refusals_ask_nothing() {
+	let _jocasta = temp_jocasta();
+	let hooks = Arc::new(Recorded::default());
+	let rule = Enforce::new(hooks.clone());
+	let lists = list("model:\n  - \"*.anthropic.com\"\nallow:\n  - github.com\n");
+	// A thread of class `list` passes both lists.
+	assert_eq!(rule.judge(&lists, "github.com"), None);
+	assert_eq!(rule.judge(&lists, "api.anthropic.com"), None);
+	// Handed outside text: GitHub is refused with the fence's 403, journaled as outside, and never asked about.
+	hooks.model_only.store(true, Ordering::SeqCst);
+	assert_eq!(rule.judge(&lists, "github.com"), Some(refusal("github.com")));
+	assert_eq!(rule.judge(&lists, "github.com"), Some(refusal("github.com")));
+	assert_eq!(rule.judge(&lists, "api.anthropic.com"), None, "a model host passes");
+	assert_eq!(*hooks.denied.lock().unwrap(), [("github.com".to_owned(), true), ("github.com".to_owned(), true)]);
+	assert_eq!(hooks.asked.load(Ordering::SeqCst), 0, "no question for a thread that reads outside text");
 }
 
 #[cfg(unix)]
@@ -115,7 +145,7 @@ mod over_a_socket {
 
 		// His Allow appends the host to his file; the next connection is let through.
 		for _ in 0..200 {
-			if Allowlist::load().allows("127.0.0.1") {
+			if Lists::load().all.allows("127.0.0.1") {
 				break;
 			}
 			tokio::time::sleep(std::time::Duration::from_millis(25)).await;

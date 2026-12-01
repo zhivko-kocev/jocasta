@@ -1,9 +1,13 @@
 //! The service's side of the fence (0730): what a thread pane's command becomes on a system where `bwrap` works and where
 //! `systemd-run --user` works, the hooks a fenced pane's refusals go through (the journal and his question), and what the
-//! board and the thread's page say of the pane: `fenced` or `open`, and the memory its scope uses.
+//! board and the thread's page say of the pane: `fenced` or `open`, its class, and the memory its scope uses.
 //!
 //! The decision is made at each launch of a thread's omp (its start, a relaunch, a wake) and written to
 //! `<thread dir>/fence.json`, so a service that restarted still says what its panes' omps run in.
+//!
+//! A thread's class (0742) is three facts computed here, never by a model: whether it reads outside text, whether its
+//! omp holds his logins, and the network it reaches (`open`, `list`, or `model` for a fenced thread that reads outside
+//! text, which passes only the model providers). It is kept in memory and in `fence.json`.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -20,7 +24,7 @@ use crate::frontier::server::egress::Subject;
 use crate::frontier::server::egress_fence::FenceHooks;
 use crate::frontier::server::egress_list::{EGRESS_FILE, allow_host};
 use crate::frontier::server::journal::About;
-use crate::frontier::server::task_file::task_dir;
+use crate::frontier::server::task_file::{TaskRecord, task_dir};
 use crate::frontier::server::wording::Door;
 use crate::shared::errors::{Error, Result};
 use crate::shared::fence::{
@@ -98,12 +102,79 @@ const MISS_WAIT: Duration = Duration::from_secs(15);
 /// The cgroup file system's root.
 const CGROUP_ROOT: &str = "/sys/fs/cgroup";
 
-/// What `fence.json` holds: `fenced` or `open`, and the scope's unit when the omp runs in one.
+/// What `fence.json` holds: `fenced` or `open`, the scope's unit when the omp runs in one, and the thread's class (0742;
+/// absent in files written before it).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Launched {
 	pub fence: String,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub unit: Option<String>,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub class: Option<ThreadClass>,
+}
+
+/// The network a thread reaches (0742).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Network {
+	/// Not fenced: everything.
+	Open,
+	/// Fenced: the hosts of `egress.yml`'s two lists.
+	List,
+	/// Fenced and reading outside text: the hosts under `model:` alone.
+	Model,
+}
+
+/// A thread's class (0742): what it reads, what it holds and what it reaches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThreadClass {
+	/// It reads text written outside: a pull-request review, a `Fix CI` thread, or a thread handed a `fence_external`
+	/// block. Once true it stays true.
+	pub outside: bool,
+	/// Its omp holds his logins (no broker serves a thread yet).
+	pub logins: bool,
+	pub network: Network,
+}
+
+impl ThreadClass {
+	/// The class of a thread that reads outside text or not, launched fenced or not.
+	pub fn of(outside: bool, fenced: bool) -> Self {
+		let network = match (fenced, outside) {
+			(false, _) => Network::Open,
+			(true, false) => Network::List,
+			(true, true) => Network::Model,
+		};
+		Self { outside, logins: true, network }
+	}
+
+	/// The class as the page and the board say it: the true facts, then the network (`outside · logins · model`).
+	pub fn said(&self) -> String {
+		let network = match self.network {
+			Network::Open => "open",
+			Network::List => "list",
+			Network::Model => "model",
+		};
+		let facts = [(self.outside, "outside"), (self.logins, "logins"), (true, network)];
+		facts.iter().filter(|(on, _)| *on).map(|(_, word)| *word).collect::<Vec<_>>().join(" · ")
+	}
+
+	/// Outside text, his logins and an open network together: the NEEDS YOU line's case.
+	pub fn exposed(&self) -> bool {
+		self.outside && self.logins && self.network == Network::Open
+	}
+}
+
+/// The start of a `Fix CI` thread's title (0680).
+pub const FIX_CI: &str = "Fix CI: ";
+
+/// Whether a thread reads outside text by its kind: a pull-request review (its record holds `pr`), or a `Fix CI` thread.
+pub fn outside_by_kind(title: &str, task: Option<&TaskRecord>) -> bool {
+	title.starts_with(FIX_CI) || task.is_some_and(|task| task.pr.is_some())
+}
+
+/// The NEEDS YOU line of a thread that reads outside text with his logins on an open network (0742).
+pub fn exposed_line(title: &str) -> String {
+	format!("{title} reads outside text with your logins and an open network; the fence can't run here.")
 }
 
 /// The thread a command is wrapped for.
@@ -115,6 +186,8 @@ pub struct Spot<'a> {
 	pub task: Option<&'a str>,
 	/// The thread's title, as his question names it.
 	pub title: &'a str,
+	/// It reads outside text by its kind ([`outside_by_kind`]).
+	pub outside: bool,
 }
 
 /// The cgroups found for scope units, and when a unit was last missed.
@@ -127,6 +200,8 @@ struct Cache {
 /// The fence's state in the service.
 pub struct Fences {
 	cache: Mutex<Cache>,
+	/// Each thread's class by project id and task id, as last decided (0742).
+	classes: Mutex<HashMap<(String, String), ThreadClass>>,
 	/// Whether a pane can be fenced and put in a scope, when not the system's (probed on first use). Tests start with
 	/// both off: a Linux machine with bubblewrap or systemd would change every test pane's command line.
 	fixed: Option<(bool, bool)>,
@@ -136,11 +211,16 @@ pub struct Fences {
 
 impl Default for Fences {
 	fn default() -> Self {
-		Self { cache: Mutex::default(), fixed: cfg!(test).then_some((false, false)), bench_open: bench_fence_off() }
+		Self {
+			cache: Mutex::default(),
+			classes: Mutex::default(),
+			fixed: cfg!(test).then_some((false, false)),
+			bench_open: bench_fence_off(),
+		}
 	}
 }
 
-/// A fenced pane's refusals: journaled, and asked about once per host (0730).
+/// A fenced pane's refusals: journaled, and asked about once per host (0730) unless it reads outside text (0742).
 struct Hooks {
 	link: Link,
 	project: String,
@@ -149,9 +229,14 @@ struct Hooks {
 }
 
 impl FenceHooks for Hooks {
-	fn denied(&self, host: &str) {
+	fn model_only(&self) -> bool {
+		self.link.ctx().fences.class(&self.project, &self.task).is_some_and(|class| class.network == Network::Model)
+	}
+
+	fn denied(&self, host: &str, outside: bool) {
 		let about = About { project: &self.project, thread: Some(&self.task) };
-		self.link.ctx().journal.append("egress_denied", about, json!({ "host": host }));
+		let line = if outside { json!({ "host": host, "class": "outside" }) } else { json!({ "host": host }) };
+		self.link.ctx().journal.append("egress_denied", about, line);
 	}
 
 	fn ask(&self, host: &str) -> BoxFuture<'static, ()> {
@@ -201,12 +286,57 @@ impl Fences {
 			unit = Some(name);
 		}
 		if let Some(task) = spot.task {
-			let launched = Launched { fence: if fenced { "fenced" } else { "open" }.to_owned(), unit };
+			// Outside once means outside for good: a relaunch keeps what a CI log handed to it made it.
+			let outside = spot.outside || self.class(&spot.project.id, task).is_some_and(|class| class.outside);
+			let class = ThreadClass::of(outside, fenced);
+			self.remember(&spot.project.id, task, class);
+			let launched =
+				Launched { fence: if fenced { "fenced" } else { "open" }.to_owned(), unit, class: Some(class) };
 			if let Err(error) = write_launched(&task_dir(&spot.project.id, task), &launched) {
 				log(LogLevel::Warn, "fence", &format!("{FENCE_FILE} wasn't written: {error}"), None);
 			}
 		}
 		argv
+	}
+
+	/// The thread's class as last decided: from memory, else from its `fence.json`; none before a launch wrote it.
+	pub fn class(&self, project_id: &str, task: &str) -> Option<ThreadClass> {
+		let key = (project_id.to_owned(), task.to_owned());
+		if let Some(class) = self.classes.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
+			return Some(*class);
+		}
+		let class = read_launched(&task_dir(project_id, task))?.class?;
+		self.classes.lock().unwrap_or_else(PoisonError::into_inner).insert(key, class);
+		Some(class)
+	}
+
+	fn remember(&self, project_id: &str, task: &str, class: ThreadClass) {
+		self.classes
+			.lock()
+			.unwrap_or_else(PoisonError::into_inner)
+			.insert((project_id.to_owned(), task.to_owned()), class);
+	}
+
+	/// The thread was handed a `fence_external` block (0742): it reads outside text from now on. A fenced one reaches
+	/// only the model providers from its next connection; the class is kept in memory and in its `fence.json`. Its
+	/// class now.
+	pub fn handed_outside(&self, project_id: &str, task: &str) -> ThreadClass {
+		let dir = task_dir(project_id, task);
+		let launched = read_launched(&dir);
+		let known = self.class(project_id, task);
+		let fenced = match known {
+			Some(known) => known.network != Network::Open,
+			None => launched.as_ref().is_some_and(|launched| launched.fence == "fenced"),
+		};
+		let class = ThreadClass { logins: known.is_none_or(|known| known.logins), ..ThreadClass::of(true, fenced) };
+		self.remember(project_id, task, class);
+		if let Some(launched) = launched {
+			let launched = Launched { class: Some(class), ..launched };
+			if let Err(error) = write_launched(&dir, &launched) {
+				log(LogLevel::Warn, "fence", &format!("{FENCE_FILE} wasn't written: {error}"), None);
+			}
+		}
+		class
 	}
 
 	/// The scope's memory use in gigabytes, for the thread's row on the board; none without a scope.
@@ -234,6 +364,11 @@ impl Fences {
 /// How the thread's omp last started: `fenced` or `open`; none before a launch wrote it.
 pub fn fence_label(project_id: &str, task: &str) -> Option<String> {
 	read_launched(&task_dir(project_id, task)).map(|launched| launched.fence)
+}
+
+/// The thread's class as its `fence.json` says it (`outside · logins · model`); none before a launch wrote it.
+pub fn class_label(project_id: &str, task: &str) -> Option<String> {
+	read_launched(&task_dir(project_id, task))?.class.map(|class| class.said())
 }
 
 fn read_launched(dir: &Path) -> Option<Launched> {

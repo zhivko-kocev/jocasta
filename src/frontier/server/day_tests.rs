@@ -54,6 +54,7 @@ pub(super) fn thread(change: impl FnOnce(&mut DayThread)) -> DayThread {
 		halted: None,
 		progress: None,
 		budget: None,
+		exposed: false,
 	};
 	change(&mut thread);
 	thread
