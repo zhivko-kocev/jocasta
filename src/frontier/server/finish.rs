@@ -9,9 +9,10 @@ use serde_json::{Value, json};
 use crate::frontier::protocol::ToastPriority;
 use crate::frontier::server::allow::Confirmation;
 use crate::frontier::server::bridge::Deliver;
+use crate::frontier::server::change_surface::{self, Surface};
 use crate::frontier::server::context::{Finishing, Link};
 use crate::frontier::server::day::Landing;
-use crate::frontier::server::doors::{Cleared, Crossing, Leaving, Refusal, UNTESTED_NOTE};
+use crate::frontier::server::doors::{Cleared, Crossing, Leaving, Refusal, UNTESTED_NOTE, refuse_secret};
 use crate::frontier::server::journal::{About, about_thread};
 use crate::frontier::server::review_flow::{TestState, Tested};
 use crate::frontier::server::status::FileReads;
@@ -189,16 +190,22 @@ impl Finisher {
 		let c = self.link.ctx();
 		let mut found = self.finishable(thread, door).await?;
 		self.ready(mode, thread, &found.trunk).await?;
+		// A secret in the diff refuses before anything else, with no Allow box (0727).
+		let surface = Box::pin(self.surface(thread, &found.trunk)).await;
+		self.no_secret(mode, thread, surface.as_ref()).await?;
+		let mut notes = surface.as_ref().map(Surface::lines).unwrap_or_default();
 		// The door (0726): the tree that leaves has a passing check on record, or his Allow says otherwise.
-		let more = self.detail((mode, door), thread, &found, None);
+		let more = self.detail((mode, door), thread, &found, &notes);
 		let cleared = self.cleared(mode, thread, door, &more).await?;
 		// Works first (0706): the clean-room check on the head, before any question; a failure refuses Finish.
 		crate::frontier::server::works::finish_check(&c, thread).await?;
 		if door != Door::Key {
 			// An override at the door was his Allow for this finish already: one box, not two.
 			if cleared != Cleared::Overridden {
-				let note = (cleared == Cleared::NoChecks).then_some(UNTESTED_NOTE);
-				self.allowed((mode, door), thread, &found, note).await?;
+				if cleared == Cleared::NoChecks {
+					notes.insert(0, UNTESTED_NOTE.to_owned());
+				}
+				self.allowed((mode, door), thread, &found, &notes).await?;
 			}
 			// His Allow can take minutes: the thread may have closed, started a run or moved meanwhile.
 			if !c.threads.current(thread) {
@@ -206,6 +213,8 @@ impl Finisher {
 			}
 			found = self.finishable(thread, door).await?;
 			self.ready(mode, thread, &found.trunk).await?;
+			let surface = Box::pin(self.surface(thread, &found.trunk)).await;
+			self.no_secret(mode, thread, surface.as_ref()).await?;
 		}
 		let reply = match mode {
 			Mode::Merge => self.merge(thread, &found.trunk).await?,
@@ -229,6 +238,33 @@ impl Finisher {
 			Mode::Merge => self.main_ready(thread, trunk).await,
 			Mode::Pr => Ok(()),
 		}
+	}
+
+	/// What the thread's `HEAD` can do against `trunk` (0727); `None` when git can't tell, said in the log: a page's rows
+	/// are never a reason to fail a finish.
+	async fn surface(&self, thread: &ThreadRef, trunk: &str) -> Option<Surface> {
+		let c = self.link.ctx();
+		let path = thread.with(|t| t.path.clone());
+		let range = format!("{trunk}...HEAD");
+		match change_surface::read(&path, &range, c.bridge.secrets().values()).await {
+			Ok(surface) => surface,
+			Err(error) => {
+				c.warn(format!("the surface of {range} wasn't read: {error}"));
+				None
+			}
+		}
+	}
+
+	/// Refuses when the diff holds a secret (0727): `Finish: a secret is in the diff (<path>:<line>). Remove it and commit
+	/// again.` No Allow box overrides it; the journal's `door` line says `secret`.
+	async fn no_secret(&self, mode: Mode, thread: &ThreadRef, surface: Option<&Surface>) -> Result<()> {
+		let Some(said) = surface.and_then(|surface| surface.secret_refusal("Finish")) else { return Ok(()) };
+		let c = self.link.ctx();
+		let t = thread.get();
+		let tree = git_out(&t.path, &["rev-parse", "HEAD^{tree}"]).await?.unwrap_or_default();
+		let (project, task) = about_thread(&t);
+		let leaving = if mode == Mode::Merge { Leaving::Merge } else { Leaving::Pr };
+		Err(refuse_secret(&c, leaving, About { project: &project, thread: task.as_deref() }, &tree, said))
 	}
 
 	/// The door of a merge or a PR (0726): `HEAD` of the thread's worktree has a passing check on record, or his Allow,
@@ -267,15 +303,13 @@ impl Finisher {
 		Ok(cleared)
 	}
 
-	/// What the Allow window says for a finish: what it does, the review that wasn't a pass, the threads touching the
-	/// same files and, for a project with no checks, that it is untested.
-	fn detail(&self, (mode, door): (Mode, Door), thread: &ThreadRef, found: &Finishable, note: Option<&str>) -> String {
+	/// What the Allow window says for a finish: what it does, `notes` (that a project with no checks is untested, what the
+	/// change can do), the review that wasn't a pass and the threads touching the same files.
+	fn detail(&self, (mode, door): (Mode, Door), thread: &ThreadRef, found: &Finishable, notes: &[String]) -> String {
 		let t = thread.get();
 		let commits = commits_said(found.ahead);
 		let mut detail = vec![mode.detail(&t, found, &asker(door, "thread finish"), &commits)];
-		if let Some(note) = note {
-			detail.push(note.to_owned());
-		}
+		detail.extend(notes.iter().cloned());
 		if let Some(failed) = &found.failed {
 			detail.push(format!("Its last review wasn't a pass ({failed})."));
 		}
@@ -292,11 +326,11 @@ impl Finisher {
 		(mode, door): (Mode, Door),
 		thread: &ThreadRef,
 		found: &Finishable,
-		note: Option<&str>,
+		notes: &[String],
 	) -> Result<()> {
 		let t = thread.get();
 		let ask =
-			Confirmation { message: mode.question(found), detail: self.detail((mode, door), thread, found, note) };
+			Confirmation { message: mode.question(found), detail: self.detail((mode, door), thread, found, notes) };
 		let answer = self.link.ctx().allow.ask(&ask, mode.nothing(), door).await;
 		let said = if answer.is_ok() { "allow" } else { "deny" };
 		self.link.ctx().journal.thread("allow", &t, json!({ "what": mode.what(), "answer": said }));
@@ -459,7 +493,13 @@ impl Finisher {
 			)));
 		}
 		// The door again (0726): the tree that merges is the one the new review checked; any other asks him.
-		let more = format!("The new review passed; branch {branch} is squash-merged into {trunk} next.");
+		let surface = Box::pin(self.surface(thread, &trunk)).await;
+		self.no_secret(Mode::Merge, thread, surface.as_ref()).await?;
+		let mut more = format!("The new review passed; branch {branch} is squash-merged into {trunk} next.");
+		for line in surface.as_ref().map(Surface::lines).unwrap_or_default() {
+			more.push('\n');
+			more.push_str(&line);
+		}
 		self.cleared(Mode::Merge, thread, Door::Boss, &more).await?;
 		self.squash(thread, &trunk).await
 	}

@@ -265,3 +265,60 @@ async fn a_tag_meets_the_door_a_deletion_does_not_and_the_door_comes_before_the_
 	})
 	.await;
 }
+
+/// Commits `files` on a new branch of the main checkout, leaving trunk where it was.
+fn commit_on_branch(f: &Fixture, branch: &str, files: &[(&str, &str)]) {
+	sh(&f.main, &["checkout", "-q", "-b", branch]);
+	for (file, text) in files {
+		let path = f.main.join(file);
+		fs::create_dir_all(path.parent().unwrap()).unwrap();
+		fs::write(path, text).unwrap();
+	}
+	sh(&f.main, &["add", "."]);
+	sh(&f.main, &["commit", "-qm", "Add files"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_secret_in_what_a_push_brings_is_refused_before_the_checks_with_no_box_and_no_override_0727() {
+	with_doors(true, |f| async move {
+		let key = format!("AKI{}", "AIOSFODNN7EXAMPLE");
+		commit_on_branch(&f, "feature/leak", &[("notes.txt", "one\n"), ("leak.txt", &format!("key = {key}\n"))]);
+		let refused = f.push_head("feature/leak").await;
+		assert!(!refused.allow);
+		assert_eq!(
+			refused.reason.unwrap(),
+			"not pushed: a secret is in the diff (leak.txt:1). Remove it and commit again."
+		);
+		// A protected branch meets it before its own question, and an Allow that was given changes nothing.
+		assert!(!f.push_head("main").await.allow);
+		assert!(f.asks().is_empty());
+		assert_eq!(f.runs(), 0, "before the checks");
+		assert_eq!(door_lines(), [pair("push", "secret"), pair("push", "secret")]);
+		let journal = fs::read_to_string(data_dir().join("journal.jsonl")).unwrap();
+		assert!(!journal.contains(&key), "the place is journaled, never the value");
+		// Removed and committed again, the same branch crosses.
+		sh(&f.main, &["rm", "-q", "leak.txt"]);
+		sh(&f.main, &["commit", "-qm", "Remove it"]);
+		assert!(f.push_head("feature/leak").await.allow);
+	})
+	.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_push_can_do_joins_the_untested_box_0727() {
+	with_doors(false, |f| async move {
+		f.exits(1);
+		commit_on_branch(&f, "feature/agents", &[("AGENTS.md", "Do things.\n"), (".github/workflows/ci.yml", "on: push\n")]);
+		assert!(!f.push_head("feature/agents").await.allow);
+		let asks = f.asks();
+		assert_eq!(asks.len(), 1);
+		assert!(
+			asks[0].detail.ends_with(
+				"\nWhat this change can do:\nInstructions for agents: AGENTS.md\nRuns on its own: .github/workflows/ci.yml\nChecks changed: .github/workflows/ci.yml"
+			),
+			"{}",
+			asks[0].detail
+		);
+	})
+	.await;
+}

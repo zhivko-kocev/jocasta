@@ -20,6 +20,7 @@ use tokio::task::AbortHandle;
 
 use crate::frontier::protocol::{ServerMessage, ThreadState, ToastLevel, ToastPriority, ToastReason};
 use crate::frontier::server::bridge::Deliver;
+use crate::frontier::server::change_surface;
 use crate::frontier::server::checks::{CheckRun, CheckSpec, How, gate_reply, short_tree};
 use crate::frontier::server::context::{Calls, Link, ServiceContext};
 use crate::frontier::server::journal::About;
@@ -649,7 +650,16 @@ impl ReviewFlow {
 			None => None,
 		};
 		let proof = match running.as_ref().map(|running| running.range.as_str()) {
-			Some(range) => review_proof(&t.path, range).await?,
+			Some(range) => match review_proof(&t.path, range).await? {
+				Some(mut proof) => {
+					// What the change can do (0727), with his stored secrets as the secret scan knows them.
+					let secrets = c.bridge.secrets();
+					proof.surface =
+						Box::pin(change_surface::read_with(&t.path, range, secrets.values(), &proof)).await?;
+					Some(proof)
+				}
+				None => None,
+			},
 			None => None,
 		};
 		let done_when = t.task.as_ref().map(|record| record.done_when.clone()).unwrap_or_default();

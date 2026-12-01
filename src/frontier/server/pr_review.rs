@@ -15,6 +15,7 @@ use crate::frontier::brief::layout::lay_out;
 use crate::frontier::brief::model::{Brief, Fact, MapGroup, MapItem, MapLink, Proof, Section};
 use crate::frontier::brief::store;
 use crate::frontier::protocol::{ServerMessage, ToastLevel, ToastPriority, ToastReason};
+use crate::frontier::server::change_surface;
 use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::finish::GhRun;
 use crate::frontier::server::journal::About;
@@ -32,6 +33,7 @@ use crate::shared::events::queue::EventRow;
 use crate::shared::git::{GitOptions, git_async};
 use crate::shared::identity::{decoded, normalize_origin};
 use crate::shared::install::shipped_config_dir;
+use crate::shared::log::{LogLevel, log};
 use crate::shared::projects::Project;
 
 #[cfg(test)]
@@ -538,7 +540,7 @@ pub async fn ready(c: &Arc<ServiceContext>, thread: &ThreadRef) -> Result<()> {
 		t.sleep_when_idle = true;
 	});
 	c.status.write_task(thread);
-	let brief = match build(&task, &t.project.name, &notes, &t.path).await {
+	let brief = match build(&task, &t.project.name, &notes, &t.path, c.bridge.secrets().values()).await {
 		Ok(brief) => store::save(&brief).map(|()| brief.id).map_err(|error| error.to_string()),
 		Err(error) => Err(error.to_string()),
 	};
@@ -677,8 +679,7 @@ fn assemble(
 	task: &TaskRecord,
 	project: &str,
 	notes: &ReviewNotes,
-	map: Option<Section>,
-	diff: Option<Section>,
+	(surface, map, diff): (Option<Section>, Option<Section>, Option<Section>),
 ) -> Result<Brief> {
 	let pr = task.pr.as_ref().ok_or_else(|| Error::other("the thread reviews no pull request"))?;
 	let id = brief_id(task).ok_or_else(|| Error::other("the thread reviews no pull request"))?;
@@ -686,6 +687,7 @@ fn assemble(
 	if !notes.works.is_empty() {
 		sections.push(Section::Works { heading: Some("Works".to_owned()), rows: notes.works.clone() });
 	}
+	sections.extend(surface);
 	sections.extend(notes.system.as_ref().map(|system| system.section()));
 	// His own comments go here even before there is any note (0711).
 	sections.push(Section::Cards { heading: Some("Review notes".to_owned()), cards: notes.notes.clone() });
@@ -709,7 +711,13 @@ fn assemble(
 }
 
 /// The pull request's brief, built by code from the notes and git (`repo` holds the commits).
-pub async fn build(task: &TaskRecord, project: &str, notes: &ReviewNotes, repo: &Path) -> Result<Brief> {
+pub async fn build(
+	task: &TaskRecord,
+	project: &str,
+	notes: &ReviewNotes,
+	repo: &Path,
+	secrets: &[String],
+) -> Result<Brief> {
 	let pr = task.pr.as_ref().ok_or_else(|| Error::other("the thread reviews no pull request"))?;
 	let range = format!("{}...{}", pr.base_sha, pr.head_sha);
 	let (stat_args, diff_args) =
@@ -718,16 +726,27 @@ pub async fn build(task: &TaskRecord, project: &str, notes: &ReviewNotes, repo: 
 	let rows = numstat_rows(&numstat?.unwrap_or_default());
 	let diff = diff?.unwrap_or_default();
 	let map = (!rows.is_empty()).then(|| map_section(&rows, notes));
-	let diff = (!diff.is_empty())
-		.then(|| Section::Diff { heading: Some("Diff".to_owned()), files: parse_diff(&diff, DIFF_LINES) });
-	assemble(task, project, notes, map, diff)
+	let diff = (!diff.is_empty()).then(|| Section::Diff {
+		heading: Some("Diff".to_owned()),
+		files: parse_diff(&change_surface::redact(&diff, secrets), DIFF_LINES),
+	});
+	// What the change can do (0727), over the same `<base>...<head>`; a page without it says so in the log.
+	let surface = match Box::pin(change_surface::read(repo, &range, secrets)).await {
+		Ok(surface) => surface.map(|surface| surface.section()),
+		Err(error) => {
+			log(LogLevel::Warn, "brief", &format!("the surface of {} wasn't read: {error}", pr.url), None);
+			None
+		}
+	};
+	assemble(task, project, notes, (surface, map, diff))
 }
 
 /// The stored brief with its notes-derived sections (facts, works, system, cards, verdict) built again from `notes`:
 /// what an action changed. The map and the diff stay as they were stored.
 pub fn rebuilt(brief: &Brief, task: &TaskRecord, project: &str, notes: &ReviewNotes) -> Result<Brief> {
 	let keep = |wanted: &str| brief.sections.iter().find(|section| section.type_name() == wanted).cloned();
-	let mut next = assemble(task, project, notes, keep("map"), keep("diff"))?;
+	let surface = brief.sections.iter().find(|section| change_surface::is_surface(section)).cloned();
+	let mut next = assemble(task, project, notes, (surface, keep("map"), keep("diff")))?;
 	next.generated_at_ms = brief.generated_at_ms;
 	Ok(next)
 }

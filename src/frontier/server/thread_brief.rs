@@ -13,6 +13,7 @@ use crate::frontier::brief::model::{
 };
 use crate::frontier::brief::spec::Reference;
 use crate::frontier::brief::store;
+use crate::frontier::server::change_surface;
 use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::egress::EGRESS_LOG;
 use crate::frontier::server::egress_list::{Allowlist, network_of};
@@ -84,7 +85,7 @@ pub async fn reference(c: &Arc<ServiceContext>, thread: &ThreadRef, of: Referenc
 	match of {
 		Reference::Diff => Section::Diff {
 			heading: heading.or_else(|| Some("Diff".to_owned())),
-			files: parse_diff(&git.diff, DIFF_LINES),
+			files: parse_diff(&change_surface::redact(&git.diff, c.bridge.secrets().values()), DIFF_LINES),
 		},
 		Reference::Map => map(&git, heading.unwrap_or_else(|| CHANGED_FILES.to_owned())),
 	}
@@ -110,6 +111,13 @@ async fn build(c: &Arc<ServiceContext>, t: &Thread, id: &str, extras: &BriefExtr
 	if let Some(task) = &t.task {
 		sections.extend(network_of(&task_dir(&t.project.id, &task.id).join(EGRESS_LOG), &Allowlist::load()));
 	}
+	if let Some(trunk) = trunk.as_deref() {
+		let range = format!("{trunk}...HEAD");
+		match Box::pin(change_surface::read(&t.path, &range, c.bridge.secrets().values())).await {
+			Ok(surface) => sections.extend(surface.map(|surface| surface.section())),
+			Err(error) => log(LogLevel::Warn, "brief", &format!("{id}'s surface wasn't read: {error}"), None),
+		}
+	}
 	sections.extend(notes.system.as_ref().map(|system| system.section()));
 	if !notes.notes.is_empty() {
 		sections.push(Section::Cards { heading: Some("Review notes".to_owned()), cards: notes.notes });
@@ -118,7 +126,8 @@ async fn build(c: &Arc<ServiceContext>, t: &Thread, id: &str, extras: &BriefExtr
 		sections.push(map(&git, CHANGED_FILES.to_owned()));
 	}
 	if !git.diff.is_empty() {
-		sections.push(Section::Diff { heading: Some("Diff".to_owned()), files: parse_diff(&git.diff, DIFF_LINES) });
+		let diff = change_surface::redact(&git.diff, c.bridge.secrets().values());
+		sections.push(Section::Diff { heading: Some("Diff".to_owned()), files: parse_diff(&diff, DIFF_LINES) });
 	}
 	let mut brief = Brief {
 		id: id.to_owned(),

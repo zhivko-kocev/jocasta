@@ -101,11 +101,76 @@ fn the_brief_holds_the_header_cards_his_verdict_box_and_a_map_linking_files_the_
 		..ReviewNotes::default()
 	};
 	let rows = numstat_rows("3\t1\tsrc/a.rs\n5\t0\tsrc/b.rs\n");
-	let brief = assemble(&task, "acme", &notes, Some(map_section(&rows, &notes)), None).unwrap();
+	let brief = assemble(&task, "acme", &notes, (None, Some(map_section(&rows, &notes)), None)).unwrap();
 	assert_eq!(brief.kind, "pr");
 	let kinds: Vec<&str> = brief.sections.iter().map(Section::type_name).collect();
 	assert_eq!(kinds, ["facts", "cards", "verdict", "map"]);
 	let Section::Map { groups, links, .. } = &brief.sections[3] else { panic!("a map") };
 	assert_eq!(groups.iter().map(|g| g.items.len()).sum::<usize>(), 2);
 	assert_eq!(links.len(), 1, "src/b.rs's card mentions src/a.rs");
+}
+
+fn run_git(dir: &Path, args: &[&str]) -> String {
+	let mut command = std::process::Command::new("git");
+	command.args(["-c", "user.name=Test", "-c", "user.email=test@example.com"]).args(args).current_dir(dir);
+	crate::shared::env::apply_to(&mut command);
+	let output = command.output().expect("running git");
+	assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
+	String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+/// A repo with a base commit and a head commit that adds `files`; the pull request's task over them.
+fn pr_task_over(dir: &Path, files: &[(&str, &str)]) -> TaskRecord {
+	std::fs::create_dir_all(dir).unwrap();
+	run_git(dir, &["init", "-q", "-b", "main"]);
+	std::fs::write(dir.join("README.md"), "demo\n").unwrap();
+	run_git(dir, &["add", "."]);
+	run_git(dir, &["commit", "-q", "-m", "base"]);
+	let base_sha = run_git(dir, &["rev-parse", "HEAD"]);
+	for (file, text) in files {
+		let path = dir.join(file);
+		std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+		std::fs::write(path, text).unwrap();
+	}
+	run_git(dir, &["add", "."]);
+	run_git(dir, &["commit", "-q", "-m", "head"]);
+	let head_sha = run_git(dir, &["rev-parse", "HEAD"]);
+	new_task(
+		NewTask {
+			project_id: "p-acme".to_owned(),
+			project: "acme".to_owned(),
+			title: "Review: Add a thing".to_owned(),
+			pr: Some(PrTarget { base_sha, head_sha, ..target() }),
+			..NewTask::default()
+		},
+		None,
+	)
+}
+
+#[tokio::test]
+async fn the_pull_request_page_says_what_the_change_can_do_over_base_and_head_and_a_rebuilt_page_keeps_it_0727() {
+	let j = crate::shared::testing::temp_jocasta();
+	let key = format!("AKI{}", "AIOSFODNN7EXAMPLE");
+	let leak = format!("key = {key}\n");
+	let task = pr_task_over(&j.root().join("pr"), &[("AGENTS.md", "Do things.\n"), ("src/leak.txt", leak.as_str())]);
+	let notes = ReviewNotes::default();
+	let brief = build(&task, "acme", &notes, &j.root().join("pr"), &[]).await.unwrap();
+	let kinds: Vec<&str> = brief.sections.iter().map(Section::type_name).collect();
+	assert_eq!(kinds, ["facts", "facts", "cards", "verdict", "map", "diff"]);
+	let Section::Facts { heading, rows } = &brief.sections[1] else { panic!("the surface") };
+	assert_eq!(heading.as_deref(), Some("What this change can do"));
+	let said: Vec<(&str, &str)> = rows.iter().map(|row| (row.label.as_str(), row.value.as_str())).collect();
+	assert_eq!(said, [("Instructions for agents", "AGENTS.md"), ("Secrets", "src/leak.txt:1")]);
+	let again = rebuilt(&brief, &task, "acme", &notes).unwrap();
+	assert_eq!(again.sections[1], brief.sections[1]);
+
+	let quiet = pr_task_over(&j.root().join("quiet"), &[("src/lib.rs", "pub fn a() {}\n")]);
+	let page = build(&quiet, "acme", &notes, &j.root().join("quiet"), &[]).await.unwrap();
+	assert_eq!(
+		page.sections[1],
+		Section::Text {
+			heading: Some("What this change can do".to_owned()),
+			body: "Nothing that instructs agents, runs on its own, adds dependencies or holds a secret.".to_owned(),
+		}
+	);
 }

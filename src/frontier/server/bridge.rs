@@ -57,6 +57,11 @@ impl Secrets {
 		secrets
 	}
 
+	/// The values to blank, longest first.
+	pub fn values(&self) -> &[String] {
+		&self.0
+	}
+
 	/// Adds one value; one under 8 characters is ignored, and the longest are replaced first.
 	pub fn add(&mut self, value: &str) {
 		if value.len() >= MIN_SECRET && !self.0.iter().any(|known| known == value) {
@@ -444,6 +449,11 @@ impl Bridge {
 	/// The secrets every model-bound text is sealed with from now on.
 	pub fn set_secrets(&self, secrets: Secrets) {
 		*locked(&self.inner.secrets) = secrets;
+	}
+
+	/// The secrets every model-bound text is sealed with, for what looks for them elsewhere (the diff's secret scan, 0727).
+	pub fn secrets(&self) -> Secrets {
+		locked(&self.inner.secrets).clone()
 	}
 
 	/// `text` as model text: the stored secrets blanked (0681).

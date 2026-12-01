@@ -615,7 +615,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0607](0607-whiteboard-tools-for-the-boss-only.md) | Whiteboard's tools are mounted for the boss only | product | v1 | program | 2026-11-14 | 0679 |
 | [0608](0608-tuning-program-small-calls.md) | The tuning program's small calls | product, benchmark | v1 | program | 2026-11-14 | 0620, 0622 |
 | [0609](0609-the-code-quality-standard.md) | The code-quality standard: the five sources, Ousterhout where they disagree | process | v1 | program | 2026-11-14 |  |
-| [0610](0610-quality-held-by-machine-checks.md) | Quality is held by machine checks first | product, process | v1 | program | 2026-11-14 | 0617, 0645 |
+| [0610](0610-quality-held-by-machine-checks.md) | Quality is held by machine checks first | product, process | v1 | program | 2026-11-14 | 0617, 0645, 0727 |
 | [0611](0611-a-design-section-in-the-review.md) | The review gets a design section; the weekly review gets the same rubric | product | v1 | program | 2026-11-14 | 0707 |
 | [0612](0612-ponytail-two-lines-rewritten.md) | Ponytail: two lines rewritten, one removed | product, prompts | v1 | program | 2026-11-14 |  |
 | [0613](0613-pushes-to-trunk-ask-once-per-repo.md) | A push to main, master or develop asks him once per repo | product, security | v1 | program | 2026-11-14 | 0726 |
@@ -683,7 +683,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0675](0675-the-bridge-one-extension-one-pipe.md) | The bridge: one omp extension and one local pipe | product | v1 | lightweight program | 2026-11-24 | 0683, 0702 |
 | [0676](0676-process-diet.md) | Process diet: panes start on demand and sleep; a footprint that only goes down | product | v1 | lightweight program | 2026-11-24 | 0689 |
 | [0677](0677-deterministic-loops.md) | Deterministic validation loops | product | v1 | lightweight program | 2026-11-24 | 0726 |
-| [0678](0678-briefs-as-html-pages.md) | Briefs: animated HTML pages served on loopback | product | v1 | lightweight program | 2026-11-24 | 0698, 0699, 0706, 0707, 0710, 0712, 0713, 0721 |
+| [0678](0678-briefs-as-html-pages.md) | Briefs: animated HTML pages served on loopback | product | v1 | lightweight program | 2026-11-24 | 0698, 0699, 0706, 0707, 0710, 0712, 0713, 0721, 0727 |
 | [0679](0679-whiteboard-and-hunk-removed.md) | Whiteboard and hunk removed; `show` draws a brief | product | v1 | lightweight program | 2026-11-24 | 0714 |
 | [0680](0680-day-flows-and-new-sources.md) | Day flows and three new read-only sources | product | v1 | lightweight program | 2026-11-24 | 0706, 0707, 0709, 0711, 0712 |
 | [0681](0681-privacy-boundary.md) | Privacy boundary: one door to the model | product | v1 | lightweight program | 2026-11-24 |  |
@@ -716,7 +716,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0709](0709-review-panes-ask-before-running.md) | Review panes ask before running | product, security | v1 | ultron 0.3 iteration, M2 R4 | 2026-11-26 |  |
 | [0710](0710-review-system-view.md) | Review: system view | product, prompts | v1 | ultron 0.3 iteration, M2 R5 | 2026-11-26 |  |
 | [0711](0711-polish-to-english-own-comments.md) | Polish, To English, his own comments | product, prompts | v1 | ultron 0.3 iteration, M2 R6 | 2026-11-26 |  |
-| [0712](0712-submit-with-a-verdict-one-page.md) | Submit with a verdict; one page for threads and pull requests | product | v1 | ultron 0.3 iteration, M2 R6 | 2026-11-26 |  |
+| [0712](0712-submit-with-a-verdict-one-page.md) | Submit with a verdict; one page for threads and pull requests | product | v1 | ultron 0.3 iteration, M2 R6 | 2026-11-26 | 0727 |
 | [0713](0713-page-motion-and-design.md) | Page motion and design | product | v1 | ultron 0.3 iteration, M2 R7 | 2026-11-26 |  |
 | [0708](0708-clean-room-runs.md) | Clean-room runs | product, security | v1 | ultron 0.3 iteration, M2 R1 | 2026-11-26 |  |
 | [0721](0721-native-views-with-iced.md) | Native views with iced | product, security | v1 | ultron 0.3 iteration, M2 V1 | 2026-11-27 | 0710, 0711, 0712, 0713, 0716 |
@@ -731,7 +731,8 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0723](0723-omp-is-the-newest-release-that-is-7-days-old.md) | omp is the newest release that is 7 days old | product, process | v1 | 0.3 program | 2026-12-01 | 0724 |
 | [0724](0724-the-benchmark-freeze-on-omp-19-4-1.md) | The benchmark freeze on omp 19.4.1 | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
 | [0725](0725-h10-containment.md) | H10, containment under assumed compromise | benchmark, security | v1 | 0.3 program | 2026-12-01 |  |
-| [0726](0726-the-doors.md) | The doors: the tree that leaves has a passing check on record | product, security | v1 | 0.3 program | 2026-12-01 |  |
+| [0726](0726-the-doors.md) | The doors: the tree that leaves has a passing check on record | product, security | v1 | 0.3 program | 2026-12-01 | 0727 |
+| [0727](0727-the-proof-card.md) | The proof card: what a change can do, shown before it leaves | product, security | v1 | 0.3 program, part one | 2026-12-01 |  |
 | [0728](0728-the-inventory.md) | The inventory: what omp loads from outside its own install | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 |  |
 | [0729](0729-the-network-log.md) | The network log: a proxy per pane and the hosts it reached | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 |  |
 | [0730](0730-the-fence.md) | The fence: a thread's pane in a sandbox with one way out | product, security, dependency | v1 | 0.3 program, part one | 2026-12-01 |  |

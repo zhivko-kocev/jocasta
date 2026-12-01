@@ -1,7 +1,8 @@
 //! The doors (0726): one rule where work leaves a thread or a pane, a push, a merge and a pull request. The tree that
 //! leaves has a passing check on record (`review_flow.rs`, `ReviewFlow::tested`); a project with neither a `verify` nor a
 //! `test` task passes, and only his Allow lets an untested or failing tree through. Every crossing is one `door` line of
-//! the journal (0688): `{door: push|merge|pr, tree, verdict: passed|failed|untested|no_checks|overridden}`.
+//! the journal (0688): `{door: push|merge|pr, tree, verdict: passed|failed|untested|no_checks|overridden|secret}`.
+//! A secret in the diff (0727) refuses a crossing before its checks, with no Allow box: verdict `secret`.
 //!
 //! His Deny is remembered per door and tree, in memory for as long as the service runs: the same tree at the same door
 //! is refused without asking again, and a new tree (a new commit) asks again.
@@ -67,6 +68,13 @@ pub struct Refusal {
 
 /// The Allow-box line of a thread finished with no checks (0726).
 pub const UNTESTED_NOTE: &str = "Untested: this project has no verify or test task.";
+
+/// A crossing refused because its diff holds a secret (0727): there is no Allow box and no override, and the journal gets
+/// a `door` line whose verdict is `secret`. The error is the reason `said`, with the place and never the value.
+pub fn refuse_secret(c: &ServiceContext, leaving: Leaving, about: About<'_>, tree: &str, said: String) -> Error {
+	c.journal.append("door", about, json!({ "door": leaving.as_str(), "tree": tree, "verdict": "secret" }));
+	Error::user(said)
+}
 
 /// The trees he denied, per door.
 #[derive(Default)]

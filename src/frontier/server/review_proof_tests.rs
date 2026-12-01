@@ -56,6 +56,7 @@ async fn the_reviews_proof_diff_size_changed_test_files_and_added_skip_only_mark
 			skipped: strings(&["app.test.ts"]),
 			removed_tests: Some(vec![]),
 			fewer_assertions: Some(vec![]),
+			surface: None,
 		})
 	);
 	let said = proof_said(&ReviewProof {

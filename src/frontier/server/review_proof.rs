@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+use crate::frontier::server::change_surface::Surface;
 use crate::shared::errors::Result;
 use crate::shared::git::{GitOptions, git_async};
 
@@ -38,6 +39,9 @@ pub struct ReviewProof {
 	/// Changed test files that lost more assertions than they gained. Absent in proofs stored before 0610.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub fewer_assertions: Option<Vec<String>>,
+	/// What the change can do (0727); set by the review, which reads it once the proof is made. Absent in proofs stored before 0727.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub surface: Option<Surface>,
 }
 
 /// A test file by its path: under a `test`/`tests`/`__tests__`/`spec` folder, or named like one.
@@ -270,6 +274,7 @@ pub async fn review_proof(cwd: &Path, range: &str) -> Result<Option<ReviewProof>
 		skipped: among(&skipped),
 		removed_tests: Some(files_with_removed_tests(&changes)),
 		fewer_assertions: Some(among(&weaker)),
+		surface: None,
 		test_files,
 	}))
 }

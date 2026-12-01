@@ -5,6 +5,7 @@ pub mod board;
 pub mod boss;
 pub mod bridge;
 pub mod brief_actions;
+pub mod change_surface;
 pub mod check_costs;
 pub mod checks;
 pub mod ci_fix;

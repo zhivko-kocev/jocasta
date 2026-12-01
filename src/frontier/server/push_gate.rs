@@ -14,8 +14,9 @@ use serde_json::{Map, Value};
 use tokio::sync::watch;
 
 use crate::frontier::server::allow::{AskError, Confirmation};
+use crate::frontier::server::change_surface::{self, Surface};
 use crate::frontier::server::context::ServiceContext;
-use crate::frontier::server::doors::{Crossing, Leaving, Refusal};
+use crate::frontier::server::doors::{Crossing, Leaving, Refusal, refuse_secret};
 use crate::frontier::server::journal::About;
 use crate::frontier::server::review_flow::TestState;
 use crate::frontier::server::thread::{ThreadRef, subject};
@@ -136,13 +137,20 @@ impl PushGate {
 			|| repo.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
 			|project| project.name.clone(),
 		);
+		// What the pushed commits can do (0727), for the questions his boxes ask.
+		let mut can_do: Vec<String> = Vec::new();
 		if let Some(project) = &project {
 			for pushed in request.refs.iter().filter(|r| !NO_COMMIT.is_match(&r.local)) {
-				if let Err(error) = self.door(request, project, pushed).await {
-					return match error {
-						Error::User { message, .. } => Ok(refuse(message)),
-						other => Err(other),
-					};
+				match self.door(request, project, pushed, trunk.as_deref()).await {
+					Ok(surface) => {
+						for line in surface.as_ref().map(Surface::lines).unwrap_or_default() {
+							if !can_do.contains(&line) {
+								can_do.push(line);
+							}
+						}
+					}
+					Err(Error::User { message, .. }) => return Ok(refuse(message)),
+					Err(other) => return Err(other),
 				}
 			}
 		}
@@ -159,7 +167,7 @@ impl PushGate {
 				}
 			}
 		};
-		let decided = self.decide(request, &repo, &name, &updated).await;
+		let decided = self.decide(request, (&repo, &name), &updated, &can_do).await;
 		drop(turn);
 		match decided {
 			Err(Error::User { message, .. }) => Ok(refuse(message)),
@@ -177,11 +185,43 @@ impl PushGate {
 		c.threads.all().into_iter().find(|thread| same_dir(&thread.with(|t| t.path.clone()), &request.dir))
 	}
 
-	/// The door of one pushed ref (0726): the tree of the commit it puts there has a passing check on record, or his
-	/// Allow, titled `Push untested <branch> in <name>?`, lets it through. Refusing is an `Error::User` with the reason.
-	async fn door(&self, request: &PushRequest, project: &Project, pushed: &PushedRef) -> Result<()> {
+	/// What the commit of `pushed` can do (0727), over what the remote holds now or, for a new ref, over trunk; `None`
+	/// when git can't tell.
+	async fn surface(&self, request: &PushRequest, pushed: &PushedRef, trunk: Option<&str>) -> Option<Surface> {
+		let secrets = self.ctx.bridge.secrets();
+		let mut bases = Vec::new();
+		if !NO_COMMIT.is_match(&pushed.remote) {
+			bases.push(pushed.remote.as_str());
+		}
+		bases.extend(trunk);
+		for base in bases {
+			let range = format!("{base}...{}", pushed.local);
+			if let Ok(Some(surface)) = change_surface::read(&request.dir, &range, secrets.values()).await {
+				return Some(surface);
+			}
+		}
+		None
+	}
+
+	/// The door of one pushed ref (0726): a secret in what it brings refuses at once, with no Allow box (0727); else the
+	/// tree of the commit it puts there has a passing check on record, or his Allow, titled `Push untested <branch> in
+	/// <name>?`, lets it through. Refusing is an `Error::User` with the reason. The answer is what the push can do.
+	async fn door(
+		&self,
+		request: &PushRequest,
+		project: &Project,
+		pushed: &PushedRef,
+		trunk: Option<&str>,
+	) -> Result<Option<Surface>> {
 		let c = &self.ctx;
 		let thread = self.thread_of(request);
+		let surface = Box::pin(self.surface(request, pushed, trunk)).await;
+		if let Some(said) = surface.as_ref().and_then(|surface| surface.secret_refusal("not pushed")) {
+			let task = thread.as_ref().and_then(|thread| thread.with(|t| t.task.as_ref().map(|task| task.id.clone())));
+			let tree = git_out(&request.dir, &["rev-parse", &format!("{}^{{tree}}", pushed.local)]).await?;
+			let about = About { project: &project.id, thread: task.as_deref() };
+			return Err(refuse_secret(c, Leaving::Push, about, &tree.unwrap_or_default(), said));
+		}
 		let tested = c.review.tested_at(&request.dir, project, thread.as_ref(), &pushed.local).await?;
 		let task = thread.as_ref().and_then(|thread| thread.with(|t| t.task.as_ref().map(|task| task.id.clone())));
 		let (branch, sha) = (branch_name(pushed), pushed.local.chars().take(7).collect::<String>());
@@ -199,12 +239,16 @@ impl PushGate {
 						"not pushed: {branch} at {sha} has no passing check on record. Check that commit out clean and push again; Jocasta runs the checks at the push."
 					),
 				};
-				let detail = format!(
+				let mut detail = format!(
 					"{} asks to push {branch} ({sha}) of {} ({}) without a passing check on record.\n{said}",
 					self.who(request.pane_key.as_deref()),
 					project.name,
 					without_credentials(&request.remote)
 				);
+				for line in surface.as_ref().map(Surface::lines).unwrap_or_default() {
+					detail.push('\n');
+					detail.push_str(&line);
+				}
 				Refusal {
 					ask: Confirmation { message: format!("Push untested {branch} in {}?", project.name), detail },
 					said,
@@ -212,16 +256,16 @@ impl PushGate {
 				}
 			})
 			.await?;
-		Ok(())
+		Ok(surface)
 	}
 
 	/// What `projects.yaml` says about the repo, else his answer to the question it asks.
 	async fn decide(
 		&self,
 		request: &PushRequest,
-		repo: &Path,
-		name: &str,
+		(repo, name): (&Path, &str),
 		updated: &[&PushedRef],
+		can_do: &[String],
 	) -> Result<PushAnswer> {
 		let file = projects_file();
 		let wanted = path_key(repo);
@@ -233,13 +277,19 @@ impl PushGate {
 		match known {
 			Some(entry) if entry.way == PushWay::Direct => Ok(PushAnswer { allow: true, reason: None }),
 			Some(entry) => Ok(refuse(takes_pull_requests(name, updated, &file.display().to_string(), entry.line))),
-			None => self.ask(request, repo, name, updated).await,
+			None => self.ask(request, (repo, name), updated, can_do).await,
 		}
 	}
 
 	/// Asks him once for `repo` (0613) and keeps his Allow or Deny; no answer, or any end that isn't his Deny, keeps
 	/// nothing.
-	async fn ask(&self, request: &PushRequest, repo: &Path, name: &str, updated: &[&PushedRef]) -> Result<PushAnswer> {
+	async fn ask(
+		&self,
+		request: &PushRequest,
+		(repo, name): (&Path, &str),
+		updated: &[&PushedRef],
+		can_do: &[String],
+	) -> Result<PushAnswer> {
 		let file = projects_file();
 		let shown = file.display();
 		let mut lines = vec![format!(
@@ -249,6 +299,7 @@ impl PushGate {
 			without_credentials(&request.remote)
 		)];
 		lines.extend(self.commit_lines(&request.dir, updated).await?);
+		lines.extend(can_do.iter().cloned());
 		lines.push(format!(
 			"Allow: {name} takes pushes straight to its protected branches from now on, unasked. Deny: it takes pull requests instead. Either is kept in {shown}."
 		));

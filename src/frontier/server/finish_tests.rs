@@ -1200,3 +1200,105 @@ async fn his_finish_key_meets_the_door_too_a_failing_tree_asks_him_even_though_t
 	assert_eq!(asked.lock().unwrap().len(), 1);
 	w.assert_in_place();
 }
+
+// ---- the proof card at the doors (0727) ----
+
+/// Commits `files` in the thread's worktree.
+fn commit_files(w: &World, files: &[(&str, &str)]) {
+	for (file, text) in files {
+		let path = w.path.join(file);
+		fs::create_dir_all(path.parent().unwrap()).unwrap();
+		fs::write(path, text).unwrap();
+	}
+	sh(&w.path, &["add", "."]);
+	sh(&w.path, &["commit", "-q", "-m", "Add files"]);
+}
+
+#[tokio::test]
+async fn a_secret_in_the_diff_refuses_a_merge_and_a_pr_before_the_checks_with_no_box_and_no_override_0727() {
+	let asked = Arc::new(Mutex::new(Vec::new()));
+	let (w, dir) = door_world(0, true, &asked);
+	let key = format!("AKI{}", "AIOSFODNN7EXAMPLE");
+	commit_files(&w, &[("notes.txt", "one\n"), ("leak.txt", &format!("key = {key}\n"))]);
+	let tree = sh(&w.path, &["rev-parse", "HEAD^{tree}"]);
+	let said = w.refused("merge").await;
+	assert_eq!(said, "Finish: a secret is in the diff (leak.txt:1). Remove it and commit again.");
+	assert!(w.refused("pr").await.starts_with("Finish: a secret is in the diff (leak.txt:1)."));
+	assert!(asked.lock().unwrap().is_empty(), "no Allow box, not even for his Allow");
+	assert_eq!(verify_runs(&dir), 0, "before the checks");
+	assert_eq!(door_lines(), [pair("merge", "secret"), pair("pr", "secret")]);
+	let journal = fs::read_to_string(crate::shared::paths::data_dir().join("journal.jsonl")).unwrap();
+	assert!(journal.contains(&tree) && !journal.contains(&key), "the tree is named, the value never");
+	// His own Finish key meets it too.
+	let by_key = w.t.ctx.finisher.finish(&w.thread, "merge", Door::Key).await.unwrap_err().to_string();
+	assert_eq!(by_key, said);
+	w.assert_in_place();
+	// Removing it and committing again opens the door.
+	commit_files(&w, &[("leak.txt", "clean\n")]);
+	w.finish("merge").await.unwrap();
+}
+
+#[tokio::test]
+async fn what_the_change_can_do_joins_the_finish_box_0727() {
+	let asked = Arc::new(Mutex::new(Vec::new()));
+	let (w, _dir) = door_world(0, true, &asked);
+	commit_files(&w, &[("AGENTS.md", "Do things.\n"), (".github/workflows/ci.yml", "on: push\n")]);
+	w.finish("merge").await.unwrap();
+	let asks = asked.lock().unwrap().clone();
+	assert_eq!(asks.len(), 1);
+	assert!(
+		asks[0].detail.contains(
+			"\nWhat this change can do:\nInstructions for agents: AGENTS.md\nRuns on its own: .github/workflows/ci.yml\nChecks changed: .github/workflows/ci.yml"
+		),
+		"{}",
+		asks[0].detail
+	);
+}
+
+#[tokio::test]
+async fn an_empty_surface_adds_nothing_to_the_finish_box_0727() {
+	let quiet = Arc::new(Mutex::new(Vec::new()));
+	let (w, _dir) = door_world(0, true, &quiet);
+	w.one_commit();
+	w.finish("merge").await.unwrap();
+	assert!(!quiet.lock().unwrap()[0].detail.contains("What this change can do"));
+}
+
+#[tokio::test]
+async fn a_thread_brief_has_what_this_change_can_do_one_row_per_group_or_the_line_that_says_none_0727() {
+	use crate::frontier::brief::model::Section;
+	use crate::frontier::server::thread_brief::{BriefExtras, brief_id, refresh};
+	let w = world(standard);
+	w.one_commit();
+	let id = refresh(&w.t.ctx, &w.thread, &BriefExtras::default()).await.unwrap();
+	assert_eq!(Some(id.clone()), brief_id(&w.thread.get()));
+	let quiet = crate::frontier::brief::store::load(&id).unwrap();
+	let section = quiet.sections.iter().find(|section| section.type_name() == "text").expect("the none line");
+	assert_eq!(
+		*section,
+		Section::Text {
+			heading: Some("What this change can do".to_owned()),
+			body: "Nothing that instructs agents, runs on its own, adds dependencies or holds a secret.".to_owned(),
+		}
+	);
+	commit_files(&w, &[("CLAUDE.md", "Do things.\n"), ("mise.toml", "[tasks.verify]\nrun = \"true\"\n")]);
+	let id = refresh(&w.t.ctx, &w.thread, &BriefExtras::default()).await.unwrap();
+	let brief = crate::frontier::brief::store::load(&id).unwrap();
+	let rows = brief
+		.sections
+		.iter()
+		.find_map(|section| match section {
+			Section::Facts { heading, rows } if heading.as_deref() == Some("What this change can do") => Some(rows),
+			_ => None,
+		})
+		.expect("the rows");
+	let said: Vec<(&str, &str)> = rows.iter().map(|row| (row.label.as_str(), row.value.as_str())).collect();
+	assert_eq!(
+		said,
+		[
+			("Instructions for agents", "CLAUDE.md"),
+			("Runs on its own", "mise.toml"),
+			("Checks changed", "mise.toml (verify)"),
+		]
+	);
+}
