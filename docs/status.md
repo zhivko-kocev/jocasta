@@ -178,7 +178,9 @@ The device file (2026-12-01, record 0748): `~/.jocasta/agent/platform.json`, wri
 
 Journal pointers (2026-12-01, record 0749): a thread's journal lines carry `session` and `offset` into its omp session file; new kinds `plan_rejected` and `waited {ms, for}` (plan, question, allow, review) when he answers; the weekly page gains `Top cause` and `Waited on you, median`.
 
-Next: sleep and freeze (0743), quota (0744), the contract block (0746), the merge train (0751), review by risk and mutants (0752, 0753), the bets file (0754), the credential broker (0758), the driver spike M3, and the rest of the approved plan of 2026-12-01.
+Quota-aware admission (2026-12-01, record 0744): while every account's 5-hour window is at `threads.quotaHoldAt` (0.85) or more, a heavy start waits for quota; `thread_start` takes `priority` (`now`, `whenever`; `--whenever`), `now` starts first, and the pressure sleep takes `whenever` threads first. The waits share one enum, `pending::Hold`. Open for him: the pressure sleep only reorders threads it could already put to sleep (reported ones), so `whenever` changes little there unless an idle unreported `whenever` thread may also be slept.
+
+Next: sleep and freeze (0743), the contract block (0746), the merge train (0751), review by risk and mutants (0752, 0753), the bets file (0754), the credential broker (0758), the driver spike M3, and the rest of the approved plan of 2026-12-01.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

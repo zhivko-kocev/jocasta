@@ -681,7 +681,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0673](0673-scheduled-threads.md) | Scheduled threads | product | v1 | HUD round | 2026-11-23 |  |
 | [0674](0674-the-lightweight-program-and-its-order.md) | The lightweight program, its order and its footprint budget | product, process | v1 | lightweight program | 2026-11-24 | 0689, 0720 |
 | [0675](0675-the-bridge-one-extension-one-pipe.md) | The bridge: one omp extension and one local pipe | product | v1 | lightweight program | 2026-11-24 | 0683, 0702 |
-| [0676](0676-process-diet.md) | Process diet: panes start on demand and sleep; a footprint that only goes down | product | v1 | lightweight program | 2026-11-24 | 0689 |
+| [0676](0676-process-diet.md) | Process diet: panes start on demand and sleep; a footprint that only goes down | product | v1 | lightweight program | 2026-11-24 | 0689, 0744 |
 | [0677](0677-deterministic-loops.md) | Deterministic validation loops | product | v1 | lightweight program | 2026-11-24 | 0726 |
 | [0678](0678-briefs-as-html-pages.md) | Briefs: animated HTML pages served on loopback | product | v1 | lightweight program | 2026-11-24 | 0698, 0699, 0706, 0707, 0710, 0712, 0713, 0721, 0727, 0733, 0735, 0737, 0745 |
 | [0679](0679-whiteboard-and-hunk-removed.md) | Whiteboard and hunk removed; `show` draws a brief | product | v1 | lightweight program | 2026-11-24 | 0714 |
@@ -692,7 +692,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0684](0684-harness-contract-and-omp2-preparation.md) | Harness contract: omp's own screen, capabilities, no adapter layer | product | v1 | lightweight program | 2026-11-24 | 0740 |
 | [0685](0685-stage-setting-facts-and-precheck.md) | Stage setting: a facts block by code and the full check ahead of time | product | v1 | lightweight program | 2026-11-24 | 0734 |
 | [0686](0686-circuit-breakers.md) | Circuit breakers: loop cap, cost cap, pressure sleep, stop-all | product | v1 | lightweight program | 2026-11-24 |  |
-| [0687](0687-thread-dependencies-and-running-limit.md) | Thread dependencies (`after`) and a running limit of 4 | product | v1 | lightweight program | 2026-11-24 |  |
+| [0687](0687-thread-dependencies-and-running-limit.md) | Thread dependencies (`after`) and a running limit of 4 | product | v1 | lightweight program | 2026-11-24 | 0744 |
 | [0688](0688-the-journal.md) | The journal: one append-only file of events | product | v1 | lightweight program | 2026-11-24 | 0735, 0749 |
 | [0689](0689-sleeping-panes-in-process-and-footprint-count.md) | Sleeping panes drawn by the shell; the footprint counts Jocasta's own processes | product | v1 | lightweight program | 2026-11-25 |  |
 | [0690](0690-omp-19-2-0-pinned.md) | omp 19.2.0 is the pinned omp | product, benchmark | v1 | lightweight program | 2026-11-26 | 0693 |
@@ -750,3 +750,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0745](0745-human-md.md) | HUMAN.md: what he wants agents to know about him | product, file format | v1 | 0.3 program, part six | 2026-12-01 |  |
 | [0748](0748-the-device-file.md) | The device file | product, seam, file format, security | v1 | 0.3 program, part seven | 2026-12-01 |  |
 | [0749](0749-journal-pointers.md) | Journal pointers: the session behind a line, and the time he made a thread wait | product, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
+| [0744](0744-quota-aware-admission.md) | Quota-aware admission and a start's priority | product, seam | v1 | 0.3 program, part five | 2026-12-01 |  |

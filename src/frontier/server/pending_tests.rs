@@ -1,18 +1,22 @@
 //! Thread dependencies and the running limit (0687): a start with `after` or over `threads.maxRunning` creates nothing and
-//! is stored; it starts by code, from trunk as it is then, once its parents are in trunk and there is room.
+//! is stored; it starts by code, from trunk as it is then, once its parents are in trunk and there is room. A heavy start
+//! waits while every account's 5h window is at `threads.quotaHoldAt`, and `now` starts go before `whenever` ones (0744).
 
 use std::fs;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
 
+use crate::frontier::protocol::{QuotaAccount, QuotaSpan, QuotaWindow};
+use crate::frontier::server::day::DayOptions;
 use crate::frontier::server::helpers::{
 	TestServer, ThreadOptions, boss_pane, call, commit_in, demo_project, sh, start_thread, until, with_server,
 };
-use crate::frontier::server::pending::{After, Pending, PendingArgs};
+use crate::frontier::server::pending::{After, Hold, Pending, PendingArgs, quota_hold};
 use crate::frontier::server::server::ServerOptions;
 use crate::frontier::server::surface::AgentState;
-use crate::shared::paths::{data_dir, project_dir};
+use crate::shared::paths::{config_dir, data_dir, project_dir};
 use crate::shared::projects::Project;
 use crate::shared::testing::temp_jocasta;
 
@@ -71,6 +75,7 @@ fn pending(blocked: bool, after: Vec<After>) -> Pending {
 			door: "boss".to_owned(),
 			start_at: None,
 			pr: None,
+			priority: Default::default(),
 		},
 		after,
 		queued_at_ms: 0,
@@ -243,6 +248,144 @@ async fn a_parent_that_is_stopped_blocks_what_waits_for_it_and_he_hears_it_once(
 		assert!(!pending_file(&project).exists());
 		let unknown = call(&server, "thread_stop", &json!({ "thread": "Follow up" })).await;
 		assert_eq!(unknown.text, "no thread Follow up.");
+	})
+	.await;
+}
+
+// ---- quota-aware admission and priority (0744) ----
+
+fn account(name: &str, five_h: Option<f64>) -> QuotaAccount {
+	let window = |used| QuotaWindow { window: QuotaSpan::FiveHours, used, resets_at: None };
+	QuotaAccount { name: name.to_owned(), five_h: five_h.map(window), seven_d: None }
+}
+
+#[test]
+fn the_quota_holds_only_while_every_accounts_5h_window_is_at_the_hold_and_0_is_off() {
+	let held = Some(Hold::Quota { percent: 85 });
+	assert_eq!(quota_hold(&[account("ab*", Some(0.85)), account("cd*", Some(1.2))], 0.85), held);
+	assert_eq!(quota_hold(&[account("ab*", Some(0.9)), account("cd*", Some(0.84))], 0.85), None, "one has room");
+	assert_eq!(quota_hold(&[account("ab*", Some(0.9)), account("cd*", None)], 0.85), None, "one is unknown");
+	assert_eq!(quota_hold(&[], 0.85), None, "nothing read yet");
+	assert_eq!(quota_hold(&[account("ab*", Some(1.0))], 0.0), None, "0 is off");
+	assert_eq!(
+		Hold::Quota { percent: 85 }.line("Migrate"),
+		"Migrate waits for quota: every account's 5h window is at 85% or more"
+	);
+}
+
+/// `omp usage --json` with two accounts whose 5h windows are used this much.
+fn usage(first: f64, second: f64) -> String {
+	let report = |email: &str, used: f64| {
+		json!({
+			"provider": "anthropic",
+			"metadata": { "email": email },
+			"limits": [{ "id": "anthropic:5h", "window": { "id": "5h" }, "amount": { "usedFraction": used } }],
+		})
+	};
+	json!({ "reports": [report("ab*", first), report("cd*", second)] }).to_string()
+}
+
+/// A server whose `omp usage --json` answers what `cell` holds; nothing polls it but the test.
+fn quota_options(cell: &Arc<Mutex<String>>) -> ServerOptions {
+	let seen = Arc::clone(cell);
+	let day = DayOptions {
+		pollers: Some(false),
+		usage: Some(Arc::new(move || {
+			let text = seen.lock().unwrap().clone();
+			Box::pin(async move { Ok(text) })
+		})),
+		..DayOptions::default()
+	};
+	ServerOptions { day: Some(day), ..wait_options() }
+}
+
+fn journal_line(kind: &str) -> Value {
+	fs::read_to_string(data_dir().join("journal.jsonl"))
+		.unwrap_or_default()
+		.lines()
+		.filter_map(|line| serde_json::from_str::<Value>(line).ok())
+		.find(|line| line["kind"] == kind)
+		.unwrap_or_else(|| panic!("no {kind} line"))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_heavy_start_waits_for_quota_while_every_window_is_at_the_hold_other_starts_go_and_it_starts_once_one_falls()
+{
+	let j = temp_jocasta();
+	let project = demo_project(j.root(), "demo").await;
+	let cell = Arc::new(Mutex::new(usage(0.9, 0.85)));
+	with_server(quota_options(&cell), |server| async move {
+		let ctx = server.service.context().clone();
+		ctx.day.read_quota().await;
+		let heavy = json!({ "project": "demo", "title": "Migrate", "brief": "Do more.", "heavy": true });
+		let reply = call(&server, "thread_start", &heavy).await;
+		assert_eq!(reply.is_error, None, "{}", reply.text);
+		let line = "Migrate waits for quota: every account's 5h window is at 85% or more";
+		assert_eq!(reply.text, format!("Queued: {line}; it starts when one falls under it."));
+		assert!(server.herdr.of("createWorktree").is_empty());
+		assert_eq!(ctx.pending.rows(), [line]);
+		assert_eq!(journal_line("queued")["reason"], "quota");
+		let args = json!({ "thread": "Migrate" });
+		let why = server.service.cli_call("thread why", args.as_object().unwrap()).await;
+		assert!(why.text.starts_with(&format!("demo/Migrate: queued\n{}\nTo move it: ", &line[8..])), "{}", why.text);
+
+		// A start that isn't heavy goes, and the tick leaves the heavy one waiting.
+		start_thread(&server, ThreadOptions { title: Some("Light"), ..ThreadOptions::default() }).await;
+		ctx.pending.tick().await;
+		assert!(ctx.threads.find("Migrate").is_err(), "still held");
+
+		*cell.lock().unwrap() = usage(0.9, 0.5);
+		ctx.day.read_quota().await;
+		server.herdr.state().omp_up_on_create = Some(AgentState::Idle);
+		ctx.pending.tick().await;
+		until(|| ctx.threads.find("Migrate").is_ok()).await;
+		until(|| !pending_file(&project).exists()).await;
+	})
+	.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_quota_hold_of_0_never_holds_a_heavy_start() {
+	let j = temp_jocasta();
+	demo_project(j.root(), "demo").await;
+	fs::write(config_dir().join("jocasta.yaml"), "threads:\n  quotaHoldAt: 0\n").unwrap();
+	let cell = Arc::new(Mutex::new(usage(1.0, 1.0)));
+	with_server(quota_options(&cell), |server| async move {
+		server.service.context().day.read_quota().await;
+		let started = start_thread(&server, ThreadOptions { heavy: Some(true), ..ThreadOptions::default() }).await;
+		assert!(started.reply.starts_with("Started"), "{}", started.reply);
+		assert_eq!(server.herdr.of("createWorktree").len(), 1);
+	})
+	.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_waiting_now_start_goes_before_an_older_whenever_one() {
+	let j = temp_jocasta();
+	let project = demo_project(j.root(), "demo").await;
+	fs::write(config_dir().join("jocasta.yaml"), "threads:\n  maxRunning: 1\n").unwrap();
+	with_server(wait_options(), |server| async move {
+		let first = start_thread(&server, ThreadOptions::default()).await;
+		let later = json!({ "project": "demo", "title": "Later", "brief": "Tidy.", "priority": "whenever" });
+		assert!(call(&server, "thread_start", &later).await.text.starts_with("Queued: Later"));
+		let sooner = json!({ "project": "demo", "title": "Sooner", "brief": "Fix." });
+		assert!(call(&server, "thread_start", &sooner).await.text.starts_with("Queued: Sooner"));
+		let stored = read_json(&pending_file(&project));
+		assert_eq!(
+			(stored[0]["args"]["priority"].clone(), stored[1]["args"].get("priority")),
+			(json!("whenever"), None)
+		);
+		let bad = json!({ "project": "demo", "title": "Odd", "brief": "Odd.", "priority": "soon" });
+		let refused = call(&server, "thread_start", &bad).await;
+		assert_eq!((refused.is_error, refused.text.ends_with("priority is now or whenever.")), (Some(true), true));
+
+		let ctx = server.service.context().clone();
+		server.herdr.state().omp_up_on_create = Some(AgentState::Idle);
+		ctx.sleep.sleep(&first.pane_id).await.unwrap();
+		until(|| ctx.threads.find("Sooner").is_ok() && ctx.pending.list(None).len() == 1).await;
+		ctx.pending.tick().await;
+		assert!(ctx.threads.find("Later").is_err(), "one room, and the now start took it");
+		assert_eq!(ctx.pending.list(None)[0].title, "Later");
 	})
 	.await;
 }

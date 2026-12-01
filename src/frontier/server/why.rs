@@ -2,7 +2,7 @@
 //! what moves it, from what the service already holds. No model and no Allow.
 
 use crate::frontier::server::context::ServiceContext;
-use crate::frontier::server::pending::{Pending, running_threads};
+use crate::frontier::server::pending::{Hold, Pending, running_threads, start_hold};
 use crate::frontier::server::thread::{Thread, phase, subject};
 use crate::shared::errors::Result;
 use crate::shared::settings::read_max_running;
@@ -20,6 +20,8 @@ pub enum Wait {
 	Parents(Vec<String>),
 	/// A waiting start that failed to start, or whose parent was stopped or closed unmerged.
 	Blocked,
+	/// A waiting start with room and its `after` met that a hold keeps (0744): `waits for quota: …`.
+	Held(Hold),
 	/// A waiting start with nothing left to wait on but room under `threads.maxRunning` (0 = no limit).
 	Room { running: usize, most: u64 },
 	/// Its pane sleeps (0676).
@@ -48,16 +50,19 @@ pub fn thread_wait(t: &Thread, asleep: bool) -> Wait {
 	}
 }
 
-/// Why a waiting start waits, with `running` threads and at most `most` (0 = no limit).
-pub fn pending_wait(pending: &Pending, running: usize, most: u64) -> Wait {
+/// Why a waiting start waits, with `running` threads, at most `most` (0 = no limit) and the hold on a start of its kind
+/// now (0744).
+pub fn pending_wait(pending: &Pending, running: usize, most: u64, hold: Option<Hold>) -> Wait {
 	if pending.blocked {
 		return Wait::Blocked;
 	}
 	let unmet = pending.unmet();
-	if unmet.is_empty() {
-		Wait::Room { running, most }
-	} else {
-		Wait::Parents(unmet.into_iter().map(str::to_owned).collect())
+	if !unmet.is_empty() {
+		return Wait::Parents(unmet.into_iter().map(str::to_owned).collect());
+	}
+	match hold {
+		Some(hold) => Wait::Held(hold),
+		None => Wait::Room { running, most },
 	}
 }
 
@@ -98,6 +103,11 @@ fn reason_and_move(wait: &Wait, thread: &str) -> (String, String) {
 			"finish or stop a running thread (jocasta thread finish|stop <thread>), or raise threads.maxRunning"
 				.to_owned(),
 		),
+		Wait::Held(hold @ Hold::Quota { .. }) => (
+			hold.why(),
+			"wait for an account's 5h window to fall under it, or raise threads.quotaHoldAt (0 turns the hold off)"
+				.to_owned(),
+		),
 		Wait::Asleep => ("asleep".to_owned(), format!("a key in its tab, or {send}")),
 		Wait::Plan => ("awaiting your plan approval".to_owned(), "approve or reject the plan in its pane".to_owned()),
 		Wait::Answer => ("awaiting your answer".to_owned(), "answer its question in its pane".to_owned()),
@@ -131,7 +141,7 @@ pub fn thread_why(c: &ServiceContext, wanted: &str) -> Result<String> {
 		}
 		Err(error) => {
 			let pending = c.pending.find(wanted).ok_or(error)?;
-			let wait = pending_wait(&pending, running_threads(c), read_max_running());
+			let wait = pending_wait(&pending, running_threads(c), read_max_running(), start_hold(c, &pending.args));
 			let name = format!("{}/{}", pending.args.project, pending.title);
 			Ok(why_text(&name, pending_phase(&wait), &wait, &pending.title))
 		}

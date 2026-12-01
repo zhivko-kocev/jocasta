@@ -1,7 +1,9 @@
 //! Threads that wait (0687): a `thread_start` with `after`, or one made while `threads.maxRunning` threads already run,
 //! creates nothing. Its checked arguments are stored as a [`Pending`] in `<data>/projects/<pid>/pending.json`, and
 //! [`PendingQueue::tick`] starts it through the normal start once every `after` is in trunk and there is room: no turn
-//! of the boss, and its branch is cut from trunk as it is then.
+//! of the boss, and its branch is cut from trunk as it is then. A [`Hold`] keeps a start waiting beyond that (0744: a
+//! heavy start while every account's 5h window is at `threads.quotaHoldAt`), and `now` starts go before `whenever`
+//! ones.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -9,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::sync::Mutex as AsyncMutex;
 
-use crate::frontier::protocol::{PrCi, ToastPriority};
+use crate::frontier::protocol::{PrCi, QuotaAccount, ToastPriority};
 use crate::frontier::server::context::{Link, ServiceContext};
 use crate::frontier::server::journal::About;
 use crate::frontier::server::pr_review::PrTarget;
@@ -20,10 +22,77 @@ use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::write_atomically;
 use crate::shared::log::{LogLevel, log};
 use crate::shared::paths::{data_dir, project_dir};
-use crate::shared::settings::read_max_running;
+use crate::shared::settings::{read_max_running, read_quota_hold_at};
 
 /// The file in a project's folder.
 const PENDING_FILE: &str = "pending.json";
+
+/// When a start is wanted (0744): every waiting `now` start goes before a `whenever` one, each in the order queued, and
+/// under memory pressure a `whenever` thread is put to sleep first.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Priority {
+	#[default]
+	Now,
+	Whenever,
+}
+
+impl Priority {
+	/// Whether it is the default, `now` (a stored start leaves it out).
+	pub fn is_now(&self) -> bool {
+		*self == Self::Now
+	}
+}
+
+/// Why a start with room, whose `after` are all met, still waits (0744). Each reason has its one line; the later
+/// holds (closing time, a spent budget, the night shift) join this enum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hold {
+	/// Every account's 5h window is at `threads.quotaHoldAt` (as a whole percent) or more: a heavy start waits.
+	Quota { percent: u32 },
+}
+
+impl Hold {
+	/// What it waits for, as `jocasta why` says it: `waits for quota: every account's 5h window is at 85% or more`.
+	pub fn why(self) -> String {
+		match self {
+			Self::Quota { percent } => format!("waits for quota: every account's 5h window is at {percent}% or more"),
+		}
+	}
+
+	/// The line `today` and the board list: `<title> waits for quota: …`.
+	pub fn line(self, title: &str) -> String {
+		format!("{title} {}", self.why())
+	}
+
+	/// The `reason` of its `queued` journal line.
+	pub fn reason(self) -> &'static str {
+		match self {
+			Self::Quota { .. } => "quota",
+		}
+	}
+}
+
+/// The quota hold (0744): every account's 5h window at `hold_at` or more; none at 0, with no account read, or when an
+/// account's 5h window is unknown or under it.
+pub fn quota_hold(accounts: &[QuotaAccount], hold_at: f64) -> Option<Hold> {
+	let held = hold_at > 0.0
+		&& !accounts.is_empty()
+		&& accounts.iter().all(|account| account.five_h.as_ref().is_some_and(|window| window.used >= hold_at));
+	// `hold_at` is a fraction from 0 to 1 (the setting's rule), so the percent fits.
+	#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+	held.then(|| Hold::Quota { percent: (hold_at * 100.0).round() as u32 })
+}
+
+/// What holds a heavy start now: the quota, as the HUD's last `omp usage` read has the accounts (0669).
+pub fn heavy_hold(c: &ServiceContext) -> Option<Hold> {
+	quota_hold(&c.day.quota_accounts().0, read_quota_hold_at())
+}
+
+/// What holds this start now (0744): a heavy one waits for quota.
+pub fn start_hold(c: &ServiceContext, args: &PendingArgs) -> Option<Hold> {
+	if args.heavy { heavy_hold(c) } else { None }
+}
 
 /// One thing a pending start waits for: a thread (its task id) or another pending start (its id, until it starts).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,6 +128,9 @@ pub struct PendingArgs {
 	/// The pull request of a review thread that waits (0680).
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub pr: Option<PrTarget>,
+	/// `now` or `whenever` (0744); absent is `now`.
+	#[serde(default, skip_serializing_if = "Priority::is_now")]
+	pub priority: Priority,
 }
 
 /// A thread start that waits.
@@ -184,9 +256,17 @@ impl PendingQueue {
 		self.st().items.iter().filter(|item| project_id.is_none_or(|id| item.project_id == id)).cloned().collect()
 	}
 
-	/// What `today` lists: each pending start's line.
+	/// What `today` and the board list: each pending start's line, or its hold's when only a hold keeps it (0744).
 	pub fn rows(&self) -> Vec<String> {
-		self.st().items.iter().map(Pending::line).collect()
+		let quota = heavy_hold(&self.link.ctx());
+		self.st()
+			.items
+			.iter()
+			.map(|item| match quota.filter(|_| item.args.heavy && !item.blocked && item.unmet().is_empty()) {
+				Some(hold) => hold.line(&item.title),
+				None => item.line(),
+			})
+			.collect()
 	}
 
 	/// A pending start by its id or title.
@@ -231,9 +311,11 @@ impl PendingQueue {
 		Ok(found)
 	}
 
-	/// Stores a start that waits, and answers its words: `Waiting: …` for one with `after`, else `Queued: …`.
+	/// Stores a start that waits, and answers its words: `Waiting: …` for one with `after`, else `Queued: …` with the
+	/// hold that keeps it (0744) or the running count. Its `queued` journal line names the hold as its `reason`.
 	pub fn enqueue(&self, project_id: &str, args: PendingArgs, after: Vec<After>, running: usize) -> Result<String> {
 		let c = self.link.ctx();
+		let hold = if after.is_empty() { start_hold(&c, &args) } else { None };
 		let mut st = self.st();
 		let id = loop {
 			let mut bytes = [0_u8; 2];
@@ -243,14 +325,20 @@ impl PendingQueue {
 				break id;
 			}
 		};
-		let said = if after.is_empty() {
-			format!("Queued: {} ({running} running); it starts when one finishes or sleeps.", args.title)
-		} else {
+		let said = if !after.is_empty() {
 			let names: Vec<&str> = after.iter().map(|a| a.name.as_str()).collect();
 			format!("Waiting: {} starts after {}.", args.title, names.join(", "))
+		} else if let Some(hold) = hold {
+			format!("Queued: {}; it starts when one falls under it.", hold.line(&args.title))
+		} else {
+			format!("Queued: {} ({running} running); it starts when one finishes or sleeps.", args.title)
 		};
 		let ids: Vec<&str> = after.iter().map(|a| a.thread.as_str()).collect();
-		c.journal.append("queued", About { project: project_id, thread: Some(&id) }, json!({ "after": ids }));
+		let mut fields = json!({ "after": ids });
+		if let Some(hold) = hold {
+			fields["reason"] = json!(hold.reason());
+		}
+		c.journal.append("queued", About { project: project_id, thread: Some(&id) }, fields);
 		st.items.push(Pending {
 			id,
 			project_id: project_id.to_owned(),
@@ -367,9 +455,9 @@ impl PendingQueue {
 		}
 	}
 
-	/// Starts what may start (0687): while fewer than `threads.maxRunning` threads run, the oldest start that isn't
-	/// blocked and whose `after` are all met goes through the normal start. A start that fails stays, blocked, and he
-	/// hears why.
+	/// Starts what may start (0687): while fewer than `threads.maxRunning` threads run, the oldest `now` start, else the
+	/// oldest `whenever` one (0744), that isn't blocked, isn't held and whose `after` are all met goes through the
+	/// normal start. A start that fails stays, blocked, and he hears why.
 	pub async fn tick(&self) {
 		let c = self.link.ctx();
 		if c.stopping() {
@@ -388,6 +476,7 @@ impl PendingQueue {
 				from_queue: true,
 				start_at: next.args.start_at.clone(),
 				pr: next.args.pr.clone(),
+				priority: next.args.priority,
 			};
 			let args = &next.args;
 			match c.starts.start_with(&args.project, &args.title, &args.brief, options).await {
@@ -409,13 +498,20 @@ impl PendingQueue {
 		}
 	}
 
-	/// The oldest start that may go now, when there is room for it.
+	/// The start that may go now, when there is room for it: the oldest `now` one, else the oldest `whenever` one, that
+	/// isn't blocked, has its `after` met and isn't held (a heavy one waits for quota, 0744).
 	fn next(&self, c: &ServiceContext) -> Option<Pending> {
 		let limit = read_max_running();
 		if limit > 0 && (running_threads(c) + c.starts.starting()) as u64 >= limit {
 			return None;
 		}
-		self.st().items.iter().find(|item| !item.blocked && item.after.iter().all(|a| a.met)).cloned()
+		let quota = heavy_hold(c);
+		self.st()
+			.items
+			.iter()
+			.filter(|item| !item.blocked && item.after.iter().all(|a| a.met) && !(item.args.heavy && quota.is_some()))
+			.min_by_key(|item| !item.args.priority.is_now())
+			.cloned()
 	}
 
 	/// `item` started as the thread with task `task_id`: it leaves the queue, and what waited for it waits for the

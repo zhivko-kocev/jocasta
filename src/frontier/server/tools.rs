@@ -32,7 +32,7 @@ use crate::frontier::server::task_file::{CloseFacts, CloseHow, NewTask, TaskRepo
 use crate::frontier::server::thread::{ThreadRef, subject};
 use crate::frontier::server::thread_brief;
 use crate::frontier::server::thread_lifecycle::Awaiting;
-use crate::frontier::server::thread_start::{StartOptions, after_of, budget_of, done_when_of, heavy_of};
+use crate::frontier::server::thread_start::{StartOptions, after_of, budget_of, done_when_of, heavy_of, priority_of};
 use crate::frontier::server::turns;
 use crate::frontier::server::why::thread_why;
 use crate::frontier::server::wording::{Door, asker, asks, branch_slug, brief_title, person, quoted};
@@ -399,7 +399,8 @@ impl Tools {
 		let heavy = heavy_of(args.values.get("heavy"), door)?;
 		let budget = budget_of(args.values.get("budget"), door)?;
 		let after = after_of(args.values.get("after"), door)?;
-		let options = StartOptions { door, done_when, heavy, budget, after, ..StartOptions::new(door) };
+		let priority = priority_of(args.values.get("priority"), door)?;
+		let options = StartOptions { door, done_when, heavy, budget, after, priority, ..StartOptions::new(door) };
 		let started = self.c.starts.start_with(&project, &title, &brief, options).await?;
 		Ok(started.text)
 	}

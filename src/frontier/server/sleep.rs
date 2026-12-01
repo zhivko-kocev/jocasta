@@ -15,6 +15,7 @@ use futures_util::future::join_all;
 use crate::frontier::server::context::{Link, ServiceContext};
 use crate::frontier::server::journal::About;
 use crate::frontier::server::pane_launch::Respawn;
+use crate::frontier::server::pending::Priority;
 use crate::frontier::server::surface::{PaneInfo, SurfaceSnapshot};
 use crate::frontier::server::thread::{Phase, ThreadRef, subject};
 use crate::shared::clock::now_ms;
@@ -59,6 +60,8 @@ struct Candidate {
 	/// A thread that has reported and awaits his review sleeps at once, not after the idle minutes.
 	at_once: bool,
 	focused: bool,
+	/// A thread started `whenever` (0744): memory pressure puts it to sleep before any other.
+	whenever: bool,
 }
 
 /// Puts panes to sleep and wakes them (0676); the panes under way are `busy`.
@@ -97,9 +100,9 @@ impl PaneSleeps {
 
 	/// The sleep rule, on the refresh tick (0676): project panes idle for `service.paneIdleMinutes` sleep; a thread
 	/// that has reported sleeps at once; and while the machine's free memory is under `checks.memoryReserveGb` one more
-	/// idle pane, the longest idle, sleeps per tick. The boss never sleeps, an omp at work is never ended, and neither is
-	/// the pane he has focused (he may be reading it, or typing a prompt omp hasn't been sent): a thread that reported
-	/// sleeps once he looks elsewhere.
+	/// idle pane sleeps per tick: a `whenever` thread's first (0744), else the longest idle. The boss never sleeps, an
+	/// omp at work is never ended, and neither is the pane he has focused (he may be reading it, or typing a prompt omp
+	/// hasn't been sent): a thread that reported sleeps once he looks elsewhere.
 	pub async fn tick(&self, snapshot: &SurfaceSnapshot) -> Result<()> {
 		let c = self.link.ctx();
 		if c.stopping() {
@@ -139,7 +142,7 @@ impl PaneSleeps {
 		let squeezed = candidates
 			.iter()
 			.filter(|candidate| !candidate.focused && !due.contains(&candidate.pane_id))
-			.min_by_key(|candidate| candidate.idle_since);
+			.min_by_key(|candidate| (!candidate.whenever, candidate.idle_since));
 		if let Some(candidate) = squeezed {
 			self.sleep(&candidate.pane_id).await?;
 		}
@@ -171,13 +174,14 @@ impl PaneSleeps {
 			return Ok(None);
 		}
 		let Some(idle_since) = self.idle_since(c, pane_id) else { return Ok(None) };
-		let at_once = match c.threads.get(pane_id) {
+		let (at_once, whenever) = match c.threads.get(pane_id) {
 			Some(thread) => {
-				let (flagged, phase, planning) = thread.with(|t| {
+				let (flagged, phase, planning, whenever) = thread.with(|t| {
 					(
 						t.sleep_when_idle,
 						t.phase,
 						t.plan.as_ref().is_some_and(|p| p.awaiting.as_deref().is_some_and(|text| !text.is_empty())),
+						t.task.as_ref().is_some_and(|task| task.priority == Some(Priority::Whenever)),
 					)
 				});
 				// Its handoff is written (a thread in its Handoff phase counts once the session holds the entry).
@@ -189,17 +193,17 @@ impl PaneSleeps {
 				if !flagged || planning || !handed {
 					return Ok(None);
 				}
-				true
+				(true, whenever)
 			}
 			None => {
 				let Some(cwd) = pane.cwd.as_deref().filter(|cwd| !cwd.as_os_str().is_empty()) else { return Ok(None) };
 				if c.places.project_pane_at(cwd)?.is_none() {
 					return Ok(None);
 				}
-				false
+				(false, false)
 			}
 		};
-		Ok(Some(Candidate { pane_id: pane_id.to_owned(), idle_since, at_once, focused: pane.focused }))
+		Ok(Some(Candidate { pane_id: pane_id.to_owned(), idle_since, at_once, focused: pane.focused, whenever }))
 	}
 
 	/// Where `pane_id` runs (its folder), the words its sleeper shows, and its thread when it is one's.

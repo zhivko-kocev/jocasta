@@ -16,7 +16,7 @@ use crate::frontier::server::day::ScheduleStart;
 use crate::frontier::server::fences::{Spot, outside_by_kind};
 use crate::frontier::server::overlay::ensure_overlay;
 use crate::frontier::server::pane_launch::{THREAD_FLAGS, after_overlay, pane_tail, thread_budget};
-use crate::frontier::server::pending::{After, PendingArgs, door_name, running_threads};
+use crate::frontier::server::pending::{After, PendingArgs, Priority, door_name, heavy_hold, running_threads};
 use crate::frontier::server::pr_review::{self, PrTarget};
 use crate::frontier::server::surface::{AgentState, Env, PaneInfo, Prepare, WorktreeOptions};
 use crate::frontier::server::task_file::{NewTask, TaskRecord, new_task, task_dir};
@@ -85,6 +85,16 @@ pub fn after_of(value: Option<&Value>, door: Door) -> Result<Vec<String>> {
 		.ok_or_else(|| Error::user(format!("{}: after is a list of threads.", start_prefix(door))))
 }
 
+/// `priority` as given (0744): absent, `now` or `whenever`; anything else is a refusal named by the door.
+pub fn priority_of(value: Option<&Value>, door: Door) -> Result<Priority> {
+	let Some(value) = value.filter(|value| !value.is_null()) else { return Ok(Priority::Now) };
+	match value.as_str() {
+		Some("now") => Ok(Priority::Now),
+		Some("whenever") => Ok(Priority::Whenever),
+		_ => Err(Error::user(format!("{}: priority is now or whenever.", start_prefix(door)))),
+	}
+}
+
 /// The shipped guard's rules (0450, 0580), read once: every `done_when` is checked against them before it's stored.
 fn shipped_guard() -> Result<&'static [GuardRule]> {
 	static RULES: OnceLock<Vec<GuardRule>> = OnceLock::new();
@@ -119,7 +129,8 @@ pub struct Started {
 
 /// What a start is given beyond its project, title and brief: the door it came through (the boss's by default), the
 /// commands that must pass (0540), whether the thread is heavy (0590), its cost cap in dollars (0686), the threads and
-/// waiting starts it comes after (0687) and whether it is the queue's own start of one that waited.
+/// waiting starts it comes after (0687), whether it is the queue's own start of one that waited, and its priority
+/// (0744).
 #[derive(Debug, Clone)]
 pub struct StartOptions {
 	pub door: Door,
@@ -132,6 +143,8 @@ pub struct StartOptions {
 	pub start_at: Option<String>,
 	/// The pull request a review thread reviews (0680): the thread starts in phase Review.
 	pub pr: Option<PrTarget>,
+	/// `now` (the default) or `whenever` (0744).
+	pub priority: Priority,
 }
 
 impl StartOptions {
@@ -146,6 +159,7 @@ impl StartOptions {
 			from_queue: false,
 			start_at: None,
 			pr: None,
+			priority: Priority::Now,
 		}
 	}
 }
@@ -202,7 +216,7 @@ impl Drop for Starting<'_> {
 	}
 }
 
-/// What the running limit says of a start.
+/// What the running limit and the holds say of a start.
 enum Admission<'a> {
 	Go(Starting<'a>),
 	/// It waits; this many threads run.
@@ -366,8 +380,9 @@ impl ThreadStarts {
 		if !options.from_queue {
 			self.confirm(&project, &request, prompted).await?;
 		}
-		// With `after`, or with `threads.maxRunning` threads running already, nothing is made: the start waits (0687).
-		let admitted = if options.from_queue { Admission::Go(self.reserve()) } else { self.admit(&after) };
+		// With `after`, a hold (0744), or `threads.maxRunning` threads running already, nothing is made: the start waits
+		// (0687).
+		let admitted = if options.from_queue { Admission::Go(self.reserve()) } else { self.admit(&after, &options) };
 		let slot = match admitted {
 			Admission::Go(slot) => slot,
 			Admission::Wait(running) => {
@@ -381,6 +396,7 @@ impl ThreadStarts {
 					door: door_name(request.door).to_owned(),
 					start_at: options.start_at.clone(),
 					pr: options.pr.clone(),
+					priority: options.priority,
 				};
 				let text = c.pending.enqueue(&project.id, args, after, running)?;
 				return Ok(Started { text, done: true, task_id: None });
@@ -410,6 +426,7 @@ impl ThreadStarts {
 				budget: request.budget,
 				base,
 				pr: options.pr.clone(),
+				priority: (!options.priority.is_now()).then_some(options.priority),
 				..NewTask::default()
 			},
 			None,
@@ -459,14 +476,16 @@ impl ThreadStarts {
 		self.finished_start(&thread, &request, &created, &key).await
 	}
 
-	/// The running limit's say on a start (0687): it waits when it has `after`, or `threads.maxRunning` threads run
+	/// The running limit's and the holds' say on a start (0687, 0744): it waits when it has `after`, when a hold keeps it
+	/// (a heavy start while every account's 5h window is at `threads.quotaHoldAt`), or `threads.maxRunning` threads run
 	/// already (open and not asleep, with the starts under way).
-	fn admit(&self, after: &[After]) -> Admission<'_> {
+	fn admit(&self, after: &[After], options: &StartOptions) -> Admission<'_> {
 		let c = self.link.ctx();
 		let limit = read_max_running();
 		let mut st = self.st();
 		let running = running_threads(&c) + st.starting;
-		if !after.is_empty() || (limit > 0 && running as u64 >= limit) {
+		let held = options.heavy && heavy_hold(&c).is_some();
+		if !after.is_empty() || held || (limit > 0 && running as u64 >= limit) {
 			return Admission::Wait(running);
 		}
 		st.starting += 1;

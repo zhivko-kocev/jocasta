@@ -1,17 +1,18 @@
 //! The seams of plan appendix I as black-box assertions on the built `jocasta` and `jocasta-bench` (0736): every
-//! command, flag, exit code, environment variable and file format the current product has one row in [`SEAMS`], and
-//! each row is asserted here. `test/docs/seams.test.ts` reads the table and fails when a row is not named in appendix I
-//! or when `route.rs`, `bench/main.rs` or a `JOCASTA_*` variable of `src/` has no row. A `live` row is asserted by its
-//! effect in a sandbox; a `presence` row can't be without a window, a pane, a credential, a real install or real spend,
-//! so its note says why and the artefacts (both binaries, the installers, `mise.toml`) must still carry its name.
+//! command, flag, exit code, environment variable, setting and file format the current product has one row in
+//! [`SEAMS`], and each row is asserted here. `test/docs/seams.test.ts` reads the table and fails when a row is not named
+//! in appendix I or when `route.rs`, `bench/main.rs` or a `JOCASTA_*` variable of `src/` has no row. A `live` row is
+//! asserted by its effect in a sandbox; a `presence` row can't be without a window, a pane, a credential, a real install
+//! or real spend, so its note says why and the artefacts (both binaries, the installers, `mise.toml`) must still carry
+//! its name.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-/// `(id, status, note)`: the id is `command:…`, `flag:…`, `exit:N`, `env:…` or `file:…`; the status `live` or
-/// `presence`; the note says why a `presence` row isn't asserted by its effect.
+/// `(id, status, note)`: the id is `command:…`, `flag:…`, `exit:N`, `env:…`, `setting:…` or `file:…`; the status `live`
+/// or `presence`; the note says why a `presence` row isn't asserted by its effect.
 pub const SEAMS: &[(&str, &str, &str)] = &[
 	(
 		"command:jocasta",
@@ -84,6 +85,12 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	("flag:--rule", "live", ""),
 	("flag:--source", "live", ""),
 	("flag:--retire-when", "live", ""),
+	("flag:--whenever", "live", ""),
+	(
+		"setting:threads.quotaHoldAt",
+		"presence",
+		"read by the running service when a start is admitted; its effect needs real accounts' quota; the binary carries the name",
+	),
 	("flag:--window", "presence", "hidden flag of `board`: running it opens the board window"),
 	(
 		"flag:--out",
@@ -635,14 +642,14 @@ fn carried() -> &'static str {
 	})
 }
 
-/// What the artefacts must carry for seam `id`: a flag or variable by its name, a file by its last literal name
-/// (`jocasta-` for `jocasta-YYYY-MM-DD.log`); commands, exit codes and the rest are asserted by their effect.
+/// What the artefacts must carry for seam `id`: a flag, variable or setting by its name, a file by its last literal
+/// name (`jocasta-` for `jocasta-YYYY-MM-DD.log`); commands, exit codes and the rest are asserted by their effect.
 /// A live flag is asserted by its effect: clap keeps its long name without the dashes.
 fn carried_name(id: &str, status: &str) -> Option<String> {
 	let (kind, rest) = id.split_once(':')?;
 	match kind {
 		"flag" if status == "live" => None,
-		"flag" | "env" => Some(rest.to_string()),
+		"flag" | "env" | "setting" => Some(rest.to_string()),
 		"exit" if rest == "4" => Some("JOCASTA_A7_ANTHROPIC_API_KEY".to_string()),
 		"file" => rest.rsplit('/').filter(|part| !part.is_empty()).find_map(file_name),
 		_ => None,
@@ -793,7 +800,7 @@ fn every_live_flag_row_does_what_appendix_i_says() {
 				assert_eq!(out.code, Some(2), "{id}");
 				assert!(out.stderr.contains(flag), "{id}: {}", out.stderr);
 			}
-			flag @ ("--heavy" | "--title" | "--done-when") => {
+			flag @ ("--heavy" | "--title" | "--done-when" | "--whenever") => {
 				let out = sandbox.jocasta(&["thread", "new"]);
 				assert!(out.stderr.contains(flag), "{id}: {}", out.stderr);
 			}

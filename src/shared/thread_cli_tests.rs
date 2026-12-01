@@ -57,6 +57,15 @@ fn thread_and_worktree_words_become_the_services_commands_the_changes_ask_him_05
 			false
 		)
 	);
+	// `--whenever` is a bare flag too: the start's priority (0744).
+	assert_eq!(
+		request(Thread, &["new", "demo", "Tidy it", "--whenever", "--heavy"]),
+		expected(
+			"thread new",
+			json!({ "project": "demo", "brief": "Tidy it", "heavy": true, "priority": "whenever" }),
+			false
+		)
+	);
 	assert_eq!(request(Thread, &["list"]), expected("thread list", json!({}), false));
 	assert_eq!(request(Thread, &["list", "demo"]), expected("thread list", json!({ "project": "demo" }), false));
 	assert_eq!(request(Thread, &["status", "Login"]), expected("thread status", json!({ "thread": "Login" }), false));
@@ -88,6 +97,7 @@ fn thread_and_worktree_words_become_the_services_commands_the_changes_ask_him_05
 		&["new", "demo", "brief", "--heavy", "true"],
 		&["new", "demo", "brief", "--heavy=true"],
 		&["new", "demo", "brief", "--heavy", "--heavy"],
+		&["new", "demo", "brief", "--whenever", "--whenever"],
 		&["list", "a", "b"],
 		&["status"],
 		&["send", "x"],

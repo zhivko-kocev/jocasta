@@ -24,6 +24,7 @@ fn pending(blocked: bool, after: Vec<After>) -> Pending {
 			door: "cli".to_owned(),
 			start_at: None,
 			pr: None,
+			priority: Default::default(),
 		},
 		after,
 		queued_at_ms: 0,
@@ -37,7 +38,7 @@ fn parent(name: &str, met: bool) -> After {
 
 #[test]
 fn a_waiting_start_waits_on_its_unmet_parents_then_for_room_and_a_blocked_one_says_so() {
-	let waits = |item: &Pending| pending_wait(item, 4, 4);
+	let waits = |item: &Pending| pending_wait(item, 4, 4, None);
 	assert_eq!(waits(&pending(false, vec![parent("A", false), parent("B", true)])), Wait::Parents(vec!["A".into()]));
 	assert_eq!(waits(&pending(false, vec![parent("A", true)])), Wait::Room { running: 4, most: 4 });
 	assert_eq!(waits(&pending(true, vec![parent("A", false)])), Wait::Blocked);

@@ -61,6 +61,7 @@ const CHECKS_DEFAULT: &str = "the check queue uses the default memory reserve";
 const COST_DEFAULT: &str = "using the default cost cap, $75 a thread";
 const RUNNING_DEFAULT: &str = "using the default running limit, 4 threads";
 const MEMORY_DEFAULT: &str = "no memory limit on a thread";
+const QUOTA_DEFAULT: &str = "using the default quota hold, 85%";
 const THREADS_DEFAULT: &str = "using the default cost cap and running limit";
 const WEEKLY_OFF: &str = "no project gets the weekly review";
 
@@ -155,6 +156,9 @@ fn rule_of(key: &str) -> Option<KeyRule> {
 			RUNNING_DEFAULT,
 			false,
 		),
+		"threads.quotaHoldAt" => {
+			rule("threads.quotaHoldAt must be a fraction from 0 to 1 (0 = no hold)", QUOTA_DEFAULT, false)
+		}
 		"weekly" => rule("weekly must be a mapping", WEEKLY_OFF, true),
 		"weekly.projects" => rule("weekly.projects must be a list of project names", WEEKLY_OFF, false),
 		_ => return None,
@@ -386,6 +390,10 @@ fn check_threads(value: &Value, faults: &mut Vec<Fault>) {
 				faults.push(fault(&["threads"], name, false));
 			}
 			"maxMemoryGb" => {}
+			"quotaHoldAt" if !value.as_f64().is_some_and(|share| (0.0..=1.0).contains(&share)) => {
+				faults.push(fault(&["threads"], name, false));
+			}
+			"quotaHoldAt" => {}
 			_ => faults.push(fault(&["threads"], name, true)),
 		}
 	}
@@ -650,6 +658,17 @@ pub fn read_max_running() -> u64 {
 		return DEFAULT;
 	}
 	settings.get("threads").and_then(|threads| threads.get("maxRunning")).and_then(Value::as_u64).unwrap_or(DEFAULT)
+}
+
+/// `threads.quotaHoldAt` (0744): the used share of the 5h window at which, on every account, a heavy start waits;
+/// 0.85 when unset or bad, 0 = no hold.
+pub fn read_quota_hold_at() -> f64 {
+	const DEFAULT: f64 = 0.85;
+	let Ok(settings) = read_settings() else { return DEFAULT };
+	if check_settings(&settings, "threads.quotaHoldAt").is_err() {
+		return DEFAULT;
+	}
+	settings.get("threads").and_then(|threads| threads.get("quotaHoldAt")).and_then(Value::as_f64).unwrap_or(DEFAULT)
 }
 
 /// `threads.maxMemoryGb` (0730): the memory a thread's scope may use, in gigabytes; none when unset or bad.
@@ -1140,5 +1159,21 @@ mod tests {
 		assert_eq!(settings_problems().len(), 1);
 		write_settings(&env, "threads:\n  maxMemoryGb: lots\n");
 		assert_eq!(read_max_memory_gb(), None);
+	}
+
+	#[test]
+	fn threads_quota_hold_at_is_0_85_unless_a_fraction_from_0_to_1_and_0_is_no_hold_0744() {
+		let env = temp_jocasta();
+		assert_eq!(read_quota_hold_at(), 0.85);
+		write_settings(&env, "threads:\n  quotaHoldAt: 0.9\n  maxRunning: 2\n");
+		assert_eq!(settings_problems(), Vec::<String>::new());
+		assert_eq!(read_quota_hold_at(), 0.9);
+		write_settings(&env, "threads:\n  quotaHoldAt: 0\n");
+		assert_eq!(read_quota_hold_at(), 0.0);
+		write_settings(&env, "threads:\n  quotaHoldAt: 85\n");
+		assert_eq!(read_quota_hold_at(), 0.85);
+		assert_eq!(settings_problems().len(), 1);
+		write_settings(&env, "threads:\n  quotaHoldAt: most\n");
+		assert_eq!(read_quota_hold_at(), 0.85);
 	}
 }

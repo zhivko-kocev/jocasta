@@ -311,6 +311,14 @@ fn boss_thread_tools() -> Vec<ToolSpec> {
 							"description": "Threads this one waits for, by title or branch, or a waiting start by its title: it is made when their work is in trunk, branching from trunk as it is then, with no turn of yours. Leave it out to start now (it also waits for room while threads.maxRunning threads run)",
 						}),
 					),
+					(
+						"priority",
+						json!({
+							"type": "string",
+							"enum": ["now", "whenever"],
+							"description": "now (the default) or whenever: a whenever start waits behind every waiting now start, and its thread is the first put to sleep when memory runs short. Leave it out for now",
+						}),
+					),
 				],
 				&["project", "title", "brief"],
 			),

@@ -28,7 +28,7 @@ pub const EXIT: Exit = Exit { done: 0, refused: 1, usage: 2, not_running: 3 };
 const STATUS_WAIT: Duration = Duration::from_secs(2);
 
 pub const THREAD_USAGE: &str = concat!(
-	"usage: jocasta thread new <project> \"<brief>\" [--title <t>] [--done-when \"<cmd>\"]... [--heavy]\n",
+	"usage: jocasta thread new <project> \"<brief>\" [--title <t>] [--done-when \"<cmd>\"]... [--heavy] [--whenever]\n",
 	"       jocasta thread list [<project>]\n",
 	"       jocasta thread status <thread>\n",
 	"       jocasta thread send <thread> \"<text>\"\n",
@@ -78,21 +78,25 @@ fn request(command: &str, args: Value, asks: bool) -> CliRequest {
 	CliRequest { command: command.to_owned(), args, asks }
 }
 
-/// `thread new <project> <brief> [--title t] [--done-when c]… [--heavy]` as a request; bad usage is `usage_error`.
+/// `thread new <project> <brief> [--title t] [--done-when c]… [--heavy] [--whenever]` as a request; bad usage is
+/// `usage_error`.
 fn new_thread_request(rest: &[String]) -> Result<CliRequest> {
 	let usage = || usage_error(CliWord::Thread);
 	let mut positional: Vec<&str> = Vec::new();
 	let mut done_when: Vec<&str> = Vec::new();
 	let mut title: Option<&str> = None;
 	let mut heavy = false;
+	let mut whenever = false;
 	let mut words = rest.iter().map(String::as_str);
 	while let Some(arg) = words.next() {
-		// `--heavy` (0590) takes no value: the thread runs on his slow role.
-		if arg == "--heavy" {
-			if heavy {
+		// `--heavy` (0590) and `--whenever` (0744) take no value: the thread runs on his slow role, or waits behind
+		// every `now` start.
+		if arg == "--heavy" || arg == "--whenever" {
+			let flag = if arg == "--heavy" { &mut heavy } else { &mut whenever };
+			if *flag {
 				return Err(usage());
 			}
-			heavy = true;
+			*flag = true;
 		} else if arg == "--title" || arg == "--done-when" {
 			let value = words.next().filter(|value| !blank(value)).ok_or_else(usage)?;
 			if arg == "--title" {
@@ -124,6 +128,9 @@ fn new_thread_request(rest: &[String]) -> Result<CliRequest> {
 	}
 	if heavy {
 		args.insert("heavy".to_owned(), json!(true));
+	}
+	if whenever {
+		args.insert("priority".to_owned(), json!("whenever"));
 	}
 	Ok(CliRequest { command: "thread new".to_owned(), args, asks: false })
 }

@@ -842,6 +842,31 @@ async fn under_the_memory_reserve_one_idle_pane_sleeps_per_tick_the_longest_idle
 }
 
 #[tokio::test]
+async fn under_the_memory_reserve_a_whenever_thread_sleeps_before_a_longer_idle_pane_0744() {
+	use crate::frontier::server::pending::Priority;
+	use crate::frontier::server::task_file::TaskRecord;
+	let w = world_with(|options| {
+		options.pane_idle_minutes = Some(0.0);
+		options.available_memory = Some(Arc::new(|| Some(0)));
+	})
+	.await;
+	w.up();
+	w.tick().await;
+	let thread = w.t.ctx.threads.all().remove(0);
+	thread.with(|t| {
+		t.sleep_when_idle = true;
+		t.task.get_or_insert_with(TaskRecord::default).priority = Some(Priority::Whenever);
+	});
+	// The project pane has idled longer: by idle time alone it would go first.
+	w.reports_idle("p-demo", 60_000, Some("demo.jsonl"));
+	w.reports_idle("p-thread", 5_000, Some("thread.jsonl"));
+	w.tick().await;
+	let first = w.sleepers();
+	assert_eq!(first.len(), 1, "one pane per tick");
+	assert_eq!(first[0].0, "p-thread", "the whenever thread first");
+}
+
+#[tokio::test]
 async fn the_focused_pane_is_not_put_to_sleep_for_memory_0676() {
 	let w = world_with(|options| {
 		options.pane_idle_minutes = Some(0.0);
