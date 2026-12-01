@@ -4,9 +4,10 @@
 
 use clap::{Parser, Subcommand};
 
-/// The `jocasta` command's words (0387, 0467, 0468, 0472, 0544, 0694, 0700, 0716, 0718, 0721): open the work surface,
+/// The `jocasta` command's words (0387, 0467, 0468, 0472, 0544, 0694, 0700, 0716, 0718, 0721, 0737): open the work surface,
 /// `setup [--refresh <file> | --yes]`, `uninstall`, `diagnose`, `status --json`, `project …`, `thread …`,
-/// `worktree leftover|remove <path>`, `view <brief-id>`, `brief open <spec.json | ->`, `board`, `--version`;
+/// `worktree leftover|remove <path>`, `view <brief-id>`, `brief open <spec.json | ->`, `brief export <id> [--out <file>]`,
+/// `board`, `--version`;
 /// and, not listed in the help, `push-hook <remote> <address>`, the `pre-push` hook git runs in every Jocasta pane
 /// (0613), and `fence-bridge --socket <path> --port <n> -- <command…>`, which runs inside a fenced pane's sandbox
 /// (0730). `--help` and a word that is no command are not routes: [`route`] returns clap's error for them. The shell is
@@ -41,6 +42,10 @@ pub enum Route {
 	},
 	BriefOpen {
 		spec: String,
+	},
+	BriefExport {
+		id: String,
+		out: Option<String>,
 	},
 	/// `jocasta board` starts the window on its own and returns; `--window` (hidden) is that window's process.
 	Board {
@@ -99,7 +104,7 @@ enum Word {
 		#[arg(long, hide = true)]
 		window: bool,
 	},
-	/// Briefs: open <spec.json | -> checks a `show` spec and opens it in its own window
+	/// Briefs: open <spec.json | -> checks a `show` spec and opens it in its own window; export <id> writes one as a page
 	Brief {
 		#[command(subcommand)]
 		word: BriefWord,
@@ -149,6 +154,15 @@ enum BriefWord {
 		#[arg(value_name = "SPEC")]
 		spec: String,
 	},
+	/// Write a stored brief as one HTML file with inline styles and no script; prints the path, exit 1 when none is stored
+	Export {
+		/// The brief's id (`thread-…`, `pr-…`, `morning-…`, `weekly-…`, `show-…`)
+		#[arg(value_name = "BRIEF-ID")]
+		id: String,
+		/// Where to write it; by default `<data>/exports/<id>.html`
+		#[arg(long, value_name = "FILE", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		out: Option<String>,
+	},
 }
 
 impl From<Word> for Route {
@@ -166,6 +180,7 @@ impl From<Word> for Route {
 			Word::View { id } => Self::View { id },
 			Word::Board { window } => Self::Board { window },
 			Word::Brief { word: BriefWord::Open { spec } } => Self::BriefOpen { spec },
+			Word::Brief { word: BriefWord::Export { id, out } } => Self::BriefExport { id, out },
 		}
 	}
 }

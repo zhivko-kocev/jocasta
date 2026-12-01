@@ -185,3 +185,92 @@ fn a_palette_file_is_read_again_only_when_its_modification_time_changed() {
 	assert_eq!(read_look(&path).0, TOKYO_NIGHT);
 	assert!(!watch.changed());
 }
+
+/// A cell colour as CSS; `None` for the terminal's own default.
+fn css(colour: ratatui::style::Color) -> Option<String> {
+	use ratatui::style::Color;
+	match colour {
+		Color::Rgb(r, g, b) => Some(format!("#{r:02x}{g:02x}{b:02x}")),
+		Color::Reset => None,
+		other => Some(format!("{other}")),
+	}
+}
+
+/// `buf` as one HTML `<pre>` where each run of cells with the same style is a coloured span (0736).
+pub(crate) fn buffer_html(buf: &Buffer) -> String {
+	use ratatui::style::Modifier;
+	let width = usize::from(buf.area.width);
+	let mut out = String::from("<pre class=\"shot\">");
+	for y in 0..buf.area.height {
+		let mut run: Option<(String, String)> = None;
+		let mut x = 0;
+		while x < width {
+			let cell = &buf[(u16::try_from(x).unwrap_or(0), y)];
+			let mut fg = css(cell.fg);
+			let mut bg = css(cell.bg);
+			if cell.modifier.contains(Modifier::REVERSED) {
+				std::mem::swap(&mut fg, &mut bg);
+			}
+			let mut style = String::new();
+			if let Some(fg) = fg {
+				style.push_str(&format!("color:{fg};"));
+			}
+			if let Some(bg) = bg {
+				style.push_str(&format!("background:{bg};"));
+			}
+			if cell.modifier.contains(Modifier::BOLD) {
+				style.push_str("font-weight:bold;");
+			}
+			if cell.modifier.contains(Modifier::DIM) {
+				style.push_str("opacity:.6;");
+			}
+			if cell.modifier.contains(Modifier::UNDERLINED) {
+				style.push_str("text-decoration:underline;");
+			}
+			let symbol = cell.symbol().replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+			match &mut run {
+				Some((current, text)) if *current == style => text.push_str(&symbol),
+				_ => {
+					if let Some((current, text)) = run.take() {
+						out.push_str(&format!("<span style=\"{current}\">{text}</span>"));
+					}
+					run = Some((style, symbol));
+				}
+			}
+			x += columns(cell.symbol()).max(1);
+		}
+		if let Some((current, text)) = run {
+			out.push_str(&format!("<span style=\"{current}\">{text}</span>"));
+		}
+		out.push('\n');
+	}
+	out.push_str("</pre>\n");
+	out
+}
+
+/// Writes `buf` as `<shots dir>/<name>.html` (0736).
+pub(crate) fn write_shot(buf: &Buffer, name: &str) {
+	let dir = crate::shared::testing::shots_dir();
+	std::fs::create_dir_all(&dir).expect("the shots folder");
+	std::fs::write(dir.join(format!("{name}.html")), buffer_html(buf)).expect("the shot is written");
+}
+
+/// `lines` drawn into a `width` × `height` terminal and written as a shot (0736).
+pub(crate) fn shoot_lines(lines: &[Line], width: u16, height: u16, name: &str) {
+	let mut buf = Buffer::empty(Rect::new(0, 0, width, height));
+	let area = buf.area;
+	render_lines(&mut buf, area, lines);
+	write_shot(&buf, name);
+}
+
+#[test]
+fn a_shot_html_groups_equal_cells_into_one_span_escapes_text_and_marks_bold_and_dim() {
+	use ratatui::style::{Color, Modifier, Style};
+	let mut buf = Buffer::empty(Rect::new(0, 0, 6, 2));
+	buf.set_string(0, 0, "a<b", Style::new().fg(Color::Rgb(1, 2, 3)));
+	buf.set_string(3, 0, "&", Style::new().fg(Color::Rgb(1, 2, 3)).add_modifier(Modifier::BOLD));
+	let html = buffer_html(&buf);
+	assert!(html.contains("<span style=\"color:#010203;\">a&lt;b</span>"), "{html}");
+	assert!(html.contains("font-weight:bold;\">&amp;</span>"), "{html}");
+	assert_eq!(html, buffer_html(&buf), "the same buffer, the same bytes");
+}

@@ -849,3 +849,31 @@ fn today_draws_the_briefs_after_the_private_sources_only_once_built_and_enter_op
 	assert!(opened.contains(&"http://127.0.0.1:7/brief/morning-2026-11-09"), "{opened:?}");
 	assert!(opened.contains(&"http://127.0.0.1:7/brief/weekly-2026-W46"), "{opened:?}");
 }
+
+/// By hand, and by `mise run shots` (0736): the dock in its fixture states as HTML.
+#[test]
+#[ignore = "writes HTML for a person to look at"]
+fn terminal_shots() {
+	use crate::frontier::tui::tests::shoot_lines;
+	let note = NextItem { id: 7, text: "look at the slow search endpoint".to_string(), project: None };
+	let full = Hud {
+		spend_avg_7d: Some(4.5),
+		top_thread: Some(TopThread { title: "Fix login".to_string(), cost: 2.0 }),
+		checks: Some(ChecksLoad { running: 1, waiting: 2 }),
+		..quota_hud()
+	};
+	let dash = Dashboard { leftovers: vec![leftover("acme-api", "D:/work/acme-api-wt")], ..stories(8) };
+	let everything =
+		up(Some(Today { next: vec![note], scheduled: vec![scheduled()], ..today() }), Some(full), Some(dash));
+	let shoot = |state: &TodayState, width: usize, height: usize, name: &str| {
+		shoot_lines(&render(state, now(), width, height).lines, width as u16, height as u16, name);
+	};
+	shoot(&everything, 100, 40, "dock-full");
+	shoot(&everything, 100, 20, "dock-short");
+	shoot(&everything, 40, 30, "dock-narrow");
+	let picked = TodayState { selected: Some("w3:p1".to_string()), keys: true, ..up(Some(today()), Some(hud()), None) };
+	shoot(&picked, 60, 30, "dock-picked-keys");
+	shoot(&TodayState { keys: false, ..picked }, 60, 30, "dock-picked-no-keys");
+	shoot(&up(Some(today()), Some(hud()), Some(dashboard())), 100, 40, "dock-news");
+	shoot(&TodayState { up: false, ..TodayState::default() }, 60, 14, "dock-connecting");
+}

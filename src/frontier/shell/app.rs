@@ -31,10 +31,11 @@ use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 
 use super::fx::{Fx, Layer};
+use super::jump::{self, Jump, Outcome, Target};
 use super::pty::Ui;
 use super::tabs::{Front, Hub};
 use super::{JocastaShell, Reply, keys, sidebar, term};
-use crate::frontier::protocol::{PluginAction, SHELL_ACTION, ShellAction};
+use crate::frontier::protocol::{ClientMessage, PluginAction, SHELL_ACTION, SHELL_FEED, ShellAction};
 use crate::frontier::server::native::Native;
 use crate::frontier::tui::{PaletteFile, palette};
 use crate::shared::clock::now_ms;
@@ -149,8 +150,8 @@ struct App {
 	selecting: bool,
 	/// What the frame last drew in, for the mouse.
 	laid: Layout,
-	/// The typed text of the goto prompt (Alt+G), when it is open.
-	goto: Option<String>,
+	/// The jump box (Alt+G, 0737), when it is open.
+	jump: Option<Jump>,
 	/// The window title last set.
 	title: String,
 	/// The terminal motion (0732).
@@ -210,6 +211,13 @@ impl App {
 		let asking = self.shell.asking();
 		let dock_focus = self.dock_focus && laid.dock.is_some() && !asking;
 		crossterm::queue!(terminal.backend_mut(), BeginSynchronizedUpdate)?;
+		let jumping = self.jump.is_some();
+		let (jump_open, shown) = match &self.jump {
+			Some(open) => {
+				(Some(open.clone()), jump::filtered(jump::items(&rows, self.shell.today.today.as_ref()), &open.typed))
+			}
+			None => (None, Vec::new()),
+		};
 		let shell = &mut self.shell;
 		let fx = &mut self.fx;
 		fx.begin_frame(Instant::now());
@@ -243,22 +251,19 @@ impl App {
 				shell.draw_dock(buf, dock, dock_focus);
 				fx.watch_dock(shell.watched());
 			}
-			let hint = if self.goto.is_some() {
-				"Enter jumps · Esc cancels"
+			let hint = if jumping {
+				"jump: Enter goes · Esc closes"
 			} else if dock_focus {
 				"dock: Esc gives the keys back"
 			} else if laid.docked {
-				"Ctrl+B Alt+T today · Alt+1-9 agents · Alt+G goto"
+				"Ctrl+B Alt+T today · Alt+1-9 agents · Alt+G jump"
 			} else {
-				"Alt+1-9 agents · Alt+G goto"
+				"Alt+1-9 agents · Alt+G jump"
 			};
 			// The HUD (0403, 0437, 0554): the blocked count and today's spend, then the time.
 			let clock = chrono::Local::now().format("%H:%M").to_string();
 			let hud = if status.is_empty() { clock } else { format!("{status} · {clock}") };
-			let line = match &self.goto {
-				Some(typed) => format!("goto: {typed}▏  ·  {hint}"),
-				None => format!("{hud}  ·  {hint}"),
-			};
+			let line = format!("{hud}  ·  {hint}");
 			buf.set_style(laid.status, Style::new().fg(palette().fg3).bg(palette().bg1));
 			buf.set_stringn(
 				laid.status.x + 1,
@@ -268,6 +273,9 @@ impl App {
 				Style::new().fg(palette().fg3).bg(palette().bg1).remove_modifier(Modifier::BOLD),
 			);
 			fx.paint(buf, Layer::Surface);
+			if let Some(open) = &jump_open {
+				open.draw(buf, area, &shown);
+			}
 			let question = shell.asking().then(|| shell.draw_question(buf, area));
 			fx.watch_question(question.and_then(|outer| shell.question_code().map(|code| (code, outer))));
 			fx.paint(buf, Layer::Over);
@@ -290,9 +298,9 @@ impl App {
 			}
 			return;
 		}
-		if self.goto.is_some() {
+		if self.jump.is_some() {
 			if press {
-				self.goto_key(&key);
+				self.jump_key(&key);
 			}
 			return;
 		}
@@ -346,7 +354,7 @@ impl App {
 					return;
 				}
 				KeyCode::Char('g') => {
-					self.goto = Some(String::new());
+					self.jump = Some(Jump::default());
 					self.swallowed.push(key.code);
 					return;
 				}
@@ -378,7 +386,7 @@ impl App {
 			KeyCode::Char('r') if alt => self.action(PluginAction::Review),
 			KeyCode::Char('n') if alt => self.action(PluginAction::NewThread),
 			KeyCode::Char('q') if alt => self.action(PluginAction::Quit),
-			KeyCode::Char('g') => self.goto = Some(String::new()),
+			KeyCode::Char('g') => self.jump = Some(Jump::default()),
 			KeyCode::Char(shifted) => {
 				if let Some(index) = "!@#$%^&*(".find(shifted) {
 					self.hub.switch_row(index, now);
@@ -397,25 +405,38 @@ impl App {
 		}
 	}
 
-	/// A key while the goto prompt is open: type to name an agent, Enter goes to the first whose name has the text,
-	/// Esc cancels (`goto` of 0404, in tabs).
-	fn goto_key(&mut self, key: &KeyEvent) {
-		let Some(typed) = self.goto.as_mut() else { return };
-		match key.code {
-			KeyCode::Esc => self.goto = None,
-			KeyCode::Backspace => {
-				typed.pop();
+	/// The jump box's list for what is typed: the sidebar's agents and the service's `today`.
+	fn jump_shown(&self, typed: &str) -> Vec<jump::Item> {
+		jump::filtered(jump::items(&self.hub.rows(now_ms()), self.shell.today.today.as_ref()), typed)
+	}
+
+	/// A key while the jump box is open (0737): type words, Up/Down pick, Enter goes or runs, Esc closes.
+	fn jump_key(&mut self, key: &KeyEvent) {
+		let Some(mut open) = self.jump.take() else { return };
+		let shown = self.jump_shown(&open.typed);
+		match open.key(key, &shown) {
+			Outcome::Stay => self.jump = Some(open),
+			Outcome::Close => {}
+			Outcome::Go(target) => self.jump_to(target),
+		}
+	}
+
+	fn jump_to(&mut self, target: Target) {
+		match target {
+			Target::Pane(pane_id) => {
+				self.hub.focus(&pane_id);
 			}
-			KeyCode::Enter => {
-				let wanted = typed.to_lowercase();
-				self.goto = None;
-				if let Some(row) = self.hub.rows(now_ms()).iter().find(|row| row.label.to_lowercase().contains(&wanted))
-				{
-					self.hub.focus(&row.pane_id);
+			Target::Link(url) => {
+				let data = serde_json::to_string(&ClientMessage::LinkOpen { url }).unwrap_or_default();
+				self.native.message(CLIENT, SHELL_FEED, &data);
+			}
+			Target::Today => {
+				if self.laid.docked {
+					self.dock_focus = true;
 				}
 			}
-			KeyCode::Char(c) if !key.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT) => typed.push(c),
-			_ => {}
+			Target::Action(action) => self.action(action),
+			Target::Nothing => {}
 		}
 	}
 
@@ -521,10 +542,10 @@ impl App {
 	fn input(&mut self, event: Event) -> bool {
 		match event {
 			Event::Key(key) => {
-				let shown = self.shell.asking() || self.dock_focus || self.prefix || self.goto.is_some();
+				let shown = self.shell.asking() || self.dock_focus || self.prefix || self.jump.is_some();
 				self.key(key);
 				// A key shows only what it changes in the shell itself: the dock, a question, the front tab.
-				shown || self.shell.asking() || self.dock_focus || self.prefix || self.goto.is_some()
+				shown || self.shell.asking() || self.dock_focus || self.prefix || self.jump.is_some()
 			}
 			Event::Mouse(mouse) => {
 				self.mouse(mouse);
@@ -596,7 +617,7 @@ pub fn run(parts: Parts) -> io::Result<()> {
 		swallowed: Vec::new(),
 		selecting: false,
 		laid: first,
-		goto: None,
+		jump: None,
 		title: String::new(),
 		fx: Fx::new(),
 		look: PaletteFile::new(config_dir().join("palette.json")),

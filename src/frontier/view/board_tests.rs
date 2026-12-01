@@ -142,9 +142,9 @@ fn without_a_running_jocasta_it_says_so_keeps_asking_and_its_rows_come_back_with
 	assert!(watch.asking);
 }
 
-/// Draws `watch` offscreen at `size` into `<temp>/jocasta-view-shots/<name>.png`.
+/// Draws `watch` offscreen at `size` into `<shots dir>/<name>.png`.
 fn shoot(watch: &Watch, name: &str, size: Size) {
-	let path = std::env::temp_dir().join("jocasta-view-shots").join(format!("{name}.png"));
+	let path = crate::shared::testing::shots_dir().join(format!("{name}.png"));
 	let settings = iced::Settings { default_font: style::ui_font(), ..iced::Settings::default() };
 	let mut simulator = iced_test::Simulator::with_size(settings, size, watch.view());
 	write_png(&simulator.snapshot(&style::theme()).expect("it draws"), &path);

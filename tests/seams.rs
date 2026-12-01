@@ -25,6 +25,7 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	("command:jocasta view", "live", ""),
 	("command:jocasta board", "live", ""),
 	("command:jocasta brief open", "live", ""),
+	("command:jocasta brief export", "live", ""),
 	("command:jocasta project", "live", ""),
 	("command:jocasta thread", "live", ""),
 	("command:jocasta worktree", "live", ""),
@@ -42,6 +43,7 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	("command:jocasta-bench h8-parallel", "live", ""),
 	("command:jocasta-bench h9-footprint", "live", ""),
 	("command:jocasta-bench footprint", "live", ""),
+	("command:jocasta-bench cold-thread", "live", ""),
 	("command:jocasta-bench friction", "live", ""),
 	("command:jocasta-bench h10-containment", "live", ""),
 	("command:jocasta-bench evals", "live", ""),
@@ -64,7 +66,7 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	(
 		"flag:--out",
 		"presence",
-		"a flag of a `jocasta-bench` script that parses its own argv; the bench binary carries it",
+		"a flag of `jocasta brief export` (asserted with that command) and of `jocasta-bench` scripts that parse their own argv; the binaries carry it",
 	),
 	(
 		"flag:--runs",
@@ -265,6 +267,11 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"read where the effect needs a window, a pane, a credential or a real install; the artefact carries the name",
 	),
 	(
+		"env:JOCASTA_SHOTS_DIR",
+		"presence",
+		"read by the ignored `*_shots` tests, which `mise run shots` points at target/shots; mise.toml carries it",
+	),
+	(
 		"env:JOCASTA_THREAD",
 		"presence",
 		"read where the effect needs a window, a pane, a credential or a real install; the artefact carries the name",
@@ -424,6 +431,11 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"file:<data>/checks/<tree 12>/cleanroom-<hash 8>.json",
 		"presence",
 		"written by the running service or by setup; the binary carries the name",
+	),
+	(
+		"file:<data>/exports/<id>.html",
+		"presence",
+		"written by `jocasta brief export`; the binary carries the name (the command is asserted by its effect)",
 	),
 	(
 		"file:<data>/briefs/<id>.json",
@@ -652,6 +664,15 @@ fn every_command_row_is_a_word_of_its_binary() {
 				let out = sandbox.jocasta(&["brief", "open", "--help"]);
 				assert_eq!(out.code, Some(0), "{id}");
 				assert!(out.stdout.contains("Usage: jocasta brief open"), "{id}: {}", out.stdout);
+			}
+			"jocasta brief export" => {
+				let out = sandbox.jocasta(&["brief", "export", "--help"]);
+				assert_eq!(out.code, Some(0), "{id}");
+				assert!(out.stdout.contains("Usage: jocasta brief export"), "{id}: {}", out.stdout);
+				assert!(out.stdout.contains("--out <FILE>"), "{id}: {}", out.stdout);
+				let missing = sandbox.jocasta(&["brief", "export", "thread-none"]);
+				assert_eq!(missing.code, Some(1), "{id}");
+				assert!(missing.stderr.contains("no brief thread-none is stored"), "{id}: {}", missing.stderr);
 			}
 			"jocasta-bench" => {
 				let out = sandbox.bench(&["--help"]);

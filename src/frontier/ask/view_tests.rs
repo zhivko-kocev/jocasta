@@ -306,3 +306,27 @@ fn the_buttons_are_drawn_with_the_picked_one_in_blue_and_the_form_marks_its_fiel
 	assert_eq!(buf[(10, y)].bg, TOKYO_NIGHT.bg2);
 	assert_eq!(buf[(1, 0)].fg, TOKYO_NIGHT.blue);
 }
+
+/// By hand, and by `mise run shots` (0736): the question box in its fixture states as HTML.
+#[test]
+#[ignore = "writes HTML for a person to look at"]
+fn terminal_shots() {
+	use crate::frontier::tui::tests::shoot_lines;
+	let detail = "2 commits, 3 files changed, checks passed.";
+	let mut shots = vec![
+		("question-allow", allow_question("Merge acme-api/retry into main?", detail, "KQX")),
+		("question-stop", stop_question(2, 1, "RTZ")),
+		("question-finish", finish_question("acme-api/retry", detail, "MBC")),
+		("question-new-thread", new_thread_question(&["acme-api", "acme-web", "client-a"], Some("acme-web"))),
+	];
+	for (name, view) in shots.drain(..) {
+		let mut state = ask_state(view);
+		let lines = ask_lines(&mut state, 60, 18);
+		shoot_lines(&lines, 60, lines.len().max(1) as u16, name);
+	}
+	// Deny picked.
+	let mut deny = ask_state(allow_question("Merge acme-api/retry into main?", detail, "KQX"));
+	press(&mut deny, &key("right"));
+	let lines = ask_lines(&mut deny, 60, 18);
+	shoot_lines(&lines, 60, lines.len().max(1) as u16, "question-allow-deny-picked");
+}

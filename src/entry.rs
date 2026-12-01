@@ -375,6 +375,14 @@ async fn run_route(target: Route, calendar_env: Option<String>) -> Result<i32> {
 			out(&crate::frontier::view::open_spec(&spec).await?);
 			Ok(0)
 		}
+		Route::BriefExport { id, out: file } => {
+			crate::frontier::tui::load_palette(&config_dir().join("palette.json"));
+			let token = read_service_file().map(|service| service.token);
+			let secrets = crate::frontier::server::server::stored_secrets(token.as_deref());
+			let path = crate::frontier::brief::export::export(&id, file.as_deref(), secrets.values())?;
+			out(&path.display().to_string());
+			Ok(0)
+		}
 		Route::Surface | Route::View { .. } | Route::Board { .. } => {
 			unreachable!("`main` runs these before Jocasta's runtime exists")
 		}

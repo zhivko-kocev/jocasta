@@ -54,4 +54,4 @@ One page: what the terminal surfaces and the brief windows share, and what the t
 - a key is written as typed: a letter (`f`; a shifted key is the capital, `X`), `Enter`, `Esc`, `Tab`, `↑↓`, with its modifiers before it joined by `+` (`Ctrl+B`, `Alt+T`); `Alt+1-9` for a range;
 - an action is one capitalised word or two (`Finish`, `Stop all`, `Open`, `PR`); a part that is not a key but a hint, such as `Type to find`, has no key;
 - order: the picked row's keys first, then the keys every row takes (`n New · b Brief · w Board · X Stop all`); when the width runs short the last parts drop, never half of one;
-- the shell's status line reads `<hud> · <hint>`, the hint naming the keys of what has the focus (`Ctrl+B Alt+T today · Alt+1-9 agents · Alt+G goto`; in the dock `dock: Esc gives the keys back`).
+- the shell's status line reads `<hud> · <hint>`, the hint naming the keys of what has the focus (`Ctrl+B Alt+T today · Alt+1-9 agents · Alt+G jump`; in the dock `dock: Esc gives the keys back`).

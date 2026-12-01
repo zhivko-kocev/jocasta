@@ -152,6 +152,11 @@ impl Drop for TempJocasta {
 	}
 }
 
+/// Where the shot tests write (0736): `JOCASTA_SHOTS_DIR` when `mise run shots` sets it, else `<temp>/jocasta-view-shots`.
+pub fn shots_dir() -> PathBuf {
+	std::env::var_os("JOCASTA_SHOTS_DIR").map_or_else(|| std::env::temp_dir().join("jocasta-view-shots"), PathBuf::from)
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;

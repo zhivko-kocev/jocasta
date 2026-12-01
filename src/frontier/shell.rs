@@ -54,6 +54,15 @@ const QUESTION_PERCENT: u16 = 70;
 const QUESTION_MAX: u32 = 88;
 const QUESTION_ROWS: u16 = 18;
 
+/// Where the question's box goes in `area`: centred, this share of the width and at least this many rows; the jump box
+/// (0737) is drawn in the same place.
+fn box_rect(area: Rect) -> Rect {
+	let width = (u32::from(area.width) * u32::from(QUESTION_PERCENT) / 100).clamp(44, QUESTION_MAX);
+	let width = u16::try_from(width).unwrap_or(area.width).min(area.width);
+	let height = (QUESTION_ROWS + 2).max(area.height / 2).min(area.height);
+	Rect { x: area.x + (area.width - width) / 2, y: area.y + (area.height - height) / 2, width, height }
+}
+
 /// The clock, in ms since the epoch; a test's own.
 pub type Now = fn() -> i64;
 
@@ -503,11 +512,7 @@ impl JocastaShell {
 
 	pub fn draw_question(&mut self, buffer: &mut Buffer, area: Rect) -> Rect {
 		let Some(asking) = self.question.as_mut() else { return Rect::default() };
-		let width = (u32::from(area.width) * u32::from(QUESTION_PERCENT) / 100).clamp(44, QUESTION_MAX);
-		let width = u16::try_from(width).unwrap_or(area.width).min(area.width);
-		let height = (QUESTION_ROWS + 2).max(area.height / 2).min(area.height);
-		let outer =
-			Rect { x: area.x + (area.width - width) / 2, y: area.y + (area.height - height) / 2, width, height };
+		let outer = box_rect(area);
 		Clear.render(outer, buffer);
 		Block::default()
 			.borders(Borders::ALL)
@@ -593,6 +598,7 @@ impl JocastaShell {
 /// The shell's frame, panes and tabs (0683).
 mod app;
 mod fx;
+mod jump;
 mod keys;
 mod pty;
 mod sidebar;

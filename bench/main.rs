@@ -17,6 +17,7 @@ use lib::args::{ScriptArgs, finish_script, run_script};
 #[path = "../evals/mod.rs"]
 mod evals;
 
+mod cold_thread;
 mod footprint;
 mod friction;
 mod h10_containment;
@@ -83,6 +84,9 @@ enum Command {
 	/// only goes down.
 	#[command(disable_help_flag = true)]
 	Footprint(ScriptArgs),
+	/// Cold thread (0734): a thread's start to its first passing quick check, cold and with `target/` cloned in.
+	#[command(name = "cold-thread", disable_help_flag = true)]
+	ColdThread(ScriptArgs),
 	/// Friction (0736): what the agents repeat in a project, counted from its omp session files.
 	#[command(disable_help_flag = true)]
 	Friction(ScriptArgs),
@@ -146,6 +150,7 @@ async fn dispatch(cli: Cli) -> ExitCode {
 		Some(Command::H3Recovery(script)) => h3_recovery::main(script.args).await,
 		Some(Command::H4Isolation(script)) => h4_isolation::main(script.args).await,
 		Some(Command::Footprint(script)) => footprint::main(script.args).await,
+		Some(Command::ColdThread(script)) => cold_thread::main(script.args).await,
 		Some(Command::Friction(script)) => friction::main(script.args).await,
 		Some(Command::H5Startup(script)) => h5_startup::main(script.args).await,
 		Some(Command::H6Memory(script)) => h6_memory::main(script.args).await,

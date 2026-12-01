@@ -487,3 +487,49 @@ fn a_narrow_dock_row_of_two_lines_is_one_watched_row() {
 	let two = shell.watched().iter().find(|row| row.id == "underway:w3:p1").unwrap();
 	assert_eq!(two.area.height, 2);
 }
+
+/// By hand, and by `mise run shots` (0736): the shell's own surfaces as HTML, at the tests' fixed clock.
+#[test]
+#[ignore = "writes HTML for a person to look at"]
+fn terminal_shots() {
+	use crate::frontier::tui::tests::write_shot;
+	use ratatui::style::Style;
+	CLOCK.store(KEY_GRACE_MS, std::sync::atomic::Ordering::SeqCst);
+	let area = Rect::new(0, 0, 100, 34);
+	let mut shell = with_today();
+	for (focused, name) in [(true, "shell-dock-focused"), (false, "shell-dock")] {
+		let mut buffer = Buffer::empty(area);
+		shell.draw_dock(&mut buffer, area, focused);
+		write_shot(&buffer, name);
+	}
+	// The question box over the dock.
+	ask(&mut shell, "ABC");
+	let mut buffer = Buffer::empty(area);
+	shell.draw_dock(&mut buffer, area, false);
+	shell.draw_question(&mut buffer, area);
+	write_shot(&buffer, "shell-question");
+	// The sidebar: a working boss, a blocked thread, an idle one and a finished one.
+	let row = |id: &str, label: &str, state, text: &str, front: bool| super::tabs::Row {
+		pane_id: id.to_owned(),
+		label: label.to_owned(),
+		state,
+		text: text.to_owned(),
+		model: Some("sonnet".to_owned()),
+		cost: Some("$0.42".to_owned()),
+		running: None,
+		pinned: id == "p1",
+		front,
+	};
+	use crate::frontier::server::surface::AgentState::{Blocked, Done, Idle, Working};
+	let rows = [
+		row("p1", "Jocasta", Working, "working", true),
+		row("p2", "acme-api/Export v2", Blocked, "Allow merge?", false),
+		row("p3", "acme-web/Invoices", Idle, "idle", false),
+		row("p4", "client-a/Retry", Done, "review ready", false),
+	];
+	let side = Rect::new(0, 0, 28, 14);
+	let mut buffer = Buffer::empty(side);
+	buffer.set_style(side, Style::new());
+	super::sidebar::draw(&mut buffer, side, &rows);
+	write_shot(&buffer, "shell-sidebar");
+}

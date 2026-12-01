@@ -69,7 +69,7 @@ function variants(source: string, name: string): string[] {
 export function routeSeams(): string[] {
 	const route = read("src/shared/route.rs");
 	const bench = read("bench/main.rs");
-	const words = variants(route, "Word").map((w) => (w === "brief" ? "brief open" : w));
+	const words = variants(route, "Word").flatMap((w) => (w === "brief" ? ["brief open", "brief export"] : [w]));
 	const evals = variants(bench, "EvalsCommand").map((w) => `command:jocasta-bench evals ${w}`);
 	return [
 		...words.map((w) => `command:jocasta ${w}`),

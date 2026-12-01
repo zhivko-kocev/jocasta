@@ -65,9 +65,14 @@ run_windows = 'git ls-files -z | tar --null -T - -cf - | wsl.exe -d Ubuntu -- ba
 # The door's own check (0726): every push from a pane, every merge and every PR needs a passing check for its tree, and
 # the door runs this task after `verify`. On Windows it is the Linux check; elsewhere `verify` is all there is.
 [tasks.prepush]
-description = "the door's extra check: check-wsl on Windows, nothing elsewhere (0726)"
-run = "true"
-run_windows = [{ task = "check-wsl" }]
+description = "the door's extra check: the shots against their accepted hashes (0736), and on Windows check-wsl (0726)"
+run = [{ task = "shots", args = ["--check"] }]
+run_windows = [{ task = "shots", args = ["--check"] }, { task = "check-wsl" }]
+
+# The ignored `*_shots` tests write to JOCASTA_SHOTS_DIR, which scripts/shots.ts sets to target/shots (0736).
+[tasks.shots]
+description = "every surface in every fixture state to target/shots/ (0736); -- --check against tests/shots/accepted.<os>.json, -- --accept rewrites it"
+run = "bun scripts/shots.ts"
 
 [tasks.omp2-watch]
 description = "print omp's npm dist-tags and the last commit on its omp2 branch (0608)"

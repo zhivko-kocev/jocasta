@@ -415,6 +415,14 @@ committed.
   `export`, `.` or `source`, `wait` calls, CI polls (`gh run view|watch|list`, `gh pr checks`) and the twenty most-read
   files (the `read` tool's path without its `:<selector>`, relative to the project). Counts only: no command text, prompt
   or file content is written. The run of 2026-12-01 on `D:\jocasta` is the baseline the thesis cites.
+- **Cold thread (0734), `jocasta-bench cold-thread [--repo <dir>] [--work <dir>] [--runs <n>] --out <dir>`.** Not a
+  hypothesis: the measurement that decides whether warm worktrees ship. Per run it creates a detached worktree of `HEAD`
+  (under `--work`, default the temp folder), runs the repository's `mise run quick` there and removes it; the clock
+  covers the worktree and the check. When the scratch volume can clone (`cp -a --reflink=always` of a one-file folder
+  works; never on Windows, where the file system is named in the reason) each run is repeated with the main checkout's
+  `target/` cloned in first. `--runs` defaults to 3. Writes `cold-thread.json`: each run's seconds, both medians, the
+  speedup, `fasterPct`, the clone's verdict with its reason and `warmShips` (true from 30 % faster). Nothing is ever
+  copied for real.
 
 ## The task benchmark
 

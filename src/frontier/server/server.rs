@@ -319,7 +319,7 @@ pub async fn start_server(mut options: ServerOptions) -> Result<JocastaServer> {
 	take_source_envs();
 	let tokens = Tokens { api: random_hex() };
 	let bridge = options.bridge.get_or_insert_with(Bridge::new).clone();
-	bridge.set_secrets(secrets_of(&tokens));
+	bridge.set_secrets(stored_secrets(Some(&tokens.api)));
 	let mut undo: Undo = vec![StopStep::new("the bridge", bridge_stop(&bridge))];
 	match start_rest(&mut options, bridge, tokens, &mut undo).await {
 		Ok(server) => Ok(server),
@@ -331,8 +331,9 @@ pub async fn start_server(mut options: ServerOptions) -> Result<JocastaServer> {
 }
 
 /// What the bridge blanks from everything a model reads (0681): the calendar URL, the Gmail app password and the Jira
-/// token (0680), both tokens, the ntfy server and token and the phone's two topics.
-fn secrets_of(tokens: &Tokens) -> Secrets {
+/// token (0680), the service's token (`api`, when a service runs), the ntfy server and token and the phone's two
+/// topics. `jocasta brief export` blanks the same values (0737).
+pub fn stored_secrets(api: Option<&str>) -> Secrets {
 	let ntfy = read_ntfy();
 	// The phone's two topics are its passwords on a public server; the same ones the phone starts with.
 	let topics = ntfy.server.is_some().then(|| topics(&data_dir()));
@@ -341,7 +342,7 @@ fn secrets_of(tokens: &Tokens) -> Secrets {
 			calendar_secret(),
 			gmail_secret(),
 			jira_secret(),
-			Some(tokens.api.clone()),
+			api.map(str::to_owned),
 			ntfy.server,
 			ntfy.token,
 			topics.as_ref().map(|topics| topics.main.clone()),

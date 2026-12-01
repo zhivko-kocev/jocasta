@@ -217,6 +217,39 @@ fn brief_open_refuses_a_bad_spec_from_stdin_or_a_file_with_show_errors_and_exit_
 	assert!(!sandbox.path().join("data").join("briefs").exists());
 }
 
+/// The export of a stored brief (0737): the path on stdout, the page at the default place and at `--out`, a key blanked,
+/// no script; an id that isn't stored exits 1.
+#[test]
+fn brief_export_writes_a_sealed_page_prints_its_path_and_refuses_an_unknown_id_0737() {
+	let sandbox = Sandbox::new();
+	let key = format!("ghp_{}", "x9Y8".repeat(9));
+	let brief = json!({
+		"id": "show-1", "kind": "show", "title": "Plan <one>", "generated_at_ms": 1,
+		"sections": [{"type": "text", "heading": "Notes", "body": format!("the key is {key}")}],
+	});
+	let dir = sandbox.path().join("data").join("briefs");
+	std::fs::create_dir_all(&dir).expect("the briefs folder");
+	std::fs::write(dir.join("show-1.json"), brief.to_string()).expect("writing the brief");
+
+	let out = run(&sandbox, &["brief", "export", "show-1"]);
+	assert_eq!(out.code, Some(0), "{}", out.stderr);
+	let page = sandbox.path().join("data").join("exports").join("show-1.html");
+	assert_eq!(Path::new(out.stdout.trim()), page);
+	let text = std::fs::read_to_string(&page).expect("the page");
+	assert!(text.contains("<title>Plan &lt;one&gt;</title>") && text.contains("[secret]"), "{text}");
+	assert!(!text.contains(&key) && !text.to_lowercase().contains("<script"), "{text}");
+
+	let mine = sandbox.path().join("mine.html");
+	let out = run(&sandbox, &["brief", "export", "show-1", "--out", &mine.to_string_lossy()]);
+	assert_eq!(out.code, Some(0), "{}", out.stderr);
+	assert_eq!(Path::new(out.stdout.trim()), mine);
+	assert!(mine.is_file());
+
+	let out = run(&sandbox, &["brief", "export", "show-9"]);
+	assert_eq!(out.code, Some(1));
+	assert_eq!(out.stderr.trim(), "jocasta: no brief show-9 is stored.");
+}
+
 #[test]
 fn jocasta_setup_ends_after_its_last_answer_while_its_console_stays_open_as_a_terminals_does() {
 	let sandbox = Sandbox::new();
