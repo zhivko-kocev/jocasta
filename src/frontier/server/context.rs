@@ -19,6 +19,7 @@ use crate::frontier::server::boss::LaunchedPanes;
 use crate::frontier::server::bridge::Bridge;
 use crate::frontier::server::checks::{Admission, CheckRunner, CheckRunnerOptions, checks_dir};
 use crate::frontier::server::day::{Day, SharedCatalog};
+use crate::frontier::server::doors::Doors;
 use crate::frontier::server::events::{BossPane, Events};
 use crate::frontier::server::finish::Finisher;
 use crate::frontier::server::inventory::Inventory;
@@ -235,6 +236,8 @@ pub struct ServiceContext {
 	pub journal: Journal,
 	/// What omp would load from outside its install, and what he approved (0728).
 	pub inventory: Inventory,
+	/// The trees he denied at the doors (0726).
+	pub doors: Doors,
 	/// Each open thread's phase as the refresh tick last saw it, for the board's phase lines (0718).
 	pub phase_lines: PhaseLines,
 }
@@ -293,6 +296,7 @@ impl ServiceContext {
 			thread_facts: ThreadFacts::new(),
 			journal: Journal::default(),
 			inventory: Inventory::default(),
+			doors: Doors::default(),
 			phase_lines: PhaseLines::default(),
 			catalog,
 			options,

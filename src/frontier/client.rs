@@ -16,7 +16,11 @@ fn failed(error: &std::io::Error) -> String {
 	if unreachable(error) { NOT_RUNNING.to_owned() } else { format!("Jocasta didn't answer: {error}") }
 }
 
-/// Asks the service whether a push may go ahead (0613), which may wait for his Allow up to 2 minutes; an `Err` is why no
+/// How long the hook waits for the service's answer: a check's 30 minutes, his Allow's 2 minutes and some margin (0726).
+const PUSH_WAIT: Duration = Duration::from_secs(35 * 60);
+
+/// Asks the service whether a push may go ahead (0613, 0726), which may wait for the checks of its tree (a check's own
+/// limit is 30 minutes) and for his Allow (2 minutes); an `Err` is why no
 /// answer came (Jocasta isn't running, or didn't answer). The question goes over the bridge pipe (0675).
 pub async fn ask_push(request: &PushRequest) -> PushReply {
 	let at = running_service().ok_or_else(|| NOT_RUNNING.to_owned())?;
@@ -26,7 +30,7 @@ pub async fn ask_push(request: &PushRequest) -> PushReply {
 	if let Some(object) = message.as_object_mut() {
 		object.insert("t".to_owned(), json!("push"));
 	}
-	let answer = tokio::time::timeout(Duration::from_secs(150), peer.request(message))
+	let answer = tokio::time::timeout(PUSH_WAIT, peer.request(message))
 		.await
 		.map_err(|_| "Jocasta didn't answer in time".to_owned())?
 		.map_err(|error| failed(&error))?;

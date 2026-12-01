@@ -77,6 +77,10 @@ fn stand_in_mise() {
 				std::fs::OpenOptions::new().create(true).append(true).open(ctl.join(name)).expect("the control file");
 			file.write_all(line.as_bytes()).expect("writing the control file");
 		};
+		if args == "run -c prepush" {
+			append("prepush-runs", "run\n");
+			return (String::new(), "prepush: boom\n".to_owned(), i32::try_from(number("prepush-exit")).unwrap_or(1));
+		}
 		if args == "run -c verify" {
 			let exit = number("exit");
 			let active = ctl.join("active");
@@ -1111,4 +1115,87 @@ async fn the_journal_gets_a_gate_line_for_each_run_and_a_stuck_line_when_the_bre
 	let stuck: Vec<_> = journal().into_iter().filter(|line| line["kind"] == "stuck").collect();
 	assert_eq!(stuck.len(), 1);
 	assert_eq!(stuck[0]["gate"], "verify");
+}
+
+/// The door's answer for `commit` of the thread's worktree.
+async fn door(w: &World, commit: &str) -> Tested {
+	w.flow().tested(&w.thread, commit).await.unwrap()
+}
+
+#[tokio::test]
+async fn a_commit_of_a_project_with_no_check_task_is_no_checks_0726() {
+	let w = World::new().await;
+	commit_in(&w.wt, "demo\nA line.\n", "Add a README line");
+	let tested = door(&w, "HEAD").await;
+	assert_eq!(tested.state, TestState::NoChecks);
+	assert_eq!(tested.commit, w.head());
+	assert_eq!(tested.tree, git(&w.wt, &["rev-parse", "HEAD^{tree}"]));
+}
+
+#[tokio::test]
+async fn the_door_runs_the_checks_of_the_tree_checked_out_once_and_answers_from_the_store_after_0726() {
+	let w = World::with(Setup { mise: true, ..Setup::default() }).await;
+	commit_in(&w.wt, "demo\nA line.\n", "Add a README line");
+	let first = door(&w, "HEAD").await;
+	assert_eq!(first.state, TestState::Passed { names: "verify".to_owned() });
+	assert_eq!(w.lines("runs"), 1);
+	assert_eq!(door(&w, "HEAD").await, first);
+	assert_eq!(w.lines("runs"), 1, "the second answer is the stored result");
+	// The commit by its branch name is the same tree.
+	assert_eq!(door(&w, "feature/readme-line").await.state, first.state);
+	assert_eq!(w.lines("runs"), 1);
+}
+
+#[tokio::test]
+async fn a_failing_tree_is_failed_with_the_gate_lines_and_stays_failed_from_the_store_0726() {
+	let w = World::with(Setup { mise: true, ..Setup::default() }).await;
+	w.control("exit", 1);
+	commit_in(&w.wt, "demo\nA line.\n", "Add a README line");
+	let TestState::Failed { reply } = door(&w, "HEAD").await.state else { panic!("the checks fail") };
+	assert!(reply.starts_with("checks: FAIL (tree "), "{reply}");
+	assert!(reply.contains("FAIL  verify"), "{reply}");
+	w.control("exit", 0);
+	let again = door(&w, "HEAD").await;
+	assert!(matches!(again.state, TestState::Failed { .. }), "the stored FAIL answers for that tree");
+	assert_eq!(w.lines("runs"), 1);
+}
+
+#[tokio::test]
+async fn another_tree_with_no_result_is_missing_and_runs_nothing_until_it_is_the_one_checked_out_0726() {
+	let w = World::with(Setup { mise: true, ..Setup::default() }).await;
+	commit_in(&w.wt, "demo\nA line.\n", "Add a README line");
+	let earlier = door(&w, "HEAD~1").await;
+	assert_eq!(earlier.state, TestState::Missing);
+	assert_eq!(w.lines("runs"), 0);
+	assert_eq!(door(&w, "HEAD").await.state, TestState::Passed { names: "verify".to_owned() });
+	assert_eq!(door(&w, "HEAD~1").await.state, TestState::Missing, "a pass on one tree says nothing of another");
+	// Checked out clean, the earlier tree's checks run at the door and are on record afterwards.
+	git(&w.wt, &["checkout", "-q", "--detach", "HEAD~1"]);
+	assert_eq!(door(&w, "HEAD").await.state, TestState::Passed { names: "verify".to_owned() });
+	assert_eq!(w.lines("runs"), 2);
+}
+
+#[tokio::test]
+async fn an_unknown_commit_is_a_refusal_with_its_name_0726() {
+	let w = World::new().await;
+	let said = w.flow().tested(&w.thread, "no-such-commit").await.unwrap_err().to_string();
+	assert!(said.starts_with("no-such-commit is no commit in "), "{said}");
+}
+
+#[tokio::test]
+async fn the_door_adds_the_projects_prepush_task_after_verify_and_a_failing_prepush_fails_the_tree_0726() {
+	let w = World::with(Setup { mise: true, ..Setup::default() }).await;
+	w.control("tasks", r#"[{"name":"verify"},{"name":"prepush"}]"#);
+	w.control("prepush-exit", 1);
+	commit_in(&w.wt, "demo\nA line.\n", "Add a README line");
+	let TestState::Failed { reply } = door(&w, "HEAD").await.state else { panic!("prepush fails") };
+	assert!(reply.contains("PASS  verify"), "{reply}");
+	assert!(reply.contains("FAIL  prepush"), "{reply}");
+	assert_eq!((w.lines("runs"), w.lines("prepush-runs")), (1, 1));
+	// The quick and full checks never run it: only the door does.
+	let specs = w.flow().checks_for(&Place::of(&w.thread()), &[], Depth::Full).await.unwrap().0;
+	assert_eq!(specs.iter().map(|spec| spec.name.as_str()).collect::<Vec<_>>(), ["verify"]);
+	let names = |specs: Vec<CheckSpec>| specs.into_iter().map(|spec| spec.name).collect::<Vec<_>>();
+	let door_specs = w.flow().checks_for(&Place::of(&w.thread()), &["true".to_owned()], Depth::Door).await.unwrap().0;
+	assert_eq!(names(door_specs), ["verify", "prepush", "done_when"]);
 }

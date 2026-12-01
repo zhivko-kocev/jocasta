@@ -269,10 +269,12 @@ async fn thread_finish_merge_refuses_a_dirty_or_off_trunk_main_checkout_and_conf
 			fs::read_to_string(main.join("README.md")).unwrap().replace("\r\n", "\n"),
 			"demo\nA line.\nAnother.\n"
 		);
-		assert_eq!(
-			sh(main, &["log", "-1", "--format=%s%n%b"]),
-			"Readme line\nSquash-merged from feature/readme-line:\n- Add a README line\n- Another line"
-		);
+		let message = sh(main, &["log", "-1", "--format=%s%n%b"]);
+		let (body, trailers) = message.split_once("\n\n").unwrap();
+		assert_eq!(body, "Readme line\nSquash-merged from feature/readme-line:\n- Add a README line\n- Another line");
+		let lines: Vec<&str> = trailers.lines().collect();
+		assert!(lines[0].starts_with("Jocasta-Thread: "), "{trailers}");
+		assert_eq!(lines[1..], ["Jocasta-Checks: untested (his Allow)", "Jocasta-Review: 0 rounds, not a pass"]);
 		assert_eq!(sh(main, &["rev-list", "--count", "HEAD"]), "2");
 		assert!(!path.exists());
 		assert_eq!(sh(main, &["branch", "--list", "feature/readme-line"]), "");

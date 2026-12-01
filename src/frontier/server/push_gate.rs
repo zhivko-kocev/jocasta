@@ -15,12 +15,16 @@ use tokio::sync::watch;
 
 use crate::frontier::server::allow::{AskError, Confirmation};
 use crate::frontier::server::context::ServiceContext;
-use crate::frontier::server::thread::subject;
+use crate::frontier::server::doors::{Crossing, Leaving, Refusal};
+use crate::frontier::server::journal::About;
+use crate::frontier::server::review_flow::TestState;
+use crate::frontier::server::thread::{ThreadRef, subject};
 use crate::frontier::server::wording::{Door, cut, quoted};
 use crate::frontier::server::worktrees::git_out;
 use crate::shared::errors::{Error, Result};
-use crate::shared::pathkey::{path_key, real_path};
+use crate::shared::pathkey::{path_key, real_path, same_dir};
 use crate::shared::paths::projects_file;
+use crate::shared::projects::Project;
 use crate::shared::projects_file::{PushWay, read_projects_file, set_push_way};
 use crate::shared::push_hook::{NO_COMMIT, PushAnswer, PushRequest, PushedRef, is_protected};
 
@@ -107,8 +111,10 @@ impl PushGate {
 		Ok(Open { asking: &self.asking, key: key.to_owned(), done })
 	}
 
-	/// Whether the push `request` describes may go ahead. Only the updates of main, master, develop and the project's own
-	/// trunk are decided; any other push passes. A refusal's reason is for the agent that pushed.
+	/// Whether the push `request` describes may go ahead (0613, 0726). First the door: every ref that brings a commit, on
+	/// any branch or tag, needs a passing check on record for its tree (a project with no `verify` or `test` task
+	/// passes), or his Allow. Then the updates of main, master, develop and the project's own trunk are decided as
+	/// before. A refusal's reason is for the agent that pushed.
 	pub async fn verdict(&self, request: &PushRequest) -> Result<PushAnswer> {
 		let c = &self.ctx;
 		let Some(checkout) = c.places.checkout(&request.dir)? else {
@@ -126,13 +132,23 @@ impl PushGate {
 		};
 		let updated: Vec<&PushedRef> =
 			request.refs.iter().filter(|r| is_protected(&r.r#ref, trunk.as_deref())).collect();
+		let name = project.as_ref().map_or_else(
+			|| repo.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
+			|project| project.name.clone(),
+		);
+		if let Some(project) = &project {
+			for pushed in request.refs.iter().filter(|r| !NO_COMMIT.is_match(&r.local)) {
+				if let Err(error) = self.door(request, project, pushed).await {
+					return match error {
+						Error::User { message, .. } => Ok(refuse(message)),
+						other => Err(other),
+					};
+				}
+			}
+		}
 		if updated.is_empty() {
 			return Ok(PushAnswer { allow: true, reason: None });
 		}
-		let name = project.map_or_else(
-			|| repo.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default(),
-			|project| project.name,
-		);
 		let key = path_key(&repo);
 		let turn = loop {
 			match self.claim(&key) {
@@ -149,6 +165,54 @@ impl PushGate {
 			Err(Error::User { message, .. }) => Ok(refuse(message)),
 			other => other,
 		}
+	}
+
+	/// The thread whose pane pushed, by the pane's key, else the one whose worktree the push runs in.
+	fn thread_of(&self, request: &PushRequest) -> Option<ThreadRef> {
+		let c = &self.ctx;
+		if let Some(thread) = c.launched.pane_of_key(request.pane_key.as_deref()).and_then(|pane| c.threads.get(&pane))
+		{
+			return Some(thread);
+		}
+		c.threads.all().into_iter().find(|thread| same_dir(&thread.with(|t| t.path.clone()), &request.dir))
+	}
+
+	/// The door of one pushed ref (0726): the tree of the commit it puts there has a passing check on record, or his
+	/// Allow, titled `Push untested <branch> in <name>?`, lets it through. Refusing is an `Error::User` with the reason.
+	async fn door(&self, request: &PushRequest, project: &Project, pushed: &PushedRef) -> Result<()> {
+		let c = &self.ctx;
+		let thread = self.thread_of(request);
+		let tested = c.review.tested_at(&request.dir, project, thread.as_ref(), &pushed.local).await?;
+		let task = thread.as_ref().and_then(|thread| thread.with(|t| t.task.as_ref().map(|task| task.id.clone())));
+		let (branch, sha) = (branch_name(pushed), pushed.local.chars().take(7).collect::<String>());
+		let crossing = Crossing {
+			leaving: Leaving::Push,
+			about: About { project: &project.id, thread: task.as_deref() },
+			tested: &tested,
+			door: Door::Boss,
+		};
+		c.doors
+			.clear(c, crossing, || {
+				let said = match &tested.state {
+					TestState::Failed { reply } => format!("not pushed: the checks fail on {branch} at {sha}:\n{reply}"),
+					_ => format!(
+						"not pushed: {branch} at {sha} has no passing check on record. Check that commit out clean and push again; Jocasta runs the checks at the push."
+					),
+				};
+				let detail = format!(
+					"{} asks to push {branch} ({sha}) of {} ({}) without a passing check on record.\n{said}",
+					self.who(request.pane_key.as_deref()),
+					project.name,
+					without_credentials(&request.remote)
+				);
+				Refusal {
+					ask: Confirmation { message: format!("Push untested {branch} in {}?", project.name), detail },
+					said,
+					nothing: "nothing was pushed".to_owned(),
+				}
+			})
+			.await?;
+		Ok(())
 	}
 
 	/// What `projects.yaml` says about the repo, else his answer to the question it asks.

@@ -144,10 +144,12 @@ pub trait PushHookDeps {
 	fn say(&self, line: &str);
 }
 
-/// The hook's verdict as its exit code (0613): `args` are the remote's name and address. A push that updates no
-/// protected branch, or goes to a folder on this disk, passes without asking anything; the hook knows the three fixed
-/// names and the remote's default branch, and the service adds the project's own trunk to every push it is sent. No
-/// answer from the service refuses.
+/// The hook's verdict as its exit code (0613, 0726): `args` are the remote's name and address. A push to a folder on this
+/// disk passes without asking anything, and so does one that only deletes branches no one protects; every other push
+/// goes to the service: any ref that brings a commit (a branch or a tag) needs a passing check on record for its tree,
+/// and the updates of the protected branches are decided per repo. The hook knows the three fixed names and the remote's
+/// default branch, and the service adds the project's own trunk to every push it is sent. No answer from the service
+/// refuses.
 pub async fn run_push_hook(args: &[String], stdin: &str, deps: &impl PushHookDeps) -> i32 {
 	let name = args.first().map_or("", String::as_str);
 	let address = args.get(1).map_or(name, String::as_str);
@@ -156,7 +158,7 @@ pub async fn run_push_hook(args: &[String], stdin: &str, deps: &impl PushHookDep
 	}
 	let refs = parse_pushed_refs(stdin);
 	let trunk = deps.trunk(name);
-	if !refs.iter().any(|pushed| is_protected(&pushed.r#ref, trunk.as_deref())) {
+	if !refs.iter().any(|pushed| !NO_COMMIT.is_match(&pushed.local) || is_protected(&pushed.r#ref, trunk.as_deref())) {
 		return 0;
 	}
 	let request = PushRequest {
@@ -167,15 +169,12 @@ pub async fn run_push_hook(args: &[String], stdin: &str, deps: &impl PushHookDep
 	};
 	match deps.ask(&request).await {
 		Err(why) => {
-			deps.say(&format!("jocasta: this push to a protected branch is refused: {why}"));
+			deps.say(&format!("jocasta: this push is refused: {why}"));
 			1
 		}
 		Ok(answer) if answer.allow => 0,
 		Ok(answer) => {
-			deps.say(&format!(
-				"jocasta: {}",
-				answer.reason.as_deref().unwrap_or("this push to a protected branch is refused.")
-			));
+			deps.say(&format!("jocasta: {}", answer.reason.as_deref().unwrap_or("this push is refused.")));
 			1
 		}
 	}
@@ -323,13 +322,25 @@ mod tests {
 	}
 
 	#[test]
-	fn a_push_that_updates_no_protected_branch_passes_without_asking_anything_even_with_the_service_down() {
+	fn a_push_that_only_deletes_a_branch_nobody_protects_passes_without_asking_anything_even_with_the_service_down() {
 		let down = || Err("Jocasta isn't running".to_owned());
-		let result =
-			hook(&["origin", "https://example.org/acme/app.git"], &new_ref("refs/heads/feature/x"), down(), None);
-		assert_eq!((result.code, result.calls, result.said), (0, vec![], Vec::<String>::new()));
-		let tag = hook(&["origin", "https://example.org/a.git"], &new_ref("refs/tags/main"), down(), None);
-		assert!(tag.calls.is_empty());
+		let url = ["origin", "https://example.org/acme/app.git"];
+		let deleted = hook(&url, &line("refs/heads/feature/x", &none(), SHA), down(), None);
+		assert_eq!((deleted.code, deleted.calls, deleted.said), (0, vec![], Vec::<String>::new()));
+	}
+
+	#[test]
+	fn a_push_that_brings_a_commit_to_any_branch_or_tag_asks_the_service_and_without_it_is_refused_0726() {
+		let url = ["origin", "https://example.org/acme/app.git"];
+		for target in ["refs/heads/feature/x", "refs/tags/v1", "refs/tags/main"] {
+			let asked = hook(&url, &new_ref(target), allow(), None);
+			assert_eq!((asked.code, asked.calls.len()), (0, 1), "{target}");
+			let down = hook(&url, &new_ref(target), Err("Jocasta isn't running".to_owned()), None);
+			assert_eq!(down.code, 1, "{target}");
+		}
+		// A deletion beside an update still goes along: the service decides each ref.
+		let both = line("refs/heads/old", &none(), SHA) + &new_ref("refs/heads/feature/x");
+		assert_eq!(hook(&url, &both, allow(), None).calls[0].refs.len(), 2);
 	}
 
 	#[test]
@@ -369,7 +380,7 @@ mod tests {
 		let refs: Vec<_> = del.calls.iter().map(|call| call.refs.clone()).collect();
 		assert_eq!(refs, vec![vec![pushed("refs/heads/main", &none(), SHA)]]);
 		assert_eq!(hook(&url, &new_ref("refs/heads/stable"), allow(), Some("stable")).calls.len(), 1);
-		assert_eq!(hook(&url, &new_ref("refs/heads/stable"), allow(), None).calls.len(), 0);
+		assert_eq!(hook(&url, &line("refs/heads/stable", &none(), SHA), allow(), None).calls.len(), 0);
 	}
 
 	#[test]
@@ -383,7 +394,7 @@ mod tests {
 		);
 		assert_eq!((refused.code, refused.said), (1, vec!["jocasta: acme takes pull requests.".to_owned()]));
 		let unreasoned = hook(&url, &new_ref("refs/heads/main"), Ok(PushAnswer { allow: false, reason: None }), None);
-		assert_eq!(unreasoned.said, vec!["jocasta: this push to a protected branch is refused.".to_owned()]);
+		assert_eq!(unreasoned.said, vec!["jocasta: this push is refused.".to_owned()]);
 		let down = hook(
 			&url,
 			&new_ref("refs/heads/main"),
@@ -393,10 +404,7 @@ mod tests {
 		assert_eq!(down.code, 1);
 		assert_eq!(
 			down.said,
-			vec![
-				"jocasta: this push to a protected branch is refused: Jocasta isn't running; start it with jocasta."
-					.to_owned()
-			]
+			vec!["jocasta: this push is refused: Jocasta isn't running; start it with jocasta.".to_owned()]
 		);
 	}
 

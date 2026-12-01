@@ -42,6 +42,20 @@ run = ["cargo fmt --check", "cargo check --locked --all-targets"]
 description = "the TypeScript and Rust checks (runs verify)"
 depends = ["verify"]
 
+# The check on Linux, the platform the CI and the fence run on (0726): on Windows the tracked files are copied into
+# `~/jocasta-check` of WSL Ubuntu and `mise run check` runs there; elsewhere `check` is the check.
+[tasks.check-wsl]
+description = "on Windows: copy the tracked files into ~/jocasta-check in WSL Ubuntu and run mise run check there (0726)"
+run = "echo check-wsl is for Windows; here mise run check is the check"
+run_windows = 'git ls-files -z | tar --null -T - -cf - | wsl.exe -d Ubuntu -- bash -lc "rm -rf ~/jocasta-check && mkdir -p ~/jocasta-check && tar -xf - -C ~/jocasta-check && cd ~/jocasta-check && mise trust && mise install && mise run check"'
+
+# The door's own check (0726): every push from a pane, every merge and every PR needs a passing check for its tree, and
+# the door runs this task after `verify`. On Windows it is the Linux check; elsewhere `verify` is all there is.
+[tasks.prepush]
+description = "the door's extra check: check-wsl on Windows, nothing elsewhere (0726)"
+run = "true"
+run_windows = [{ task = "check-wsl" }]
+
 [tasks.omp2-watch]
 description = "print omp's npm dist-tags and the last commit on its omp2 branch (0608)"
 run = "bun scripts/omp2-watch.ts"

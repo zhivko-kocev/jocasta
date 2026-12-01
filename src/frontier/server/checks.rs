@@ -807,6 +807,38 @@ impl CheckRunner {
 		let passed = results.iter().all(|result| result.gates.iter().all(|gate| gate.pass));
 		Ok(Some(CheckRun { tree: key, results, passed }))
 	}
+
+	/// The checks of `tree` (any tree of the repository `cwd` is in, not only the one checked out) as the store holds
+	/// them: `Some` only when every spec has a stored result for this tree, its versions and its command (the doors,
+	/// 0726). Nothing is run and no hit is counted.
+	pub async fn recorded(
+		&self,
+		cwd: &Path,
+		specs: &[CheckSpec],
+		env: &HashMap<String, String>,
+		tree: &str,
+	) -> Option<CheckRun> {
+		if specs.is_empty() {
+			return None;
+		}
+		let versions = (self.inner.versions)(cwd.to_path_buf(), env.clone()).await;
+		let folder = self.inner.dir.join(tree.chars().take(12).collect::<String>());
+		let mut results = Vec::new();
+		for spec in specs {
+			let job = Job {
+				cwd: cwd.to_path_buf(),
+				tree: tree.to_owned(),
+				versions: versions.clone(),
+				spec: spec.clone(),
+				env: env.clone(),
+			};
+			let file = folder.join(format!("{}.json", file_name(&spec.name)));
+			let stored = self.inner.stored(&file, spec, &versions)?;
+			results.push(Inner::answer(&job, &folder, stored, How::Hit));
+		}
+		let passed = results.iter().all(|result| result.gates.iter().all(|gate| gate.pass));
+		Some(CheckRun { tree: tree.to_owned(), results, passed })
+	}
 }
 
 impl Drop for CheckRunner {

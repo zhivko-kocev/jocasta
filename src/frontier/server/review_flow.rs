@@ -109,11 +109,13 @@ struct ReviewFound {
 	check_ms: Vec<(String, i64)>,
 }
 
-/// How deep a check goes (0677): `Quick` is what a turn's end runs, `Full` what `report_result` and the review run.
+/// How deep a check goes (0677, 0726): `Quick` is what a turn's end runs, `Full` what `report_result` and the review run,
+/// `Door` what a push, a merge and a PR need on record: `Full` plus the project's `prepush` task when it has one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Depth {
 	Quick,
 	Full,
+	Door,
 }
 
 impl Depth {
@@ -121,8 +123,32 @@ impl Depth {
 		match self {
 			Self::Quick => "quick",
 			Self::Full => "full",
+			Self::Door => "door",
 		}
 	}
+}
+
+/// What the checks on record say about one commit (0726).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TestState {
+	/// The project has neither a `verify` nor a `test` task, and the thread no `done_when`.
+	NoChecks,
+	/// Every check passes on the commit's tree; `names` are the checks, as the squash commit's trailer names them.
+	Passed { names: String },
+	/// A check fails on the tree: its gate lines.
+	Failed { reply: String },
+	/// No result is on record for the tree, and it isn't the tree checked out where the checks would run.
+	Missing,
+}
+
+/// A commit and what the checks on record say about its tree (0726).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tested {
+	/// The commit's full id.
+	pub commit: String,
+	/// The commit's tree.
+	pub tree: String,
+	pub state: TestState,
 }
 
 /// Where checks run: a thread's worktree, or a project pane's folder (0617).
@@ -742,7 +768,7 @@ impl ReviewFlow {
 		}
 		let names: &[&str] = match depth {
 			Depth::Quick => &["quick", "verify", "test"],
-			Depth::Full => &["verify", "test"],
+			Depth::Full | Depth::Door => &["verify", "test"],
 		};
 		let project =
 			if own { mise_task_among(&place.project.id, &place.path, names, Some(&env), mise).await } else { None };
@@ -763,6 +789,13 @@ impl ReviewFlow {
 			.map(|task| CheckSpec { command: format!("{} run -c {task}", argv.join(" ")), name: task, mise: true })
 			.into_iter()
 			.collect();
+		// The door's own task (0726): the project's `prepush`, when it has one, runs after its `verify` or `test`.
+		if depth == Depth::Door && own {
+			let prepush = mise_task_among(&place.project.id, &place.path, &["prepush"], Some(&env), mise).await;
+			if let Some(Found::Task(task)) = prepush {
+				specs.push(CheckSpec { command: format!("{} run -c {task}", argv.join(" ")), name: task, mise: true });
+			}
+		}
 		let done_when: &[String] = if depth == Depth::Quick { &[] } else { done_when };
 		specs.extend(done_when.iter().enumerate().map(|(i, command)| CheckSpec {
 			name: if i == 0 { "done_when".to_owned() } else { format!("done_when-{}", i + 1) },
@@ -787,12 +820,7 @@ impl ReviewFlow {
 			return None;
 		}
 		let c = self.link.ctx();
-		let mut env = c.panes.check_env();
-		let own = match mise_of(&c) {
-			Mise::Absent => HashMap::new(),
-			mise => mise_env(&place.project.id, &place.path, Some(&env), mise).await,
-		};
-		env.extend(own);
+		let env = self.check_env(place).await;
 		match c.checks.run(&place.path, specs, &env, tree).await {
 			Ok(run) => {
 				if let Some(run) = &run {
@@ -815,6 +843,79 @@ impl ReviewFlow {
 				None
 			}
 		}
+	}
+
+	/// The env checks of `place` run with: its panes' (Jocasta's own keys left out) and mise's for the folder.
+	async fn check_env(&self, place: &Place) -> HashMap<String, String> {
+		let c = self.link.ctx();
+		let mut env = c.panes.check_env();
+		let own = match mise_of(&c) {
+			Mise::Absent => HashMap::new(),
+			mise => mise_env(&place.project.id, &place.path, Some(&env), mise).await,
+		};
+		env.extend(own);
+		env
+	}
+
+	/// What the checks on record say about `commit` of the repository `place` is in (0726): its tree is looked up in the
+	/// check store for the door's checks (`Depth::Door`, with `done_when` for a thread). A tree with no result, that is
+	/// the tree checked out in `place`, has the checks run now; any other tree with no result is `Missing`.
+	async fn tested_in(&self, place: &Place, done_when: &[String], commit: &str) -> Result<Tested> {
+		let c = self.link.ctx();
+		let (as_commit, as_tree) = (format!("{commit}^{{commit}}"), format!("{commit}^{{tree}}"));
+		let (commit_args, tree_args) =
+			(["rev-parse", "--verify", "-q", as_commit.as_str()], ["rev-parse", "--verify", "-q", as_tree.as_str()]);
+		let (id, tree) = tokio::try_join!(git_out(&place.path, &commit_args), git_out(&place.path, &tree_args))?;
+		let (Some(commit), Some(tree)) = (id.filter(|id| !id.is_empty()), tree.filter(|tree| !tree.is_empty())) else {
+			return Err(Error::user(format!("{commit} is no commit in {}.", place.path.display())));
+		};
+		let (specs, _) = self.checks_for(place, done_when, Depth::Door).await?;
+		let done = |state: TestState| Tested { commit: commit.clone(), tree: tree.clone(), state };
+		if specs.is_empty() {
+			return Ok(done(TestState::NoChecks));
+		}
+		let env = self.check_env(place).await;
+		let mut run = c.checks.recorded(&place.path, &specs, &env, &tree).await;
+		if run.is_none() && c.checks.tree_key(&place.path).await?.as_deref() == Some(tree.as_str()) {
+			run = self.run_checks(place, &specs, Some(&tree), Depth::Door).await;
+		}
+		Ok(done(match run {
+			Some(run) if run.passed => {
+				TestState::Passed { names: specs.iter().map(|spec| spec.name.as_str()).collect::<Vec<_>>().join(", ") }
+			}
+			Some(run) => TestState::Failed { reply: gate_reply(&run) },
+			None => TestState::Missing,
+		}))
+	}
+
+	/// [`ReviewFlow::tested_in`] for a push from `dir` (0726): in `thread`'s worktree when it is one's, else in the
+	/// folder of `project`.
+	pub async fn tested_at(
+		&self,
+		dir: &Path,
+		project: &crate::shared::projects::Project,
+		thread: Option<&ThreadRef>,
+		commit: &str,
+	) -> Result<Tested> {
+		let place = Place {
+			project: project.clone(),
+			path: dir.to_path_buf(),
+			title: project.name.clone(),
+			pane_id: thread.map(|thread| thread.with(|t| t.pane_id.clone())).unwrap_or_default(),
+			task_id: thread.and_then(|thread| thread.with(|t| t.task.as_ref().map(|task| task.id.clone()))),
+			thread: thread.is_some(),
+		};
+		let done_when = thread
+			.and_then(|thread| thread.with(|t| t.task.as_ref().map(|task| task.done_when.clone())))
+			.unwrap_or_default();
+		self.tested_in(&place, &done_when, commit).await
+	}
+
+	/// [`ReviewFlow::tested_in`] for `commit` of a thread's worktree (finish, 0726).
+	pub async fn tested(&self, thread: &ThreadRef, commit: &str) -> Result<Tested> {
+		let t = thread.get();
+		let done_when = t.task.as_ref().map(|task| task.done_when.clone()).unwrap_or_default();
+		self.tested_in(&Place::of(&t), &done_when, commit).await
 	}
 
 	/// Waits for the full checks run ahead of time and the pane checks still under way (`stop`, once the runner ended

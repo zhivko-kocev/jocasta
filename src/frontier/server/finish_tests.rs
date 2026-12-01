@@ -15,7 +15,9 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::frontier::server::allow::{Answer, Confirm, Confirmation};
+use crate::frontier::server::checks::{CheckRunner, CheckRunnerOptions};
 use crate::frontier::server::context::{BossRef, Shared, TestContext, test_context};
+use crate::frontier::server::mise::tests::{captured_shim, stand_in};
 use crate::frontier::server::popups::PopupEnd;
 use crate::frontier::server::service::ServiceOptions;
 use crate::frontier::server::surface::SurfaceError;
@@ -236,9 +238,12 @@ async fn thread_finish_merge_squash_merges_removes_the_worktree_and_workspace_an
 	let reply = w.finish("merge").await.unwrap();
 	assert_merged(&reply, "2 commits", "; its worktree, workspace and branch are removed.");
 	assert_eq!(lf(&fs::read_to_string(w.main.join("README.md")).unwrap()), "demo\nA line.\nAnother.\n");
+	let task_id = w.thread.with(|t| t.task.as_ref().unwrap().id.clone());
 	assert_eq!(
 		sh(&w.main, &["log", "-1", "--format=%s%n%b"]),
-		"Readme line\nSquash-merged from feature/readme-line:\n- Add a README line\n- Another line"
+		format!(
+			"Readme line\nSquash-merged from feature/readme-line:\n- Add a README line\n- Another line\n\nJocasta-Thread: {task_id}\nJocasta-Checks: untested (his Allow)\nJocasta-Review: 0 rounds, not a pass"
+		)
 	);
 	assert_eq!(sh(&w.main, &["rev-list", "--count", "HEAD"]), "2");
 	assert!(!w.path.exists());
@@ -551,13 +556,13 @@ async fn the_allow_window_names_what_it_does_and_a_deny_leaves_everything_in_pla
 	assert_eq!(asks[0].message, "Merge demo/Readme line into main?");
 	assert_eq!(
 		asks[0].detail,
-		"The boss asks to squash-merge branch feature/readme-line (2 commits) into main in demo's main checkout, then remove the thread's worktree and workspace and delete the branch."
+		"The boss asks to squash-merge branch feature/readme-line (2 commits) into main in demo's main checkout, then remove the thread's worktree and workspace and delete the branch.\nUntested: this project has no verify or test task."
 	);
 	assert!(asks[1].detail.starts_with("A `jocasta thread finish` command asks to squash-merge"), "{}", asks[1].detail);
 	assert_eq!(asks[2].message, "Open a PR for demo/Readme line?");
 	assert_eq!(
 		asks[2].detail,
-		"The boss asks to have the thread push branch feature/readme-line (2 commits) and open a pull request against main with gh; its worktree and workspace go once the PR is open."
+		"The boss asks to have the thread push branch feature/readme-line (2 commits) and open a pull request against main with gh; its worktree and workspace go once the PR is open.\nUntested: this project has no verify or test task."
 	);
 	w.assert_in_place();
 }
@@ -1031,4 +1036,167 @@ async fn pr_opened_says_what_stays_when_herdr_or_git_couldnt_remove_it_0426() {
 	assert!(w.path.exists());
 	assert!(!w.t.ctx.threads.has("p_1"));
 	assert_eq!(w.closed_as()["how"], "pr");
+}
+
+// ---- the doors (0726) ----
+
+const DOOR_MISE: &str = "frontier::server::finish::tests::door_mise";
+
+/// A stand-in mise whose project check is a `verify` task that exits with the number in `ctl/exit` beside the shim (0
+/// when absent) and counts itself in `ctl/runs`. Does nothing in a normal test run.
+#[test]
+fn door_mise() {
+	stand_in(|args| {
+		let ctl = crate::shared::env::var("FAKE_OUT")
+			.and_then(|prefix| Path::new(&prefix).parent().map(|dir| dir.join("ctl")))
+			.unwrap_or_default();
+		if args == "run -c verify" {
+			let exit = fs::read_to_string(ctl.join("exit")).ok().and_then(|text| text.trim().parse().ok()).unwrap_or(0);
+			let runs = fs::read_to_string(ctl.join("runs")).unwrap_or_default();
+			fs::write(ctl.join("runs"), format!("{runs}run\n")).expect("the run count");
+			return (String::new(), "verify: boom\n".to_owned(), exit);
+		}
+		let answer = match args.as_str() {
+			"settings get paranoid" => "true\n",
+			"trust --show" => "",
+			"tasks ls --json" => r#"[{"name":"verify"}]"#,
+			"env --json" => "{}",
+			other if other.starts_with("trust ") && !other.starts_with("trust --") => "",
+			other => return (String::new(), format!("fake mise: no answer for {other}\n"), 1),
+		};
+		(answer.to_owned(), String::new(), 0)
+	});
+}
+
+/// A world whose project has the stand-in's `verify` check, with `exit` as its result; `allow` is his answer to every
+/// question, kept in `asked`. The returned folder holds the shim and must outlive the world.
+fn door_world(exit: i32, allow: bool, asked: &Arc<Mutex<Vec<Confirmation>>>) -> (World, TempDir) {
+	let dir = temp_dir("finish-door");
+	fs::create_dir_all(dir.path().join("ctl")).unwrap();
+	fs::write(dir.path().join("ctl").join("exit"), exit.to_string()).unwrap();
+	let shim = captured_shim(dir.path(), "mise", DOOR_MISE).to_string_lossy().into_owned();
+	let (confirm, checks) = (allowing(allow, asked), dir.path().join("checks"));
+	let w = world(move |options| {
+		options.confirm = Some(confirm);
+		options.mise = Some(Some(vec![shim]));
+		options.checks = Some(Arc::new(CheckRunner::new(CheckRunnerOptions {
+			dir: checks,
+			versions: Some(Arc::new(|_, _| futures_util::FutureExt::boxed(async { String::new() }))),
+			..CheckRunnerOptions::default()
+		})));
+	});
+	(w, dir)
+}
+
+/// The `door` lines of the journal as `(door, verdict)`.
+fn door_lines() -> Vec<(String, String)> {
+	let text = fs::read_to_string(crate::shared::paths::data_dir().join("journal.jsonl")).unwrap_or_default();
+	text.lines()
+		.map(|line| serde_json::from_str::<Value>(line).unwrap())
+		.filter(|line| line["kind"] == "door")
+		.map(|line| (line["door"].as_str().unwrap().to_owned(), line["verdict"].as_str().unwrap().to_owned()))
+		.collect()
+}
+
+fn pair(door: &str, verdict: &str) -> (String, String) {
+	(door.to_owned(), verdict.to_owned())
+}
+
+/// How many times the stand-in's `verify` ran.
+fn verify_runs(dir: &TempDir) -> usize {
+	fs::read_to_string(dir.path().join("ctl").join("runs")).map_or(0, |text| text.lines().count())
+}
+
+#[tokio::test]
+async fn a_merge_of_a_tree_whose_checks_fail_is_refused_and_asks_one_untested_box_a_deny_is_remembered_for_the_tree_0726()
+ {
+	let asked = Arc::new(Mutex::new(Vec::new()));
+	let (w, dir) = door_world(1, false, &asked);
+	w.one_commit();
+	let sha = w.head(&w.path).chars().take(7).collect::<String>();
+	let said = w.refused("merge").await;
+	assert!(said.starts_with(&format!("Finish: the checks fail on {sha}:\nchecks: FAIL (tree ")), "{said}");
+	assert!(said.contains("FAIL  verify"), "{said}");
+	assert!(said.ends_with("He chose Deny; nothing was merged."), "{said}");
+	let asks = asked.lock().unwrap().clone();
+	assert_eq!(asks.len(), 1, "one box, not the finish's own after it");
+	assert_eq!(asks[0].message, "Merge untested demo/Readme line?");
+	assert!(asks[0].detail.starts_with(&format!("Finish: the checks fail on {sha}:")), "{}", asks[0].detail);
+	assert!(asks[0].detail.contains("squash-merge branch feature/readme-line (1 commit)"), "{}", asks[0].detail);
+	assert_eq!(door_lines(), [pair("merge", "failed")]);
+	w.assert_in_place();
+
+	// The same tree is refused without asking again, with no Deny line of its own.
+	let again = w.refused("merge").await;
+	assert!(again.starts_with(&format!("Finish: the checks fail on {sha}:")), "{again}");
+	assert!(!again.contains("He chose Deny"), "{again}");
+	assert_eq!(asked.lock().unwrap().len(), 1);
+	assert_eq!(verify_runs(&dir), 1, "the failure is the stored result");
+	assert_eq!(door_lines(), [pair("merge", "failed"), pair("merge", "failed")]);
+
+	// A PR is another door: it asks its own question about the same tree; a new commit asks the merge again.
+	assert!(w.refused("pr").await.contains("He chose Deny; no PR was opened."));
+	assert_eq!(asked.lock().unwrap().last().unwrap().message, "Open a PR of untested demo/Readme line?");
+	commit_in(&w.path, "demo\nA line.\nMore.\n", "More");
+	w.refused("merge").await;
+	assert_eq!(asked.lock().unwrap().len(), 3);
+	w.assert_in_place();
+}
+
+#[tokio::test]
+async fn his_allow_at_the_door_merges_the_untested_tree_in_one_box_and_the_commit_says_untested_0726() {
+	let asked = Arc::new(Mutex::new(Vec::new()));
+	let (w, _dir) = door_world(1, true, &asked);
+	w.one_commit();
+	let reply = w.finish("merge").await.unwrap();
+	assert_merged(&reply, "1 commit", "; its worktree, workspace and branch are removed.");
+	let asks = asked.lock().unwrap().clone();
+	assert_eq!(asks.len(), 1, "his Allow at the door is his Allow for the merge");
+	assert_eq!(asks[0].message, "Merge untested demo/Readme line?");
+	assert_eq!(door_lines(), [pair("merge", "overridden")]);
+	let message = sh(&w.main, &["log", "-1", "--format=%b"]);
+	let trailers: Vec<&str> = message.trim_end().rsplit("\n\n").next().unwrap().lines().collect();
+	assert!(trailers[0].starts_with("Jocasta-Thread: "), "{message}");
+	assert_eq!(trailers[1..], ["Jocasta-Checks: untested (his Allow)", "Jocasta-Review: 0 rounds, not a pass"]);
+}
+
+#[tokio::test]
+async fn a_passing_tree_crosses_the_door_asks_only_the_finish_box_and_the_commit_names_the_check_and_tree_0726() {
+	let asked = Arc::new(Mutex::new(Vec::new()));
+	let (w, dir) = door_world(0, true, &asked);
+	w.one_commit();
+	let tree: String = sh(&w.path, &["rev-parse", "HEAD^{tree}"]).chars().take(12).collect();
+	let reply = w.finish("merge").await.unwrap();
+	assert_merged(&reply, "1 commit", "; its worktree, workspace and branch are removed.");
+	let asks = asked.lock().unwrap().clone();
+	assert_eq!(asks.len(), 1);
+	assert_eq!(asks[0].message, "Merge demo/Readme line into main?");
+	assert!(!asks[0].detail.contains("Untested"), "{}", asks[0].detail);
+	assert_eq!(door_lines(), [pair("merge", "passed")]);
+	assert_eq!(verify_runs(&dir), 1, "the door ran it once and the trailer read the store");
+	let message = sh(&w.main, &["log", "-1", "--format=%b"]);
+	assert!(message.contains(&format!("Jocasta-Checks: verify passed (tree {tree})")), "{message}");
+}
+
+#[tokio::test]
+async fn a_project_with_no_check_task_crosses_the_door_and_his_finish_box_says_untested_0726() {
+	let asked = Arc::new(Mutex::new(Vec::new()));
+	let w = world(|options| options.confirm = Some(allowing(true, &asked)));
+	w.one_commit();
+	w.finish("merge").await.unwrap();
+	let asks = asked.lock().unwrap().clone();
+	assert_eq!(asks.len(), 1);
+	assert!(asks[0].detail.contains("\nUntested: this project has no verify or test task."), "{}", asks[0].detail);
+	assert_eq!(door_lines(), [pair("merge", "no_checks")]);
+}
+
+#[tokio::test]
+async fn his_finish_key_meets_the_door_too_a_failing_tree_asks_him_even_though_the_key_is_his_word_0726() {
+	let asked = Arc::new(Mutex::new(Vec::new()));
+	let (w, _dir) = door_world(1, false, &asked);
+	w.one_commit();
+	let said = w.t.ctx.finisher.finish(&w.thread, "merge", Door::Key).await.unwrap_err().to_string();
+	assert!(said.starts_with("Finish: the checks fail on "), "{said}");
+	assert_eq!(asked.lock().unwrap().len(), 1);
+	w.assert_in_place();
 }

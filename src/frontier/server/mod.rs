@@ -14,10 +14,13 @@ pub mod context;
 pub mod cost_cap;
 pub mod day;
 pub mod day_briefs;
+pub mod doors;
 #[cfg(test)]
 mod e2e_allow_tests;
 #[cfg(test)]
 mod e2e_day_tests;
+#[cfg(test)]
+mod e2e_doors_tests;
 #[cfg(test)]
 mod e2e_finish_tests;
 #[cfg(test)]

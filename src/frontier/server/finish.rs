@@ -11,6 +11,9 @@ use crate::frontier::server::allow::Confirmation;
 use crate::frontier::server::bridge::Deliver;
 use crate::frontier::server::context::{Finishing, Link};
 use crate::frontier::server::day::Landing;
+use crate::frontier::server::doors::{Cleared, Crossing, Leaving, Refusal, UNTESTED_NOTE};
+use crate::frontier::server::journal::{About, about_thread};
+use crate::frontier::server::review_flow::{TestState, Tested};
 use crate::frontier::server::status::FileReads;
 use crate::frontier::server::surface::AgentState;
 use crate::frontier::server::task_file::{CloseFacts, CloseHow, close_task};
@@ -60,6 +63,14 @@ impl Mode {
 		match self {
 			Self::Merge => "nothing was merged",
 			Self::Pr => "no PR was opened",
+		}
+	}
+
+	/// How the journal names it.
+	fn what(self) -> &'static str {
+		match self {
+			Self::Merge => "merge",
+			Self::Pr => "pr",
 		}
 	}
 
@@ -178,10 +189,17 @@ impl Finisher {
 		let c = self.link.ctx();
 		let mut found = self.finishable(thread, door).await?;
 		self.ready(mode, thread, &found.trunk).await?;
+		// The door (0726): the tree that leaves has a passing check on record, or his Allow says otherwise.
+		let more = self.detail((mode, door), thread, &found, None);
+		let cleared = self.cleared(mode, thread, door, &more).await?;
 		// Works first (0706): the clean-room check on the head, before any question; a failure refuses Finish.
 		crate::frontier::server::works::finish_check(&c, thread).await?;
 		if door != Door::Key {
-			self.allowed(mode, thread, &found, door).await?;
+			// An override at the door was his Allow for this finish already: one box, not two.
+			if cleared != Cleared::Overridden {
+				let note = (cleared == Cleared::NoChecks).then_some(UNTESTED_NOTE);
+				self.allowed((mode, door), thread, &found, note).await?;
+			}
 			// His Allow can take minutes: the thread may have closed, started a run or moved meanwhile.
 			if !c.threads.current(thread) {
 				return Err(Error::user(format!("{} closed meanwhile; {}.", found.name, mode.nothing())));
@@ -213,23 +231,75 @@ impl Finisher {
 		}
 	}
 
-	/// His Allow before the merge or the PR (0484, 0544): one question naming what it does, the review that wasn't a
-	/// pass and the threads touching the same files.
-	async fn allowed(&self, mode: Mode, thread: &ThreadRef, found: &Finishable, door: Door) -> Result<()> {
+	/// The door of a merge or a PR (0726): `HEAD` of the thread's worktree has a passing check on record, or his Allow,
+	/// titled `Merge untested <thread>?` or `Open a PR of untested <thread>?` with the failing lines and what the
+	/// finish does (`more`), lets it through.
+	async fn cleared(&self, mode: Mode, thread: &ThreadRef, door: Door, more: &str) -> Result<Cleared> {
+		let c = self.link.ctx();
+		let t = thread.get();
+		let tested = c.review.tested(thread, "HEAD").await?;
+		let name = subject(&t);
+		let (project, task) = about_thread(&t);
+		let sha: String = tested.commit.chars().take(7).collect();
+		let leaving = if mode == Mode::Merge { Leaving::Merge } else { Leaving::Pr };
+		let about = About { project: &project, thread: task.as_deref() };
+		let crossing = Crossing { leaving, about, tested: &tested, door };
+		let cleared = c
+			.doors
+			.clear(&c, crossing, || {
+				let said = match &tested.state {
+					TestState::Failed { reply } => format!("Finish: the checks fail on {sha}:\n{reply}"),
+					_ => format!(
+						"Finish: no passing check is on record for {sha}, and the checks couldn't run (see Jocasta's log)."
+					),
+				};
+				let message = match mode {
+					Mode::Merge => format!("Merge untested {name}?"),
+					Mode::Pr => format!("Open a PR of untested {name}?"),
+				};
+				let detail = format!("{said}\n{more}");
+				Refusal { ask: Confirmation { message, detail }, said, nothing: mode.nothing().to_owned() }
+			})
+			.await?;
+		if cleared == Cleared::Overridden {
+			c.journal.thread("allow", &t, json!({ "what": mode.what(), "answer": "allow" }));
+		}
+		Ok(cleared)
+	}
+
+	/// What the Allow window says for a finish: what it does, the review that wasn't a pass, the threads touching the
+	/// same files and, for a project with no checks, that it is untested.
+	fn detail(&self, (mode, door): (Mode, Door), thread: &ThreadRef, found: &Finishable, note: Option<&str>) -> String {
 		let t = thread.get();
 		let commits = commits_said(found.ahead);
 		let mut detail = vec![mode.detail(&t, found, &asker(door, "thread finish"), &commits)];
+		if let Some(note) = note {
+			detail.push(note.to_owned());
+		}
 		if let Some(failed) = &found.failed {
 			detail.push(format!("Its last review wasn't a pass ({failed})."));
 		}
 		if !found.overlaps.is_empty() {
 			detail.push(format!("Open threads touch the same files: {}.", overlap_said(&found.overlaps)));
 		}
-		let ask = Confirmation { message: mode.question(found), detail: detail.join("\n") };
+		detail.join("\n")
+	}
+
+	/// His Allow before the merge or the PR (0484, 0544): one question naming what it does, the review that wasn't a
+	/// pass, the threads touching the same files and, when the project has no checks, that it is untested (0726).
+	async fn allowed(
+		&self,
+		(mode, door): (Mode, Door),
+		thread: &ThreadRef,
+		found: &Finishable,
+		note: Option<&str>,
+	) -> Result<()> {
+		let t = thread.get();
+		let ask =
+			Confirmation { message: mode.question(found), detail: self.detail((mode, door), thread, found, note) };
 		let answer = self.link.ctx().allow.ask(&ask, mode.nothing(), door).await;
-		let what = if mode == Mode::Merge { "merge" } else { "pr" };
 		let said = if answer.is_ok() { "allow" } else { "deny" };
-		self.link.ctx().journal.thread("allow", &t, json!({ "what": what, "answer": said }));
+		self.link.ctx().journal.thread("allow", &t, json!({ "what": mode.what(), "answer": said }));
 		answer?;
 		Ok(())
 	}
@@ -388,6 +458,9 @@ impl Finisher {
 				"{trunk} moved again during its review; nothing was merged (finish it again)."
 			)));
 		}
+		// The door again (0726): the tree that merges is the one the new review checked; any other asks him.
+		let more = format!("The new review passed; branch {branch} is squash-merged into {trunk} next.");
+		self.cleared(Mode::Merge, thread, Door::Boss, &more).await?;
 		self.squash(thread, &trunk).await
 	}
 
@@ -402,6 +475,7 @@ impl Finisher {
 		let (count, log) = tokio::try_join!(git_out(main, &count_args), git_out(main, &log_args))?;
 		let ahead = count.as_deref().and_then(|count| count.parse::<u64>().ok()).unwrap_or(0);
 		let subjects = log.unwrap_or_default();
+		let trailers = self.trailers(thread, &t).await;
 		let squash =
 			git_async(main, &["merge", "--squash", &t.branch], MERGE_TIMEOUT_MS, GitOptions::default()).await?;
 		if squash.code != Some(0) {
@@ -413,7 +487,7 @@ impl Finisher {
 				"{name} doesn't merge cleanly into {trunk}{at}; the merge was aborted and everything stays."
 			)));
 		}
-		self.commit_squash(main, &t, &subjects, &name).await?;
+		self.commit_squash(main, &t, (&subjects, &trailers), &name).await?;
 		let logged = git_out(main, &["log", "-1", "--format=%H%n%h"]).await?.unwrap_or_default();
 		let mut ids = logged.split('\n');
 		let (full, commit) = (ids.next().unwrap_or_default(), ids.next().unwrap_or_default());
@@ -446,19 +520,46 @@ impl Finisher {
 		Ok(format!("{merged}; its worktree, workspace and branch are removed."))
 	}
 
+	/// The squash commit's trailers (0726): the thread's task, the checks on record for its branch's tree (or that he
+	/// allowed it untested) and how many reviews it had and whether the last was a pass.
+	async fn trailers(&self, thread: &ThreadRef, t: &Thread) -> String {
+		let c = self.link.ctx();
+		let checks = match c.review.tested(thread, &t.branch).await {
+			Ok(Tested { tree, state: TestState::Passed { names }, .. }) => {
+				format!("{names} passed (tree {})", tree.chars().take(12).collect::<String>())
+			}
+			_ => "untested (his Allow)".to_owned(),
+		};
+		let rounds = t.task.as_ref().map_or(0, |task| task.reviews.len());
+		let known = t.review.as_ref().is_some_and(|review| review.result.is_some())
+			|| t.task.as_ref().and_then(|task| task.reviews.last()).is_some_and(|review| review.passed);
+		let pass = if known && c.review.failed(t).is_none() { "pass" } else { "not a pass" };
+		let mut lines = Vec::new();
+		if let Some(task) = &t.task {
+			lines.push(format!("Jocasta-Thread: {}", task.id));
+		}
+		lines.push(format!("Jocasta-Checks: {checks}"));
+		lines.push(format!("Jocasta-Review: {rounds} rounds, {pass}"));
+		lines.join("\n")
+	}
+
 	/// The squash commit, with the repo's hooks and signing run off the event loop, bounded (CO-10); a refusal resets
 	/// the main checkout to how it was.
 	async fn commit_squash(
 		&self,
 		main: &Path,
-		t: &crate::frontier::server::thread::Thread,
-		subjects: &str,
+		t: &Thread,
+		(subjects, trailers): (&str, &str),
 		name: &str,
 	) -> Result<()> {
 		let body = format!("Squash-merged from {}:\n{subjects}", t.branch);
-		let committed =
-			git_async(main, &["commit", "-q", "-m", &t.title, "-m", &body], COMMIT_TIMEOUT_MS, GitOptions::default())
-				.await?;
+		let committed = git_async(
+			main,
+			&["commit", "-q", "-m", &t.title, "-m", &body, "-m", trailers],
+			COMMIT_TIMEOUT_MS,
+			GitOptions::default(),
+		)
+		.await?;
 		if committed.code == Some(0) {
 			return Ok(());
 		}
