@@ -164,7 +164,9 @@ The evaluation by kernel duty (2026-12-01, record 0738): one proof per kernel du
 
 The interface file (2026-12-01, record 0739): `docs/abi.md` lists every command, exit code, variable, file, bridge message and window id, and the driver contract; `status --json` and `board json` carry `"schema": 1`, each `notifications.jsonl` line `"v": 1` and a `class`; `tests/abi-samples/` are written by the real serializers (`tests/abi_samples.rs`); CI's `ultron-seam` job runs ultron's side once it exists.
 
-Next: the kernel line (0740), the command-line words (0741), H11, and the rest of the approved plan of 2026-12-01.
+The kernel line (2026-12-01, record 0740): `tests/tree_checks.rs` holds 0684 by test: the files under `src/` that name omp are listed in `tests/omp-names.txt` (53 today, so 0684's "two files" is amended), the kernel's modules in `tests/kernel-modules.txt`, and the kernel's imports of the rest only shrink (`tests/kernel-imports.txt`); `mise run kernel-lines` gives the kernel 38 files, 17,826 lines, 23.5 % of the product.
+
+Next: the command-line words (0741), H11, and the rest of the approved plan of 2026-12-01.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

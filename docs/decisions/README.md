@@ -689,7 +689,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0681](0681-privacy-boundary.md) | Privacy boundary: one door to the model | product | v1 | lightweight program | 2026-11-24 |  |
 | [0682](0682-validation-environment-mise-tasks.md) | Validation environment: the project's own mise tasks | process | v1 | lightweight program | 2026-11-24 |  |
 | [0683](0683-own-shell-on-alacritty-terminal.md) | Own shell on `alacritty_terminal`, gated by a spike | product | v1 | lightweight program | 2026-11-24 | 0702, 0717, 0737 |
-| [0684](0684-harness-contract-and-omp2-preparation.md) | Harness contract: omp's own screen, capabilities, no adapter layer | product | v1 | lightweight program | 2026-11-24 |  |
+| [0684](0684-harness-contract-and-omp2-preparation.md) | Harness contract: omp's own screen, capabilities, no adapter layer | product | v1 | lightweight program | 2026-11-24 | 0740 |
 | [0685](0685-stage-setting-facts-and-precheck.md) | Stage setting: a facts block by code and the full check ahead of time | product | v1 | lightweight program | 2026-11-24 | 0734 |
 | [0686](0686-circuit-breakers.md) | Circuit breakers: loop cap, cost cap, pressure sleep, stop-all | product | v1 | lightweight program | 2026-11-24 |  |
 | [0687](0687-thread-dependencies-and-running-limit.md) | Thread dependencies (`after`) and a running limit of 4 | product | v1 | lightweight program | 2026-11-24 |  |
@@ -744,3 +744,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0737](0737-the-jump-box-and-the-export.md) | The jump box and the export | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 |  |
 | [0738](0738-the-evaluation-by-kernel-duty.md) | The evaluation by kernel duty | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
 | [0739](0739-the-interface-file.md) | The interface file | process, seam, file format | v1 | 0.3 program | 2026-12-01 |  |
+| [0740](0740-the-kernel-line.md) | The kernel line | process | v1 | 0.3 program | 2026-12-01 |  |

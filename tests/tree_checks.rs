@@ -13,6 +13,10 @@
 //!
 //! Only the product's code counts: the walk follows `mod` declarations from the crate roots, so a `#[cfg(test)]` module
 //! and its files are never read, and trait impls (their signatures are the trait's) are skipped.
+//!
+//! 0740's kernel line: `omp_names` holds 0684 (the files under `src/` whose code names omp are `omp-names.txt`), and
+//! `kernel_imports` keeps the kernel's modules (`kernel-modules.txt`) from new `use`s of the windows, the pollers and
+//! the server modules outside the kernel beyond today's pairs (`kernel-imports.txt`, which only shrinks).
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -661,4 +665,364 @@ fn an_inline_timing_names_its_file_and_line_while_named_constants_and_tests_pass
 	write("src/frontier/view/app_tests.rs", "fn t() {\n\tDuration::from_millis(9);\n}\n");
 	write("src/frontier/server/slow.rs", "fn s() {\n\tDuration::from_millis(7);\n}\n");
 	assert_eq!(timing_violations(temp.path()), ["src/frontier/shell/app.rs:3: Duration::from_millis(40)"]);
+}
+
+/// 0684 held by a test (0740): the files under `src/` whose code names omp. Strings, `omp_*` names, `Omp*` types,
+/// `PINNED_OMP` and `.omp` paths count; comments and doc comments don't.
+const OMP_NAME: &str = r#""[^"]*\bomp\b[^"]*"|\bomp_[a-z_]+\b|\bOmp[A-Z]\w+|PINNED_OMP|\.omp\b"#;
+
+/// Whether `chars[at]` may start a raw string (`r"`, `r#"`, `br"`): an `r` that ends no identifier, then hashes and a quote.
+fn raw_string_at(chars: &[char], at: usize) -> Option<usize> {
+	let ident = |c: char| c.is_alphanumeric() || c == '_';
+	let before = at.checked_sub(1).map(|i| chars[i]);
+	let starts = match before {
+		Some('b') => at.checked_sub(2).is_none_or(|i| !ident(chars[i])),
+		Some(c) => !ident(c),
+		None => true,
+	};
+	if !starts {
+		return None;
+	}
+	let hashes = chars[at + 1..].iter().take_while(|c| **c == '#').count();
+	(chars.get(at + 1 + hashes) == Some(&'"')).then_some(hashes)
+}
+
+/// A Rust source without its comments (line, block and doc comments); strings, raw strings and characters stay whole,
+/// so a `//` inside a string is kept.
+fn code_only(source: &str) -> String {
+	let chars: Vec<char> = source.chars().collect();
+	let mut out = String::with_capacity(source.len());
+	let mut at = 0;
+	while at < chars.len() {
+		let next = chars.get(at + 1).copied();
+		match chars[at] {
+			'/' if next == Some('/') => {
+				while at < chars.len() && chars[at] != '\n' {
+					at += 1;
+				}
+			}
+			'/' if next == Some('*') => {
+				let mut depth = 0;
+				while at < chars.len() {
+					if chars[at] == '/' && chars.get(at + 1) == Some(&'*') {
+						depth += 1;
+						at += 2;
+					} else if chars[at] == '*' && chars.get(at + 1) == Some(&'/') {
+						depth -= 1;
+						at += 2;
+						if depth == 0 {
+							break;
+						}
+					} else {
+						at += 1;
+					}
+				}
+				out.push(' ');
+			}
+			'"' => {
+				out.push('"');
+				at += 1;
+				while at < chars.len() {
+					let c = chars[at];
+					out.push(c);
+					at += 1;
+					if c == '\\' {
+						if let Some(escaped) = chars.get(at) {
+							out.push(*escaped);
+						}
+						at += 1;
+					} else if c == '"' {
+						break;
+					}
+				}
+			}
+			'r' if let Some(hashes) = raw_string_at(&chars, at) => {
+				let start = at;
+				at += hashes + 2;
+				while at < chars.len() {
+					if chars[at] == '"' && chars[at + 1..].iter().take(hashes).filter(|c| **c == '#').count() == hashes
+					{
+						at += 1 + hashes;
+						break;
+					}
+					at += 1;
+				}
+				out.extend(&chars[start..at.min(chars.len())]);
+			}
+			'\'' => {
+				// A character literal (`'x'`, `'"'`, `'\''`) is copied whole; a lifetime is just its quote.
+				let end = if next == Some('\\') {
+					chars[at + 2..].iter().position(|c| *c == '\'').map(|i| at + 3 + i)
+				} else {
+					(chars.get(at + 2) == Some(&'\'')).then_some(at + 3)
+				};
+				let end = end.unwrap_or(at + 1).min(chars.len());
+				out.extend(&chars[at..end]);
+				at = end;
+			}
+			c => {
+				out.push(c);
+				at += 1;
+			}
+		}
+	}
+	out
+}
+
+/// The non-test files under `src/` (not `*_tests.rs`) whose code matches [`OMP_NAME`], sorted.
+fn omp_files(root: &Path) -> Vec<String> {
+	let pattern = regex::Regex::new(OMP_NAME).expect("the omp pattern compiles");
+	let mut files = Vec::new();
+	rust_files(root, &root.join("src"), &mut files);
+	files.retain(|file| !file.ends_with("_tests.rs"));
+	files.sort();
+	files.retain(|file| {
+		let source = fs::read_to_string(root.join(file)).expect("reading a source file");
+		pattern.is_match(&code_only(&source))
+	});
+	files
+}
+
+/// The lines of a list file beside this one: blank lines and `#` comments skipped.
+fn listed(text: &str) -> Vec<&str> {
+	text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')).collect()
+}
+
+/// What differs between the files that name omp and the list: a new file, or a listed one that no longer names it.
+fn omp_name_problems(root: &Path, list: &[&str]) -> Vec<String> {
+	let found = omp_files(root);
+	let mut problems: Vec<String> = found
+		.iter()
+		.filter(|file| !list.contains(&file.as_str()))
+		.map(|file| format!("omp is named in a new file: {file} (0684, 0740)"))
+		.collect();
+	problems.extend(
+		list.iter()
+			.filter(|file| !found.iter().any(|found| found == *file))
+			.map(|file| format!("remove {file} from tests/omp-names.txt")),
+	);
+	problems
+}
+
+#[test]
+fn omp_names() {
+	let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+	let list = fs::read_to_string(root.join("tests").join("omp-names.txt")).expect("reading tests/omp-names.txt");
+	let problems = omp_name_problems(root, &listed(&list));
+	assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn a_new_file_naming_omp_fails_and_a_listed_file_that_stopped_naming_it_must_leave_the_list() {
+	let temp = jocasta::shared::testing::temp_dir("omp-names");
+	let write = |file: &str, text: &str| {
+		let path = temp.path().join(file);
+		fs::create_dir_all(path.parent().unwrap()).unwrap();
+		fs::write(path, text).unwrap();
+	};
+	write("src/a.rs", "fn f() {\n\tlet _ = \"start omp now\";\n}\n");
+	write(
+		"src/b.rs",
+		"//! omp's own screen.\n/// Runs \"omp\".\nfn f() {\n\t/* \"omp\" */\n\tlet url = \"https://x\"; // \"omp\"\n}\n",
+	);
+	write("src/c.rs", "fn f(omp_session: u8) {}\n");
+	write("src/d.rs", "struct OmpPane;\n");
+	write("src/e.rs", "fn f() {\n\tlet _ = r#\"a \"quoted\" omp\"#;\n}\n");
+	write("src/f.rs", "fn f() {\n\tlet c = '\"'; let s = \"compact\"; let p = home.join(\".omp\");\n}\n");
+	write("src/g.rs", "fn f<'a>(x: &'a str) -> char {\n\t'/'\n}\n// \"omp\"\n");
+	write("src/a_tests.rs", "fn t() {\n\tlet _ = \"omp\";\n}\n");
+	assert_eq!(
+		omp_name_problems(temp.path(), &["src/a.rs", "src/b.rs", "src/c.rs"]),
+		[
+			"omp is named in a new file: src/d.rs (0684, 0740)",
+			"omp is named in a new file: src/e.rs (0684, 0740)",
+			"omp is named in a new file: src/f.rs (0684, 0740)",
+			"remove src/b.rs from tests/omp-names.txt",
+		]
+	);
+}
+
+/// 0740's kernel imports: the folders a kernel module may never import, whatever the list says.
+const NOT_KERNEL: [&str; 5] = [
+	"crate::frontier::brief",
+	"crate::frontier::view",
+	"crate::frontier::today",
+	"crate::frontier::ask",
+	"crate::shared::pollers",
+];
+
+/// The module path of a source file under `src/`: `src/frontier/server/thread.rs` is `crate::frontier::server::thread`.
+fn module_path(file: &str) -> Vec<String> {
+	let inner = file.trim_start_matches("src/").trim_end_matches(".rs");
+	let mut path = vec!["crate".to_owned()];
+	path.extend(inner.split('/').filter(|part| !matches!(*part, "mod" | "lib" | "main")).map(str::to_owned));
+	path
+}
+
+/// The paths of the `use` items of a file outside its test code, each as written (`super`, `self` and all).
+struct Uses {
+	paths: Vec<Vec<String>>,
+}
+
+impl Uses {
+	fn flatten(&mut self, prefix: &mut Vec<String>, tree: &syn::UseTree) {
+		match tree {
+			syn::UseTree::Path(path) => {
+				prefix.push(path.ident.to_string());
+				self.flatten(prefix, &path.tree);
+				prefix.pop();
+			}
+			syn::UseTree::Name(name) => self.push(prefix, name.ident.to_string()),
+			syn::UseTree::Rename(rename) => self.push(prefix, rename.ident.to_string()),
+			syn::UseTree::Glob(_) => self.push(prefix, "*".to_owned()),
+			syn::UseTree::Group(group) => group.items.iter().for_each(|item| self.flatten(prefix, item)),
+		}
+	}
+
+	fn push(&mut self, prefix: &[String], last: String) {
+		let mut path = prefix.to_vec();
+		if last != "self" {
+			path.push(last);
+		}
+		self.paths.push(path);
+	}
+}
+
+impl<'ast> Visit<'ast> for Uses {
+	fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
+		self.flatten(&mut Vec::new(), &item.tree);
+	}
+
+	fn visit_item_mod(&mut self, module: &'ast ItemMod) {
+		if !test_only(&module.attrs) {
+			visit::visit_item_mod(self, module);
+		}
+	}
+
+	fn visit_item_fn(&mut self, function: &'ast ItemFn) {
+		if !test_only(&function.attrs) {
+			visit::visit_item_fn(self, function);
+		}
+	}
+}
+
+/// `path` as seen from the module `at`, from the crate's root; `None` for another crate's path.
+fn resolve(at: &[String], path: &[String]) -> Option<Vec<String>> {
+	let mut resolved = match path.first().map(String::as_str) {
+		Some("crate") => Vec::new(),
+		Some("self" | "super") => at.to_vec(),
+		_ => return None,
+	};
+	for segment in path {
+		match segment.as_str() {
+			"crate" => resolved.push("crate".to_owned()),
+			"self" => {}
+			"super" => {
+				resolved.pop();
+			}
+			_ => resolved.push(segment.clone()),
+		}
+	}
+	Some(resolved)
+}
+
+/// The module outside the kernel that `path` reaches, if any: one of [`NOT_KERNEL`], or a `server` module whose file
+/// exists and is not in `kernel`. An item of the `server` module itself is not a module.
+fn outside_kernel(root: &Path, kernel: &[&str], path: &[String]) -> Option<String> {
+	let joined = path.join("::");
+	if let Some(folder) =
+		NOT_KERNEL.iter().find(|folder| joined == **folder || joined.starts_with(&format!("{folder}::")))
+	{
+		return Some((*folder).to_owned());
+	}
+	let ["crate", "frontier", "server", module, ..] = path.iter().map(String::as_str).collect::<Vec<_>>()[..] else {
+		return None;
+	};
+	let file = format!("src/frontier/server/{module}.rs");
+	let exists = root.join(&file).is_file() || root.join("src/frontier/server").join(module).is_dir();
+	(exists && !kernel.contains(&file.as_str())).then(|| format!("crate::frontier::server::{module}"))
+}
+
+/// Every `<kernel file> <module>` pair where a kernel module's `use` reaches a module outside the kernel, sorted.
+fn kernel_import_pairs(root: &Path, kernel: &[&str]) -> Vec<String> {
+	let mut pairs = std::collections::BTreeSet::new();
+	for file in kernel {
+		let source = fs::read_to_string(root.join(file))
+			.unwrap_or_else(|_| panic!("remove {file} from tests/kernel-modules.txt"));
+		let tree = syn::parse_file(&source).unwrap_or_else(|error| panic!("{file} doesn't parse: {error}"));
+		let mut uses = Uses { paths: Vec::new() };
+		uses.visit_file(&tree);
+		let at = module_path(file);
+		for path in uses.paths {
+			let Some(resolved) = resolve(&at, &path) else { continue };
+			if let Some(module) = outside_kernel(root, kernel, &resolved) {
+				pairs.insert(format!("{file} {module}"));
+			}
+		}
+	}
+	pairs.into_iter().collect()
+}
+
+/// What differs between the kernel's imports and today's allowed violations: a new import, or a listed pair that no
+/// longer occurs (the list may only shrink).
+fn kernel_import_problems(root: &Path, kernel: &[&str], allowed: &[&str]) -> Vec<String> {
+	let found = kernel_import_pairs(root, kernel);
+	let mut problems: Vec<String> = found
+		.iter()
+		.filter(|pair| !allowed.contains(&pair.as_str()))
+		.map(|pair| {
+			let (file, module) = pair.split_once(' ').expect("a pair");
+			format!("{file} imports {module}, which is outside the kernel (0740)")
+		})
+		.collect();
+	problems.extend(
+		allowed
+			.iter()
+			.filter(|pair| !found.iter().any(|found| found == *pair))
+			.map(|pair| format!("remove `{pair}` from tests/kernel-imports.txt")),
+	);
+	problems
+}
+
+#[test]
+fn kernel_imports() {
+	let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+	let kernel =
+		fs::read_to_string(root.join("tests").join("kernel-modules.txt")).expect("reading tests/kernel-modules.txt");
+	let allowed =
+		fs::read_to_string(root.join("tests").join("kernel-imports.txt")).expect("reading tests/kernel-imports.txt");
+	let problems = kernel_import_problems(root, &listed(&kernel), &listed(&allowed));
+	assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn a_kernel_module_importing_a_window_a_poller_or_a_server_module_off_the_list_fails_and_a_gone_pair_must_leave() {
+	let temp = jocasta::shared::testing::temp_dir("kernel-imports");
+	let write = |file: &str, text: &str| {
+		let path = temp.path().join(file);
+		fs::create_dir_all(path.parent().unwrap()).unwrap();
+		fs::write(path, text).unwrap();
+	};
+	write(
+		"src/frontier/server/thread.rs",
+		"use super::{day::Day, pending, State};\nuse crate::frontier::brief::Brief;\nuse crate::frontier::protocol::Msg;\n\
+		 use std::fs;\n#[cfg(test)]\nmod tests {\n\tuse crate::frontier::view::View;\n}\n",
+	);
+	write("src/frontier/server/pending.rs", "use super::super::today::Today;\nuse super::thread;\n");
+	write("src/frontier/server/day.rs", "");
+	write("src/shared/git.rs", "use crate::shared::pollers::gmail;\nuse super::process;\n");
+	let kernel = ["src/frontier/server/thread.rs", "src/frontier/server/pending.rs", "src/shared/git.rs"];
+	assert_eq!(
+		kernel_import_problems(
+			temp.path(),
+			&kernel,
+			&["src/shared/git.rs crate::shared::pollers", "src/shared/git.rs crate::frontier::ask"]
+		),
+		[
+			"src/frontier/server/pending.rs imports crate::frontier::today, which is outside the kernel (0740)",
+			"src/frontier/server/thread.rs imports crate::frontier::brief, which is outside the kernel (0740)",
+			"src/frontier/server/thread.rs imports crate::frontier::server::day, which is outside the kernel (0740)",
+			"remove `src/shared/git.rs crate::frontier::ask` from tests/kernel-imports.txt",
+		]
+	);
 }

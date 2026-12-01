@@ -83,6 +83,10 @@ run = "bun scripts/omp2-watch.ts"
 description = "every omp setting Jocasta's shipped files and project overlay write is known to the omp on PATH (0693)"
 run = "bun scripts/omp-seams.ts"
 
+[tasks.kernel-lines]
+description = "the kernel's files, lines and code lines (tests/kernel-modules.txt) beside the rest of the product's (0740)"
+run = "bun scripts/kernel-lines.ts"
+
 [tasks.build]
 description = "the per-platform build: cargo's release binaries, then dist/<target>/ and its archive (scripts/build.ts; 0636)"
 run = ["cargo build --release --locked --bin jocasta --bin jocasta-bench", "bun scripts/build.ts"]

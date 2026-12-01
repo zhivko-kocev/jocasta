@@ -36,7 +36,7 @@ scripts/scorecard.ts      the repo's quality scorecard, a mise task the weekly r
 mise.toml, mise.lock      the development entry: pinned Rust, Bun, Node, cargo-deny, cargo-machete and cargo-nextest, `mise run check|verify|build|evals|smoke|scorecard|omp2-watch` (0476, 0610, 0616, 0627, 0644, 0645, 0649)
 Cargo.toml, Cargo.lock   the Cargo workspace: the root package, with `crates/portable-pty` patched in (0629, 0683); `.cargo/config.toml` the crates' 7-day rule (0627); `deny.toml` cargo-deny's policy (0639); `clippy.toml` the ceilings (0645)
 knip.jsonc, bunfig.toml   dead-code check's entries (0614); the test preload and the 7-day package age rule (0614)
-tests/                    the Rust integration tests: `entry.rs` the built `jocasta` as a black box, `tree_checks.rs` 0610's syntax-tree checks on `syn` with `tree-baseline.txt` (0645); unit tests sit beside their module as `<module>_tests.rs` (0630)
+tests/                    the Rust integration tests: `entry.rs` the built `jocasta` as a black box, `tree_checks.rs` 0610's syntax-tree checks on `syn` with `tree-baseline.txt` (0645), and 0740's kernel line: `omp-names.txt` the files whose code names omp, `kernel-modules.txt` the kernel's module files, `kernel-imports.txt` today's imports from a kernel module outside the kernel (it only shrinks; `mise run kernel-lines` counts the kernel's lines); unit tests sit beside their module as `<module>_tests.rs` (0630)
 test/                     the Bun tests of what stays TypeScript: `docs/` the docs against the code (0608), `config/`, `scripts/` the install scripts and the scorecard; `preload.ts` points every Jocasta and omp root at a per-process sandbox
 ```
 Paths appear when the slice that fills them is built.
