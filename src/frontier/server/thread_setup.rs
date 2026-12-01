@@ -9,6 +9,7 @@ use serde_json::json;
 
 use crate::frontier::server::checks::{CHECK_TIMEOUT_MS, checks_dir};
 use crate::frontier::server::context::ServiceContext;
+use crate::frontier::server::human_file;
 use crate::frontier::server::mise::{
 	Mise, MiseRunOptions, SetupStep, StepRun, mise_setup_step, mise_setup_steps, mise_tasks_among, mise_tools,
 	trust_copies,
@@ -57,7 +58,8 @@ async fn set_up(
 }
 
 /// What a new thread's prompt carries after its brief (0685, 0734): the worktree is set up first, then git and the file
-/// system say what the thread would otherwise look up. The brief's named paths get their co-change line.
+/// system say what the thread would otherwise look up. The brief's named paths get their co-change line. After the
+/// facts, what his `HUMAN.md` and the project's on trunk say to follow (0745).
 pub async fn ready_facts(c: &ServiceContext, thread: &ThreadRef, brief: &str) -> String {
 	let t = thread.get();
 	let mise = mise_of(c);
@@ -83,7 +85,11 @@ pub async fn ready_facts(c: &ServiceContext, thread: &ThreadRef, brief: &str) ->
 		checks_dir: &checks,
 		file: file.as_deref(),
 	};
-	start_facts(&t.path, &card).await
+	let facts = start_facts(&t.path, &card).await;
+	match human_file::thread_section(&t.path, trunk.as_deref()).await {
+		Some(human) => format!("{facts}\n\n{human}"),
+		None => facts,
+	}
 }
 
 #[cfg(test)]

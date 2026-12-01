@@ -116,3 +116,24 @@ fn the_rules_for_the_changed_files_go_in_after_the_lead_and_nothing_is_added_wit
 		assert_eq!(plain, review_prompt("main...b", &ReviewContext::default()));
 	}
 }
+
+#[test]
+fn what_he_settled_goes_in_after_the_review_rules_and_nothing_is_added_without_it() {
+	let rules = "Rules for the files this change touches (from main):\n## Docs\nShort.";
+	let settled = "Settled by him (never a finding):\nHis own:\n## Taste\nNo builder types.";
+	let prompt = review_prompt(
+		"main...b",
+		&ReviewContext {
+			review_rules: Some(rules.to_owned()),
+			settled: Some(settled.to_owned()),
+			..ReviewContext::default()
+		},
+	);
+	assert!(prompt.contains(&format!("\n\n{settled}\n\n")));
+	let at = prompt.find("Settled by him").unwrap();
+	assert!(prompt.find("Rules for the files").unwrap() < at && at < prompt.find("git diff main...b").unwrap());
+	for none in [None, Some(String::new())] {
+		let plain = review_prompt("main...b", &ReviewContext { settled: none, ..ReviewContext::default() });
+		assert_eq!(plain, review_prompt("main...b", &ReviewContext::default()));
+	}
+}

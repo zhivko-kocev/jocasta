@@ -505,6 +505,16 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"written by the running service or by setup; the binary carries the name",
 	),
 	(
+		"file:~/.jocasta/agent/HUMAN.md",
+		"presence",
+		"his own file, read by the running service when a thread starts and when a review starts; the binary carries the name",
+	),
+	(
+		"file:<project>/HUMAN.md",
+		"presence",
+		"read from the project's trunk with `git show` by the running service when a thread or a review starts; the binary carries the name",
+	),
+	(
 		"file:~/.jocasta/agent/setup/<NNNN>-<slug>.json",
 		"presence",
 		"written by the running service or by setup; the binary carries the name",

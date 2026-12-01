@@ -27,6 +27,12 @@ pub const REVIEW_NOTE: &str = "review_note";
 /// How many opinions one review keeps (0707).
 pub const MAX_OPINIONS: usize = 3;
 
+/// The mark in a comment that settles a finding on its line or the line below (0745).
+pub const DELIBERATE: &str = "deliberate:";
+
+/// The tool's answer to a finding his `deliberate:` settles (0745).
+pub const SETTLED: &str = "review_note: settled by him (deliberate:); not kept.";
+
 /// `<thread dir>/review.json`: the notes of the review of `head`, and what showed it works or doesn't (0706).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ReviewNotes {
@@ -130,6 +136,19 @@ pub fn reads(text: &str, line: usize, quote: &str) -> bool {
 	let count = quote.lines().filter(|line| !line.trim().is_empty()).count().max(1);
 	let window: Vec<&str> = text.lines().skip(line - 1).take(count).collect();
 	collapse(&window.join("\n")).contains(&wanted)
+}
+
+/// Whether line `line` (1-based) of `text`, or the line above it, holds [`DELIBERATE`] (0745).
+pub fn deliberate(text: &str, line: usize) -> bool {
+	line >= 1 && text.lines().skip(line.saturating_sub(2)).take(line.min(2)).any(|line| line.contains(DELIBERATE))
+}
+
+/// Whether `card` is a finding the committed file at `head` settles with [`DELIBERATE`] (0745).
+pub async fn settled(cwd: &Path, head: &str, card: &Card) -> Result<bool> {
+	if card.kind != Kind::Finding {
+		return Ok(false);
+	}
+	Ok(git_out_raw(cwd, head, &card.file).await?.is_some_and(|text| deliberate(&text, card.line)))
 }
 
 /// The lines around `line` for a refused note: `Lines a–b are:` and each as `<n>: <text>`.

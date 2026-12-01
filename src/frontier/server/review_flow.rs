@@ -23,6 +23,7 @@ use crate::frontier::server::bridge::Deliver;
 use crate::frontier::server::change_surface;
 use crate::frontier::server::checks::{CheckRun, CheckSpec, How, gate_reply, short_tree};
 use crate::frontier::server::context::{Calls, Link, ServiceContext};
+use crate::frontier::server::human_file;
 use crate::frontier::server::journal::About;
 use crate::frontier::server::mise::{Found, Mise, mise_env, mise_task_among, skipped_said, trust_copies};
 use crate::frontier::server::report::{ReportedTest, report_line};
@@ -462,11 +463,13 @@ impl ReviewFlow {
 			}
 		});
 		let facts = self.review_facts_for(&t, range, run.as_ref()).await;
-		// The project's own review rules, from trunk and never from this worktree (0733).
-		let review_rules = match c.places.trunk(&t.project).await.ok().flatten().filter(|trunk| !trunk.is_empty()) {
-			Some(trunk) => section_for(&t.path, &trunk, &trunk, range).await,
+		// The project's own review rules and what he settled, from trunk and never from this worktree (0733, 0745).
+		let trunk = c.places.trunk(&t.project).await.ok().flatten().filter(|trunk| !trunk.is_empty());
+		let review_rules = match trunk.as_deref() {
+			Some(trunk) => section_for(&t.path, trunk, trunk, range).await,
 			None => None,
 		};
+		let settled = human_file::review_section(&t.path, trunk.as_deref()).await;
 		let record = t.task.as_ref();
 		let context = ReviewContext {
 			plan: plan.map(PathBuf::from),
@@ -482,6 +485,7 @@ impl ReviewFlow {
 			),
 			facts: Some(facts),
 			review_rules,
+			settled,
 		};
 		c.bridge.prompt(&t.pane_id, c.bridge.seal(&review_prompt(range, &context)), Deliver::FollowUp).await?;
 		Ok(())

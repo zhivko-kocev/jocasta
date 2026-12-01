@@ -24,7 +24,7 @@ use crate::frontier::server::history::{HISTORY_SEARCH, HistoryEntry, add_history
 use crate::frontier::server::lessons::ensure_lessons_skill;
 use crate::frontier::server::report::{REPORT_RESULT, ReportedDecision, ThreadReport, parse_report};
 use crate::frontier::server::review_notes::{
-	MAX_OPINIONS, REVIEW_NOTE, ReviewNotes, checked_card, head_of, review_file,
+	MAX_OPINIONS, REVIEW_NOTE, ReviewNotes, SETTLED, checked_card, head_of, review_file, settled,
 };
 use crate::frontier::server::review_system::{REVIEW_SYSTEM, review_system};
 use crate::frontier::server::task_file::{CloseFacts, CloseHow, NewTask, TaskReport, close_task, find_task, new_task};
@@ -452,6 +452,11 @@ impl Tools {
 			)));
 		}
 		let (mut card, proof) = checked_card(&path, &head, args, notes.notes.len() + 1).await?;
+		// His `deliberate:` at the head settles a finding before its proof runs (0745).
+		if settled(&path, &head, &card).await? {
+			thread.with(|t| c.journal.thread("deliberate", t, json!({ "file": card.file, "line": card.line })));
+			return Ok(SETTLED.to_owned());
+		}
 		if let Some(step) = proof {
 			card.ran = Some(prove(c, &thread, &step, REVIEW_NOTE, "hand it in as a question or an opinion").await?);
 		}

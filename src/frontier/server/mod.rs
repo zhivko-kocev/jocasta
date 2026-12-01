@@ -62,6 +62,7 @@ pub(crate) mod helpers;
 #[cfg(test)]
 mod helpers_procs;
 pub mod history;
+pub mod human_file;
 pub mod instance;
 pub mod inventory;
 pub mod journal;

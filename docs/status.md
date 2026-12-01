@@ -172,7 +172,9 @@ The bench (2026-12-01, under 0738): the shared stand-in `bench/standin.rs` repor
 
 Thread classes (2026-12-01, record 0742): each thread has `outside`, `logins` and `network` (`open`, `list`, `model`) in `fence.json`, on its page and its board row; a fenced thread that reads outside text reaches only the hosts under `config/egress.yml`'s new `model:` key, refused silently; unfenced and outside, one NEEDS YOU line says so. A fenced review or Fix CI thread can no longer run `gh` or push from its pane (Finish runs in the service).
 
-Next: HUMAN.md (0745), the device file (0748), sleep and freeze (0743), quota (0744), the contract block (0746), journal pointers (0749), the driver spike M3, and the rest of the approved plan of 2026-12-01. The credential broker's check says it can be built (`docs/research/credential-broker.md`, with a broker beside the gateway).
+HUMAN.md (2026-12-01, record 0745): his `~/.jocasta/agent/HUMAN.md` and a project's `HUMAN.md` on trunk give a thread's first prompt `From HUMAN.md (his; follow it):` and the reviewer `Settled by him (never a finding):`; a finding on or below a `deliberate:` line is not kept. Open for him: a `deliberate:` mark added by the change itself counts too (as the plan says); whether only marks already on trunk should count is his call.
+
+Next: the device file (0748), sleep and freeze (0743), quota (0744), the contract block (0746), journal pointers (0749), the driver spike M3, and the rest of the approved plan of 2026-12-01. The credential broker's check says it can be built (`docs/research/credential-broker.md`, with a broker beside the gateway).
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

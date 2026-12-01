@@ -214,6 +214,7 @@ The [manual](https://github.com/zhivko-kocev/jocasta/blob/main/docs/manual.md#co
 | `%LOCALAPPDATA%\jocasta\data` (Windows), `~/.local/share/jocasta/data` (Linux), `~/Library/Application Support/jocasta/data` (macOS) | Data and logs (`logs/jocasta-YYYY-MM-DD.log`, kept for 7 days) |
 | `~/.omp/agent/` | omp's own config, which setup edits only with your `y` |
 | `AGENTS.local.md` in a project | Private notes that every agent in that project reads (keep it gitignored) |
+| `~/.jocasta/agent/HUMAN.md`, `HUMAN.md` in a project | What every agent should know about you: your taste, the rules you break on purpose, what you do by hand, how to ask you, the decisions that are yours. Threads follow it; reviewers don't raise what you settled there, nor a line you mark `deliberate:` (optional; a project's file counts once it is on trunk) |
 | `~/.jocasta/agent/boss.yml`, `pane.yml` | Your own omp settings for the boss and for every project and thread pane (optional) |
 | `~/.jocasta/agent/palette.json` | Colours that replace Jocasta's Tokyo Night by name, read at start and again when the file is rewritten (optional; ultron writes it from its theme) |
 

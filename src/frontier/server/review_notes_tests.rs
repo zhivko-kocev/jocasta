@@ -137,3 +137,55 @@ async fn a_finding_needs_a_proof_and_questions_and_opinions_carry_none_and_wait_
 	let refused = checked(note(json!({ "kind": "opinion", "quote": "let y" }))).await.unwrap_err().to_string();
 	assert!(refused.contains("doesn't read that"), "{refused}");
 }
+
+#[test]
+fn his_deliberate_mark_settles_the_line_it_is_on_and_the_line_below_it_and_no_further() {
+	let text = "fn a() {\n\t// deliberate: a busy loop, he times it\n\tloop {}\n\tlet x = 1;\n}\n";
+	assert!(deliberate(text, 2));
+	assert!(deliberate(text, 3));
+	assert!(!deliberate(text, 4));
+	assert!(!deliberate(text, 1));
+	assert!(!deliberate(text, 0));
+	assert!(deliberate("let x = 1; // deliberate: kept\n", 1));
+	assert!(!deliberate("// Deliberate: not the mark\nx\n", 2));
+	assert_eq!(SETTLED, "review_note: settled by him (deliberate:); not kept.");
+}
+
+#[tokio::test]
+async fn a_finding_on_a_line_his_deliberate_mark_settles_at_the_head_is_settled_and_a_question_is_not() {
+	let root = temp_dir("jocasta-notes-deliberate");
+	let dir = root.path().to_path_buf();
+	git(&dir, &["init", "-q", "-b", "main"]);
+	std::fs::write(
+		dir.join("a.rs"),
+		"fn a() {\n\t// deliberate: unwrap on purpose\n\tlet x = y.unwrap();\n\tlet z = 1;\n}\n",
+	)
+	.unwrap();
+	git(&dir, &["add", "."]);
+	git(&dir, &["commit", "-q", "-m", "a"]);
+	let head = head_of(&dir).await.unwrap();
+	let card = |kind: &str, line: u64, quote: &str| {
+		let mut values = json!({ "kind": kind, "file": "a.rs", "line": line, "quote": quote, "text": "t" });
+		if kind == "finding" {
+			values["severity"] = json!("P1");
+			values["proof"] = json!({ "run": "cargo test", "expect": "exit:0" });
+		}
+		let values = values.as_object().unwrap().clone();
+		let (dir, head) = (dir.clone(), head.clone());
+		async move { checked_card(&dir, &head, &Args::new(&values, REVIEW_NOTE), 1).await.unwrap().0 }
+	};
+	let settles = |card: Card| {
+		let (dir, head) = (dir.clone(), head.clone());
+		async move { settled(&dir, &head, &card).await.unwrap() }
+	};
+	assert!(settles(card("finding", 3, "let x = y.unwrap();").await).await);
+	assert!(!settles(card("finding", 4, "let z = 1;").await).await);
+	assert!(!settles(card("question", 3, "let x = y.unwrap();").await).await);
+	// The worktree's text is not the head's: an uncommitted mark settles nothing.
+	std::fs::write(
+		dir.join("a.rs"),
+		"fn a() {\n\t// deliberate: unwrap on purpose\n\tlet x = y.unwrap();\n\t// deliberate: x\n\tlet z = 1;\n}\n",
+	)
+	.unwrap();
+	assert!(!settles(card("finding", 4, "let z = 1;").await).await);
+}

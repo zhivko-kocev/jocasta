@@ -34,6 +34,8 @@ pub struct ReviewContext {
 	pub facts: Option<String>,
 	/// The project's `REVIEW.md` rules for the files this change touches, read from trunk (0733); `None` adds nothing.
 	pub review_rules: Option<String>,
+	/// What he settled in `HUMAN.md`, his and the project's on trunk (0745): after the review rules; `None` adds nothing.
+	pub settled: Option<String>,
 }
 
 /// JavaScript's `\s` (and `trim`): these characters, and none of Rust's others (U+0085).
@@ -102,6 +104,9 @@ pub fn review_prompt(range: &str, context: &ReviewContext) -> String {
 	}
 	if let Some(rules) = context.review_rules.as_deref().filter(|rules| !rules.is_empty()) {
 		parts.push(format!("\n\n{rules}\n\n"));
+	}
+	if let Some(settled) = context.settled.as_deref().filter(|settled| !settled.is_empty()) {
+		parts.push(format!("\n\n{settled}\n\n"));
 	}
 	parts.extend(failed);
 	if ran_tests {

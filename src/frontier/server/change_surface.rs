@@ -39,11 +39,12 @@ const NAMED: usize = 10;
 const MAX_HITS: usize = 50;
 
 /// Files that tell an agent what to do, by glob: a name with no folder matches at any depth.
-const INSTRUCTS: [&str; 13] = [
+const INSTRUCTS: [&str; 14] = [
 	"**/AGENTS.md",
 	"**/CLAUDE.md",
 	"**/GEMINI.md",
 	"**/REVIEW.md",
+	"**/HUMAN.md",
 	"**/.cursorrules",
 	".cursor/**",
 	".claude/**",

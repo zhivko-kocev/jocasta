@@ -19,6 +19,7 @@ fn set(items: &[&str]) -> BTreeSet<String> {
 fn paths_are_sorted_into_the_groups_that_instruct_agents_run_on_their_own_and_decide_the_checks() {
 	let all = strings(&[
 		"AGENTS.md",
+		"HUMAN.md",
 		"docs/CLAUDE.md",
 		".cursor/rules/a.mdc",
 		".claude/settings.json",
@@ -44,6 +45,7 @@ fn paths_are_sorted_into_the_groups_that_instruct_agents_run_on_their_own_and_de
 		instructs,
 		strings(&[
 			"AGENTS.md",
+			"HUMAN.md",
 			"docs/CLAUDE.md",
 			".cursor/rules/a.mdc",
 			".claude/settings.json",
