@@ -166,7 +166,9 @@ The interface file (2026-12-01, record 0739): `docs/abi.md` lists every command,
 
 The kernel line (2026-12-01, record 0740): `tests/tree_checks.rs` holds 0684 by test: the files under `src/` that name omp are listed in `tests/omp-names.txt` (53 today, so 0684's "two files" is amended), the kernel's modules in `tests/kernel-modules.txt`, and the kernel's imports of the rest only shrink (`tests/kernel-imports.txt`); `mise run kernel-lines` gives the kernel 38 files, 17,826 lines, 23.5 % of the product.
 
-Next: the command-line words (0741), H11, and the rest of the approved plan of 2026-12-01.
+Command-line words (2026-12-01, record 0741): `jocasta today`, `ps`, `top`, `log`, `why` (reads, never ask) and `note`, `remind`, `inbox done`, `worklog`, `review big-picture`, `lesson` (each asks your Allow); every boss tool has a word but `history_search` (the `parity` test). `why` lives in the kernel (`server/why.rs`); `board::phase` moved to `thread.rs` so the kernel imports nothing new. The wait reasons of quota, freeze and pause come with their steps.
+
+Next: the bench (the shared stand-in, `JOCASTA_BENCH_FENCE`, H11), thread classes (0742), HUMAN.md (0745), the device file (0748), and the rest of the approved plan of 2026-12-01.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

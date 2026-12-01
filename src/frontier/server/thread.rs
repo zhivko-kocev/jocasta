@@ -367,6 +367,31 @@ impl ThreadRegistry {
 	}
 }
 
+/// A thread's phase as the board and its lines say it: a stop first, then the task cycle's step, then what `today`
+/// shows.
+pub fn phase(t: &Thread) -> &'static str {
+	if t.stuck.is_some() {
+		return "stuck";
+	}
+	match t.phase {
+		Phase::Review => return "review",
+		Phase::Handoff => return "handoff",
+		Phase::Finish => return "finishing",
+		Phase::Task => {}
+	}
+	if t.shown == ThreadState::Done {
+		return "done";
+	}
+	if t.plan.as_ref().and_then(|plan| plan.awaiting.as_deref()).is_some_and(|title| !title.is_empty()) {
+		return "plan ready";
+	}
+	match t.shown {
+		ThreadState::Blocked => "awaiting you",
+		ThreadState::Working => "working",
+		_ => "idle",
+	}
+}
+
 #[cfg(test)]
 #[path = "thread_tests.rs"]
 mod tests;

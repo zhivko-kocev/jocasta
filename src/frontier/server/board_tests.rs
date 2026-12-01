@@ -4,7 +4,7 @@ use serde_json::json;
 
 use super::*;
 use crate::frontier::server::context::test_context;
-use crate::frontier::server::thread::ThreadPlan;
+use crate::frontier::server::thread::{Phase, Thread, ThreadPlan};
 use crate::shared::paths::data_dir;
 use crate::shared::projects::Project;
 

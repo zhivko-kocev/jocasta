@@ -196,6 +196,88 @@ fn thread_and_worktree_bad_usage_exits_2_with_the_usage_without_the_service_exit
 	}
 }
 
+/// The words of 0741: bad usage is clap's exit 2 naming the word's usage; well-formed, each goes to the service and
+/// without one exits 3 with the thread commands' line (those that ask say so only once a service answers).
+#[test]
+fn the_words_of_0741_exit_2_on_bad_usage_and_3_without_the_service() {
+	let sandbox = Sandbox::new();
+	let bad: [&[&str]; 11] = [
+		&["today", "now"],
+		&["ps", "acme"],
+		&["top", "now"],
+		&["why"],
+		&["note", "acme"],
+		&["remind", "Stand-up"],
+		&["inbox", "done"],
+		&["worklog", "acme"],
+		&["review", "big-picture"],
+		&["lesson", "acme", "--title", "Retries"],
+		&["log", "journal.jsonl"],
+	];
+	for args in bad {
+		let out = run(&sandbox, args);
+		assert_eq!(out.code, Some(2), "{args:?}: {}", out.stderr);
+		assert!(out.stderr.starts_with("error: "), "{args:?}: {}", out.stderr);
+		let usage = format!("Usage: jocasta {}", args[0]);
+		assert!(out.stderr.contains(&usage), "{args:?}: {}", out.stderr);
+	}
+	let good: [&[&str]; 9] = [
+		&["today"],
+		&["ps"],
+		&["why", "Retry login"],
+		&["note", "acme", "Check the retries."],
+		&["remind", "Stand-up", "--at", "09:30", "--project", "acme"],
+		&["inbox", "done", "3"],
+		&["worklog", "--project", "acme", "--date", "2026-12-01"],
+		&["review", "big-picture", "acme"],
+		&["lesson", "acme", "--title", "Retries", "--when", "adding a call", "--rule", "Retry twice."],
+	];
+	for args in good {
+		let out = run(&sandbox, args);
+		assert_eq!(out.code, Some(3), "{args:?}: {}", out.stderr);
+		assert_eq!(out.stderr.trim(), format!("jocasta: {NOT_RUNNING}"), "{args:?}");
+	}
+}
+
+/// `jocasta log` (0741) reads the journal itself: no service, the filters, and `-f` prints a line written after it
+/// started.
+#[test]
+fn log_reads_the_journal_without_the_service_filters_it_and_follows_it() {
+	let sandbox = Sandbox::new();
+	let empty = run(&sandbox, &["log"]);
+	assert_eq!(empty.code, Some(0), "{}", empty.stderr);
+	assert!(empty.stderr.starts_with("jocasta: the journal is empty: "), "{}", empty.stderr);
+	let data = sandbox.path().join("data");
+	std::fs::create_dir_all(&data).expect("the data folder");
+	let journal = data.join("journal.jsonl");
+	let lines = [
+		r#"{"at":1,"kind":"queued","project":"p","thread":"q-0001"}"#,
+		r#"{"at":2,"kind":"report","project":"p","thread":"t-1"}"#,
+	];
+	std::fs::write(&journal, format!("{}\n{}\n", lines[0], lines[1])).expect("a journal");
+	assert_eq!(run(&sandbox, &["log"]).stdout, format!("{}\n{}\n", lines[0], lines[1]));
+	assert_eq!(run(&sandbox, &["log", "--kind", "report"]).stdout, format!("{}\n", lines[1]));
+	assert_eq!(run(&sandbox, &["log", "--thread", "q-0001"]).stdout, format!("{}\n", lines[0]));
+
+	let mut follow = sandbox.jocasta(&["log", "-f", "--kind", "turn"]).spawn().expect("jocasta log -f");
+	let stdout = follow.stdout.take().expect("piped stdout");
+	let (sender, received) = std::sync::mpsc::channel();
+	thread::spawn(move || {
+		use std::io::BufRead;
+		for line in std::io::BufReader::new(stdout).lines().map_while(Result::ok) {
+			let _ = sender.send(line);
+		}
+	});
+	thread::sleep(Duration::from_millis(700));
+	let turn = r#"{"at":3,"kind":"turn","project":"p","thread":"t-1"}"#;
+	let mut file = std::fs::OpenOptions::new().append(true).open(&journal).expect("the journal");
+	writeln!(file, "{turn}").expect("a new line");
+	let got = received.recv_timeout(Duration::from_secs(10));
+	let _ = follow.kill();
+	let _ = follow.wait();
+	assert_eq!(got.as_deref(), Ok(turn), "-f printed the line written after it started, and only that kind");
+}
+
 /// The refusals only: a spec that passes would open a window on the desktop the tests run on.
 #[test]
 fn brief_open_refuses_a_bad_spec_from_stdin_or_a_file_with_show_errors_and_exit_2_0716() {

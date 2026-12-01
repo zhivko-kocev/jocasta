@@ -163,3 +163,84 @@ fn herdrs_words_are_gone_and_the_worktree_word_is_jocastas_0683() {
 	}
 	assert!(!help().contains("herdr"), "{}", help());
 }
+
+#[test]
+fn the_words_of_0741_route_with_their_arguments_and_bad_usage_is_clap_s_exit_2() {
+	use crate::shared::words_cli::{LessonWords, LogWords, WordCall};
+	let s = |text: &str| text.to_owned();
+	assert_eq!(go(&["today"]), Route::Word(WordCall::Today));
+	assert_eq!(go(&["ps"]), Route::Word(WordCall::Ps));
+	assert_eq!(go(&["top"]), Route::Board { window: false });
+	assert_eq!(go(&["log"]), Route::Log(LogWords::default()));
+	assert_eq!(
+		go(&["log", "-f", "--thread", "q-0001", "--kind", "queued"]),
+		Route::Log(LogWords { follow: true, thread: Some(s("q-0001")), kind: Some(s("queued")) })
+	);
+	assert_eq!(go(&["log", "--follow"]), Route::Log(LogWords { follow: true, ..LogWords::default() }));
+	assert_eq!(go(&["why", "Retry login"]), Route::Word(WordCall::Why { thread: s("Retry login") }));
+	assert_eq!(
+		go(&["note", "acme", "Check the retries."]),
+		Route::Word(WordCall::Note { project: s("acme"), text: s("Check the retries.") })
+	);
+	assert_eq!(
+		go(&["remind", "Stand-up", "--at", "2026-12-02 09:30", "--project", "acme"]),
+		Route::Word(WordCall::Remind { text: s("Stand-up"), at: s("2026-12-02 09:30"), project: Some(s("acme")) })
+	);
+	assert_eq!(go(&["inbox", "done", "3"]), Route::Word(WordCall::InboxDone { id: 3 }));
+	assert_eq!(
+		go(&["worklog", "--project", "acme", "--date", "2026-12-01"]),
+		Route::Word(WordCall::Worklog { project: Some(s("acme")), date: Some(s("2026-12-01")) })
+	);
+	assert_eq!(go(&["worklog"]), Route::Word(WordCall::Worklog { project: None, date: None }));
+	assert_eq!(go(&["review", "big-picture", "acme"]), Route::Word(WordCall::BigPicture { project: s("acme") }));
+	assert_eq!(
+		go(&[
+			"lesson",
+			"acme",
+			"--title",
+			"Retries",
+			"--when",
+			"adding a call",
+			"--rule",
+			"Retry twice.",
+			"--source",
+			"acme/Retry",
+			"--retire-when",
+			"the client retries"
+		]),
+		Route::Word(WordCall::Lesson(LessonWords {
+			project: s("acme"),
+			title: s("Retries"),
+			applies_when: s("adding a call"),
+			rule: s("Retry twice."),
+			source: Some(s("acme/Retry")),
+			retire_when: Some(s("the client retries")),
+		}))
+	);
+	for args in [
+		&["today", "now"][..],
+		&["ps", "acme"],
+		&["why"],
+		&["why", ""],
+		&["note", "acme"],
+		&["remind", "Stand-up"],
+		&["remind", "Stand-up", "--at", ""],
+		&["inbox"],
+		&["inbox", "done"],
+		&["inbox", "done", "0"],
+		&["inbox", "done", "x"],
+		&["worklog", "--date"],
+		&["review", "acme"],
+		&["review", "big-picture"],
+		&["lesson", "acme", "--title", "t", "--when", "w"],
+		&["log", "--kind"],
+	] {
+		let error = refused(args);
+		assert!(error.use_stderr(), "{args:?}");
+		assert_eq!(error.exit_code(), 2, "{args:?}");
+	}
+	let text = help();
+	for word in ["today", "ps", "top", "log", "why", "note", "remind", "inbox", "worklog", "review", "lesson"] {
+		assert!(text.contains(&format!("\n  {word} ")), "{word} missing from {text}");
+	}
+}

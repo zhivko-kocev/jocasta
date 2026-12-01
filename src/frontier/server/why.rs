@@ -1,0 +1,139 @@
+//! `jocasta why <thread>` (0741), the `cli` command `thread why`: a thread's or a waiting start's phase, why it waits and
+//! what moves it, from what the service already holds. No model and no Allow.
+
+use crate::frontier::server::context::ServiceContext;
+use crate::frontier::server::pending::{Pending, running_threads};
+use crate::frontier::server::thread::{Thread, phase, subject};
+use crate::shared::errors::Result;
+use crate::shared::settings::read_max_running;
+
+#[cfg(test)]
+#[path = "why_tests.rs"]
+mod tests;
+
+/// What a thread or a waiting start waits for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Wait {
+	/// Stopped until he answers, as the thread holds it: `stuck: …` or `over budget: …` (0677, 0686).
+	Stopped(String),
+	/// A waiting start whose `after` threads aren't in trunk yet (0687): their names.
+	Parents(Vec<String>),
+	/// A waiting start that failed to start, or whose parent was stopped or closed unmerged.
+	Blocked,
+	/// A waiting start with nothing left to wait on but room under `threads.maxRunning` (0 = no limit).
+	Room { running: usize, most: u64 },
+	/// Its pane sleeps (0676).
+	Asleep,
+	/// Its plan waits in omp's Plan Review.
+	Plan,
+	/// Its question waits.
+	Answer,
+	/// Its review is ready.
+	Review,
+	/// Nothing waits on him: it works, or Jocasta runs its review, handoff or finish.
+	Nothing,
+}
+
+/// Why an open thread waits: a stop first, then what waits on him, then its sleep.
+pub fn thread_wait(t: &Thread, asleep: bool) -> Wait {
+	if let Some(stopped) = &t.stuck {
+		return Wait::Stopped(stopped.clone());
+	}
+	match phase(t) {
+		"plan ready" => Wait::Plan,
+		"awaiting you" => Wait::Answer,
+		"done" => Wait::Review,
+		_ if asleep => Wait::Asleep,
+		_ => Wait::Nothing,
+	}
+}
+
+/// Why a waiting start waits, with `running` threads and at most `most` (0 = no limit).
+pub fn pending_wait(pending: &Pending, running: usize, most: u64) -> Wait {
+	if pending.blocked {
+		return Wait::Blocked;
+	}
+	let unmet = pending.unmet();
+	if unmet.is_empty() {
+		Wait::Room { running, most }
+	} else {
+		Wait::Parents(unmet.into_iter().map(str::to_owned).collect())
+	}
+}
+
+/// A waiting start's phase, as `thread list` names its line.
+pub fn pending_phase(wait: &Wait) -> &'static str {
+	match wait {
+		Wait::Blocked => "blocked",
+		Wait::Parents(_) => "waiting",
+		_ => "queued",
+	}
+}
+
+/// The reason and the move for `wait`; `thread` is how the commands name it.
+fn reason_and_move(wait: &Wait, thread: &str) -> (String, String) {
+	let send = format!("jocasta thread send {thread} \"<text>\"");
+	match wait {
+		Wait::Stopped(stopped) if stopped.starts_with("over budget") => {
+			(stopped.clone(), format!("raise its budget in its over-budget question, or {send} to go on as it is"))
+		}
+		Wait::Stopped(stopped) => (stopped.clone(), format!("{send} with what to do next; your word ends the stop")),
+		Wait::Parents(names) => (
+			format!("waits on {}", names.join(", ")),
+			format!(
+				"finish {} (jocasta thread finish <thread> merge|pr); jocasta thread stop {thread} drops this start",
+				names.join(", ")
+			),
+		),
+		Wait::Blocked => (
+			"blocked: its start failed, or what it waited on was stopped or closed unmerged".to_owned(),
+			format!("jocasta thread stop {thread} removes it; start it again with jocasta thread new"),
+		),
+		Wait::Room { running, most } => (
+			if *most == 0 {
+				"waits for room (it starts on the next tick)".to_owned()
+			} else {
+				format!("waits for room ({running} running, threads.maxRunning {most})")
+			},
+			"finish or stop a running thread (jocasta thread finish|stop <thread>), or raise threads.maxRunning"
+				.to_owned(),
+		),
+		Wait::Asleep => ("asleep".to_owned(), format!("a key in its tab, or {send}")),
+		Wait::Plan => ("awaiting your plan approval".to_owned(), "approve or reject the plan in its pane".to_owned()),
+		Wait::Answer => ("awaiting your answer".to_owned(), "answer its question in its pane".to_owned()),
+		Wait::Review => (
+			"awaiting your review".to_owned(),
+			format!(
+				"Ctrl+B Alt+F on its tab, or jocasta thread finish {thread} merge|pr; to send it back, jocasta thread send {thread} \"<what to fix>\""
+			),
+		),
+		Wait::Nothing => ("it waits on nothing of yours".to_owned(), format!("nothing to do; {send} steers it")),
+	}
+}
+
+/// `<name>: <phase>`, the reason, then `To move it: <key or command>`.
+pub fn why_text(name: &str, phase: &str, wait: &Wait, thread: &str) -> String {
+	let (reason, move_it) = reason_and_move(wait, &shell_word(thread));
+	format!("{name}: {phase}\n{reason}\nTo move it: {move_it}")
+}
+
+/// A title as one word of a command he can paste: quoted when it holds white space.
+fn shell_word(title: &str) -> String {
+	if title.contains(char::is_whitespace) { format!("\"{title}\"") } else { title.to_owned() }
+}
+
+/// `thread why`: the open thread `wanted` names, else the waiting start; neither is the thread lookup's error.
+pub fn thread_why(c: &ServiceContext, wanted: &str) -> Result<String> {
+	match c.threads.find(wanted) {
+		Ok(thread) => {
+			let asleep = c.launched.asleep(&thread.with(|t| t.pane_id.clone()));
+			Ok(thread.with(|t| why_text(&subject(t), phase(t), &thread_wait(t, asleep), &t.title)))
+		}
+		Err(error) => {
+			let pending = c.pending.find(wanted).ok_or(error)?;
+			let wait = pending_wait(&pending, running_threads(c), read_max_running());
+			let name = format!("{}/{}", pending.args.project, pending.title);
+			Ok(why_text(&name, pending_phase(&wait), &wait, &pending.title))
+		}
+	}
+}

@@ -4,10 +4,13 @@
 
 use clap::{Parser, Subcommand};
 
-/// The `jocasta` command's words (0387, 0467, 0468, 0472, 0544, 0694, 0700, 0716, 0718, 0721, 0737): open the work surface,
-/// `setup [--refresh <file> | --yes]`, `uninstall`, `diagnose`, `status --json`, `project …`, `thread …`,
+use crate::shared::words_cli::{LessonWords, LogWords, WordCall};
+
+/// The `jocasta` command's words (0387, 0467, 0468, 0472, 0544, 0694, 0700, 0716, 0718, 0721, 0737, 0741): open the work
+/// surface, `setup [--refresh <file> | --yes]`, `uninstall`, `diagnose`, `status --json`, `project …`, `thread …`,
 /// `worktree leftover|remove <path>`, `view <brief-id>`, `brief open <spec.json | ->`, `brief export <id> [--out <file>]`,
-/// `board`, `--version`;
+/// `board` (and `top`), `today`, `ps`, `log`, `why`, `note`, `remind`, `inbox done`, `worklog`, `review big-picture`,
+/// `lesson`, `--version`;
 /// and, not listed in the help, `push-hook <remote> <address>`, the `pre-push` hook git runs in every Jocasta pane
 /// (0613), and `fence-bridge --socket <path> --port <n> -- <command…>`, which runs inside a fenced pane's sandbox
 /// (0730). `--help` and a word that is no command are not routes: [`route`] returns clap's error for them. The shell is
@@ -51,6 +54,10 @@ pub enum Route {
 	Board {
 		window: bool,
 	},
+	/// A word of 0741 that goes to the running service.
+	Word(WordCall),
+	/// `jocasta log`: the journal, read here.
+	Log(LogWords),
 	Version,
 }
 
@@ -144,6 +151,91 @@ enum Word {
 		#[arg(trailing_var_arg = true, allow_hyphen_values = true, value_name = "ARGS")]
 		args: Vec<String>,
 	},
+	/// Today as the dock shows it, as text: what needs you, what's underway, the inbox and the calendar
+	Today,
+	/// The threads and the waiting starts, one line each (as `thread list`)
+	Ps,
+	/// The board (as `jocasta board`)
+	Top,
+	/// Print the journal, `<data>/journal.jsonl`, one JSON line per event; works without Jocasta running
+	Log {
+		/// Keep printing new lines as they are written, until Ctrl+C
+		#[arg(short = 'f', long)]
+		follow: bool,
+		/// Only the lines of this thread (its task id, as the journal names it)
+		#[arg(long, value_name = "THREAD", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		thread: Option<String>,
+		/// Only the lines of this kind (`queued`, `report`, `stuck`, …)
+		#[arg(long, value_name = "KIND", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		kind: Option<String>,
+	},
+	/// Why a thread or a waiting start waits, and what moves it
+	Why {
+		/// The thread's title or branch, or a waiting start's id or title
+		#[arg(value_name = "THREAD", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		thread: String,
+	},
+	/// File a note into a project's next work; asks you first
+	Note {
+		/// Project name or id
+		#[arg(value_name = "PROJECT", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		project: String,
+		/// The note, in your words
+		#[arg(value_name = "TEXT", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		text: String,
+	},
+	/// File a reminder into today at a time; it is raised when due; asks you first
+	Remind {
+		/// What to remind you of
+		#[arg(value_name = "TEXT", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		text: String,
+		/// HH:MM (the next time it comes) or YYYY-MM-DD HH:MM, your local time
+		#[arg(long, value_name = "TIME", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		at: String,
+		/// The project it belongs to
+		#[arg(long, value_name = "PROJECT", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		project: Option<String>,
+	},
+	/// The inbox: done <id> marks a note or reminder done; asks you first
+	Inbox {
+		#[command(subcommand)]
+		word: InboxWord,
+	},
+	/// Write the worklog: one entry per project, with time per project; asks you first
+	Worklog {
+		/// One project, by name or id; every project when left out
+		#[arg(long, value_name = "PROJECT", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		project: Option<String>,
+		/// The day; today when left out
+		#[arg(long, value_name = "YYYY-MM-DD", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		date: Option<String>,
+	},
+	/// Reviews: big-picture <project> starts a project's review of its past 7 days; asks you first
+	Review {
+		#[command(subcommand)]
+		word: ReviewWord,
+	},
+	/// Save a lesson for a project; its Allow box shows you its text first
+	Lesson {
+		/// Project name or id
+		#[arg(value_name = "PROJECT", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		project: String,
+		/// Short title; it names the lesson's file
+		#[arg(long, value_name = "TITLE", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		title: String,
+		/// When it applies, e.g. "adding a git call to the service"
+		#[arg(long = "when", value_name = "APPLIES-WHEN", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		applies_when: String,
+		/// The rule in 1–3 lines, then why: what went wrong
+		#[arg(long, value_name = "RULE", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		rule: String,
+		/// Where it came from, e.g. <project>/<thread title>, commit <sha>
+		#[arg(long, value_name = "SOURCE", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		source: Option<String>,
+		/// An outside condition that makes it obsolete
+		#[arg(long, value_name = "CONDITION", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		retire_when: Option<String>,
+	},
 }
 
 #[derive(Subcommand)]
@@ -165,6 +257,27 @@ enum BriefWord {
 	},
 }
 
+#[derive(Subcommand)]
+enum InboxWord {
+	/// Mark an inbox note or reminder done (its number, as `today` shows it: #N)
+	Done {
+		#[arg(value_name = "ID", value_parser = clap::value_parser!(u64).range(1..))]
+		id: u64,
+	},
+}
+
+#[derive(Subcommand)]
+enum ReviewWord {
+	/// Start a project's big-picture review of everything merged into its trunk in the past 7 days; its result comes to
+	/// the boss as an [event]
+	#[command(name = "big-picture")]
+	BigPicture {
+		/// Project name or id
+		#[arg(value_name = "PROJECT", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		project: String,
+	},
+}
+
 impl From<Word> for Route {
 	fn from(word: Word) -> Self {
 		match word {
@@ -181,6 +294,19 @@ impl From<Word> for Route {
 			Word::Board { window } => Self::Board { window },
 			Word::Brief { word: BriefWord::Open { spec } } => Self::BriefOpen { spec },
 			Word::Brief { word: BriefWord::Export { id, out } } => Self::BriefExport { id, out },
+			Word::Top => Self::Board { window: false },
+			Word::Today => Self::Word(WordCall::Today),
+			Word::Ps => Self::Word(WordCall::Ps),
+			Word::Log { follow, thread, kind } => Self::Log(LogWords { follow, thread, kind }),
+			Word::Why { thread } => Self::Word(WordCall::Why { thread }),
+			Word::Note { project, text } => Self::Word(WordCall::Note { project, text }),
+			Word::Remind { text, at, project } => Self::Word(WordCall::Remind { text, at, project }),
+			Word::Inbox { word: InboxWord::Done { id } } => Self::Word(WordCall::InboxDone { id }),
+			Word::Worklog { project, date } => Self::Word(WordCall::Worklog { project, date }),
+			Word::Review { word: ReviewWord::BigPicture { project } } => Self::Word(WordCall::BigPicture { project }),
+			Word::Lesson { project, title, applies_when, rule, source, retire_when } => {
+				Self::Word(WordCall::Lesson(LessonWords { project, title, applies_when, rule, source, retire_when }))
+			}
 		}
 	}
 }

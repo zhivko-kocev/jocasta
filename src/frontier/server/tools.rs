@@ -33,6 +33,7 @@ use crate::frontier::server::thread_brief;
 use crate::frontier::server::thread_lifecycle::Awaiting;
 use crate::frontier::server::thread_start::{StartOptions, after_of, budget_of, done_when_of, heavy_of};
 use crate::frontier::server::turns;
+use crate::frontier::server::why::thread_why;
 use crate::frontier::server::wording::{Door, asker, asks, branch_slug, brief_title, person, quoted};
 use crate::frontier::server::works::{REVIEW_TRY, prove, review_try};
 use crate::frontier::server::worktrees::remove_checkout;
@@ -341,6 +342,7 @@ impl Tools {
 						source: args.optional("source"),
 						retire_when: args.optional("retire_when"),
 					},
+					Door::Boss,
 				)
 				.await
 			}
@@ -476,7 +478,7 @@ impl Tools {
 		Ok(said)
 	}
 
-	fn note(&self, args: &Args<'_>) -> Result<String> {
+	pub(crate) fn note(&self, args: &Args<'_>) -> Result<String> {
 		let Some(project_name) = args.optional("project") else {
 			return Err(Error::user("note: which project? Notes go into a project's next work."));
 		};
@@ -485,7 +487,7 @@ impl Tools {
 		Ok(format!("Filed into {}'s next work (inbox {}).", project.name, item.id))
 	}
 
-	fn remind(&self, args: &Args<'_>) -> Result<String> {
+	pub(crate) fn remind(&self, args: &Args<'_>) -> Result<String> {
 		let project = args.optional("project").map(|name| self.c.places.find(&name)).transpose()?;
 		let item = self
 			.c
@@ -501,7 +503,7 @@ impl Tools {
 		Ok(format!("Reminder {} at {date}, {}{who}; it shows in today.", item.id, hhmm(at)))
 	}
 
-	fn inbox_done(&self, args: &Args<'_>) -> Result<String> {
+	pub(crate) fn inbox_done(&self, args: &Args<'_>) -> Result<String> {
 		let id = args.count("id");
 		let number = id.as_ref().and_then(Value::as_f64).filter(|n| n.fract() == 0.0 && n.abs() < 9e15);
 		#[allow(clippy::cast_possible_truncation)]
@@ -515,7 +517,7 @@ impl Tools {
 		}
 	}
 
-	async fn worklog(&self, args: &Args<'_>) -> Result<String> {
+	pub(crate) async fn worklog(&self, args: &Args<'_>) -> Result<String> {
 		let c = &self.c;
 		let projects = match args.optional("project") {
 			Some(name) => vec![c.places.find(&name)?],
@@ -536,7 +538,7 @@ impl Tools {
 
 	/// `big_picture_review`: started now, its result an [event] once it ends (0577): the boss's turn doesn't wait
 	/// minutes for it.
-	async fn big_picture_review(&self, args: &Args<'_>) -> Result<String> {
+	pub(crate) async fn big_picture_review(&self, args: &Args<'_>) -> Result<String> {
 		let c = &self.c;
 		let project = c.places.find(&args.text("project")?)?;
 		if c.weekly.running(&project.id) {
@@ -613,6 +615,15 @@ impl Tools {
 			}
 			"worktree list" => self.leftovers_text().await,
 			"worktree remove" => self.remove_leftover(&args.text("path")?, Door::Cli).await,
+			// The words of 0741: the reads at once, the changes after his Allow (`words.rs`).
+			"today" => c.day.today_text(),
+			"thread why" => thread_why(c, &args.text("thread")?),
+			"note" => self.note_word(&args).await,
+			"remind" => self.remind_word(&args).await,
+			"inbox done" => self.inbox_done_word(&args).await,
+			"worklog" => self.worklog_word(&args).await,
+			"review big-picture" => self.big_picture_word(&args).await,
+			"lesson" => self.lesson_word(&args).await,
 			_ => Err(Error::user(format!("no command jocasta {command}."))),
 		}
 	}
@@ -947,7 +958,7 @@ impl Tools {
 	/// `<slug>.md` beside the skill's `SKILL.md` (front matter `title`, `applies_when`, `date`, `source`, optional
 	/// `retire_when`; the rule as its body), and its line in `SKILL.md`'s index under `## Lessons`. A lesson of the same
 	/// title is replaced, not duplicated.
-	pub async fn lesson(&self, project: &Project, lesson: &Lesson) -> Result<String> {
+	pub async fn lesson(&self, project: &Project, lesson: &Lesson, door: Door) -> Result<String> {
 		// `skill.md` would be the index on a case-insensitive disk.
 		let slug = branch_slug(&lesson.title);
 		let slug = if slug == "skill" { "skill-lesson".to_owned() } else { slug };
@@ -968,7 +979,7 @@ impl Tools {
 			message: format!("Save this lesson for {}? Every new thread there reads it first.", project.name),
 			detail: detail.join("\n"),
 		};
-		self.c.allow.ask(&ask, "the lesson wasn't saved", Door::Boss).await?;
+		self.c.allow.ask(&ask, "the lesson wasn't saved", door).await?;
 		let dir = ensure_lessons_skill(&project.id, None)?;
 		let file = format!("{slug}.md");
 		let existed = dir.join(&file).exists();

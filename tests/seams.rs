@@ -31,6 +31,17 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	("command:jocasta worktree", "live", ""),
 	("command:jocasta push-hook", "live", ""),
 	("command:jocasta fence-bridge", "live", ""),
+	("command:jocasta today", "live", ""),
+	("command:jocasta ps", "live", ""),
+	("command:jocasta top", "live", ""),
+	("command:jocasta log", "live", ""),
+	("command:jocasta why", "live", ""),
+	("command:jocasta note", "live", ""),
+	("command:jocasta remind", "live", ""),
+	("command:jocasta inbox", "live", ""),
+	("command:jocasta worklog", "live", ""),
+	("command:jocasta review", "live", ""),
+	("command:jocasta lesson", "live", ""),
 	("command:jocasta-bench", "live", ""),
 	("command:jocasta-bench h1-guard", "live", ""),
 	("command:jocasta-bench tokscale-parity", "live", ""),
@@ -62,6 +73,16 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	("flag:--heavy", "live", ""),
 	("flag:--title", "live", ""),
 	("flag:--done-when", "live", ""),
+	("flag:--follow", "live", ""),
+	("flag:--thread", "live", ""),
+	("flag:--kind", "live", ""),
+	("flag:--at", "live", ""),
+	("flag:--project", "live", ""),
+	("flag:--date", "live", ""),
+	("flag:--when", "live", ""),
+	("flag:--rule", "live", ""),
+	("flag:--source", "live", ""),
+	("flag:--retire-when", "live", ""),
 	("flag:--window", "presence", "hidden flag of `board`: running it opens the board window"),
 	(
 		"flag:--out",
@@ -509,9 +530,11 @@ impl Sandbox {
 		self.0.join("config")
 	}
 
-	fn run_exe(&self, exe: &str, args: &[&str]) -> Out {
+	/// The binary at `exe` with every root in the sandbox and nothing else of the environment.
+	fn command(&self, exe: &str, args: &[&str]) -> Command {
 		let root = &self.0;
-		let output = Command::new(exe)
+		let mut command = Command::new(exe);
+		command
 			.args(args)
 			.env_clear()
 			.env("PATH", root.join("bin"))
@@ -525,9 +548,12 @@ impl Sandbox {
 			.env("PI_CODING_AGENT_DIR", root.join("omp").join("agent"))
 			.env("PI_CONFIG_DIR", root.join("omp"))
 			.envs(std::env::var_os("SystemRoot").map(|value| ("SystemRoot", value)))
-			.stdin(Stdio::null())
-			.output()
-			.expect("starting the binary");
+			.stdin(Stdio::null());
+		command
+	}
+
+	fn run_exe(&self, exe: &str, args: &[&str]) -> Out {
+		let output = self.command(exe, args).output().expect("starting the binary");
 		Out {
 			code: output.status.code(),
 			stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -754,9 +780,62 @@ fn every_live_flag_row_does_what_appendix_i_says() {
 				let out = sandbox.jocasta(&["thread", "new"]);
 				assert!(out.stderr.contains(flag), "{id}: {}", out.stderr);
 			}
-			other => panic!("{id}: no assertion for {other}"),
+			other => assert_word_flag(&sandbox, id, other),
 		}
 	}
+}
+
+/// The flags of 0741's words. `log`'s are asserted on a journal in the sandbox (it needs no service); the others reach
+/// the service, so with one the word exits 3 (Jocasta isn't running), and an empty value or a missing required one is
+/// clap's exit 2 naming the flag.
+fn assert_word_flag(sandbox: &Sandbox, id: &str, flag: &str) {
+	let journal = sandbox.data().join("journal.jsonl");
+	let lines = [r#"{"at":1,"kind":"queued","thread":"q-0001"}"#, r#"{"at":2,"kind":"report","thread":"t-1"}"#];
+	std::fs::create_dir_all(sandbox.data()).expect("the data folder");
+	std::fs::write(&journal, format!("{}\n{}\n", lines[0], lines[1])).expect("a journal");
+	let lesson = ["lesson", "acme", "--title", "Retries", "--when", "adding a call", "--rule", "Retry twice."];
+	let (with, without): (Vec<&str>, Vec<&str>) = match flag {
+		"--follow" => {
+			let exe = env!("CARGO_BIN_EXE_jocasta");
+			let mut child = sandbox.command(exe, &["log", "--follow"]).stdout(Stdio::piped()).spawn().expect("log -f");
+			std::thread::sleep(std::time::Duration::from_millis(1_500));
+			assert!(matches!(child.try_wait(), Ok(None)), "{id}: it follows instead of ending");
+			let _ = child.kill();
+			let printed = child.wait_with_output().expect("its output");
+			assert!(String::from_utf8_lossy(&printed.stdout).contains(lines[1]), "{id}: the lines so far");
+			return;
+		}
+		"--thread" | "--kind" => {
+			let value = if flag == "--thread" { "t-1" } else { "report" };
+			let out = sandbox.jocasta(&["log", flag, value]);
+			assert_eq!((out.code, out.stdout.as_str()), (Some(0), format!("{}\n", lines[1]).as_str()), "{id}");
+			(vec!["log", flag, value], vec!["log", flag])
+		}
+		"--at" => (vec!["remind", "Stand-up", "--at", "09:30"], vec!["remind", "Stand-up"]),
+		"--project" | "--date" => {
+			let value = if flag == "--project" { "acme" } else { "2026-12-01" };
+			(vec!["worklog", flag, value], vec!["worklog", flag, ""])
+		}
+		"--when" | "--rule" => {
+			let at = lesson.iter().position(|word| *word == flag).expect("the flag");
+			let without = lesson.iter().enumerate().filter(|(i, _)| *i != at && *i != at + 1).map(|(_, word)| *word);
+			(lesson.to_vec(), without.collect())
+		}
+		"--source" | "--retire-when" => {
+			let mut with = lesson.to_vec();
+			with.extend([flag, "acme/Retry"]);
+			let mut without = lesson.to_vec();
+			without.extend([flag, ""]);
+			(with, without)
+		}
+		other => panic!("{id}: no assertion for {other}"),
+	};
+	let out = sandbox.jocasta(&with);
+	let code = if with[0] == "log" { 0 } else { 3 };
+	assert_eq!(out.code, Some(code), "{id}: {with:?}: {}", out.stderr);
+	let out = sandbox.jocasta(&without);
+	assert_eq!(out.code, Some(2), "{id}: {without:?}");
+	assert!(out.stderr.contains(flag), "{id}: {}", out.stderr);
 }
 
 #[test]

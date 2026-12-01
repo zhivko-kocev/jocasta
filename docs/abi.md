@@ -26,6 +26,11 @@ What other programs may rely on: ultron, his scripts, a status bar, a second har
 | `jocasta project` | his projects |
 | `jocasta thread` | `new`, `list`, `status`, `send`, `stop`, `finish` over the bridge's `cli` role; `new` takes `--title`, `--done-when`, `--heavy` |
 | `jocasta worktree` | `list`, `remove` |
+| `jocasta today`, `jocasta ps`, `jocasta why <thread>` | reads over the bridge's `cli` commands `today`, `thread list` and `thread why` (`why` prints `<project>/<title>: <phase>`, the reason it waits, then `To move it: <key or command>`); never ask |
+| `jocasta top` | the same as `jocasta board` |
+| `jocasta log [-f\|--follow] [--thread <task id>] [--kind <kind>]` | prints `<data>/journal.jsonl` lines whose `thread` and `kind` equal the filters, without the service; `--follow` prints new whole lines every 500 ms; no journal yet is exit 0 with `jocasta: the journal is empty: <path> doesn't exist yet.` |
+| `jocasta note <project> "<text>"`, `jocasta remind "<text>" --at "<HH:MM \| YYYY-MM-DD HH:MM>" [--project <p>]`, `jocasta inbox done <id>`, `jocasta worklog [--project <p>] [--date YYYY-MM-DD]`, `jocasta review big-picture <project>` | each asks your Allow in the service before it acts (a pane could run it as you); Deny is exit 1 |
+| `jocasta lesson <project> --title <t> --when <applies_when> --rule <rule> [--source <s>] [--retire-when <c>]` | the lesson's own Allow box is the one question |
 | `jocasta push-hook` | internal: git's pre-push hook asks the service |
 | `jocasta fence-bridge` | internal: the fenced pane's proxy carrier, `--socket <path> --port <n> -- <command…>` |
 | `--version`, `--help` | as usual |
@@ -58,6 +63,7 @@ Exit codes of `jocasta` and its words:
 | `JOCASTA_LAYER` | benchmarks and tests | `off`: thread panes get no `check` or `report_result` |
 | `JOCASTA_HOSTS` | benchmarks and tests | `off`: the service ignores the states omp pushes |
 | `JOCASTA_REDUCED_MOTION` | ultron, him | `1`: no motion in the windows and the shell |
+| `JOCASTA_BENCH_FENCE` | bench sandboxes | bench only (0738): read once at service start; `off` starts every thread pane without the fence (`fence.json` says `open`; scopes unchanged), for H10's `--fence off`; honoured only when `JOCASTA_DATA_DIR` names a folder other than the default data folder, else ignored with one `[fence]` log line |
 | `JOCASTA_CALENDAR_ICAL_SECRET`, `JOCASTA_GMAIL_APP_PASSWORD`, `JOCASTA_JIRA_TOKEN` | him | the private sources' secrets, taken out of the environment once read |
 | `JOCASTA_NOTE_TITLE`, `JOCASTA_NOTE_BODY` | the service | internal: a notification's title and body for the OS notification command, never in its argv |
 | `JOCASTA_INSTALL_DIR`, `JOCASTA_INSTALL_FROM`, `JOCASTA_INSTALL_NO_PATH` | him, tests | the install scripts' folder, local source and PATH switch |
@@ -133,7 +139,7 @@ One local pipe between the service and every pane's omp, the `jocasta` CLI words
 | pane | `event` | `name, …` | `agent_start`; `agent_end {idle, jobs, session}`; `usage {tokens, percent}`; `todo {done, total}`; `input {open, kind: ask | approval | plan}`; `caps {caps, session}`; `shutdown` |
 | pane | `ack`, `nack` | `id[, error]` | the answer to a `prompt` or `compact` |
 | any | `cancel` | `id` | the caller stopped waiting |
-| cli | `cli` | `id, command, args` | a CLI word (`thread new`, `status json`, `board json`, …); answered by `result` |
+| cli | `cli` | `id, command, args` | a CLI word (`thread new`, `status json`, `board json`, `today`, `thread why`, `note`, `remind`, `inbox done`, `worklog`, `review big-picture`, `lesson`, …; arguments named as the boss tools name them); answered by `result` |
 | cli | `push` | `id, …` | the push hook's question; answered by `result {allow}` |
 | service | `result` | `id, ok, text` | a call's or a word's answer |
 | service | `prompt` | `id, text, deliver` | a prompt into the pane |
@@ -150,6 +156,8 @@ One local pipe between the service and every pane's omp, the `jocasta` CLI words
 | thread | on | `history_search`, `report_result`, `check`, `review_note`, `review_try`, `review_system` |
 | thread | off | `history_search`, `review_note`, `review_try`, `review_system` |
 | project | on, off | `history_search` |
+
+Every boss tool has a `cli` word (`BOSS_TOOL_WORDS`, held by the `parity` test) except `history_search`: a word would let a pane search another project's history.
 
 ## 6. Window app ids
 

@@ -75,7 +75,7 @@ pub struct Pending {
 
 impl Pending {
 	/// The names of what it still waits for.
-	fn unmet(&self) -> Vec<&str> {
+	pub fn unmet(&self) -> Vec<&str> {
 		self.after.iter().filter(|a| !a.met).map(|a| a.name.as_str()).collect()
 	}
 

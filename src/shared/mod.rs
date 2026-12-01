@@ -43,4 +43,5 @@ pub mod surface;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
 pub mod thread_cli;
+pub mod words_cli;
 pub mod yaml;

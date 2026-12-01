@@ -14,6 +14,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use crate::frontier::client::ask_push;
 use crate::frontier::server::egress::proxy_env;
 use crate::frontier::server::embedded::run_embedded;
+use crate::frontier::server::journal::JOURNAL_FILE;
 use crate::frontier::server::launch::{service_health, service_state};
 use crate::frontier::server::pane_launch::pane_omp_program;
 use crate::setup::diagnose::{DiagnoseDeps, ServiceInfo, run_diagnose};
@@ -39,6 +40,7 @@ use crate::shared::route::{Route, route};
 use crate::shared::service_file::{read_service_file, running_service};
 use crate::shared::surface::{SurfaceDeps, after_surface, before_surface, last_logged_error};
 use crate::shared::thread_cli::{CliDeps, CliWord, cli_request, run_cli_command, run_status_json};
+use crate::shared::words_cli::run_log;
 
 /// `<program> --version`'s version (`omp/18.10.3`), or "not found".
 fn version_of(program: Option<PathBuf>) -> String {
@@ -371,6 +373,8 @@ async fn run_route(target: Route, calendar_env: Option<String>) -> Result<i32> {
 		Route::Uninstall => run_uninstall_route().await,
 		Route::Diagnose => run_diagnose_route().await,
 		Route::Status => Ok(run_status_json(&ServiceCli).await),
+		Route::Word(call) => Ok(run_cli_command(&call.request(), &ServiceCli).await),
+		Route::Log(words) => Ok(run_log(&words, &data_dir().join(JOURNAL_FILE), out, err).await),
 		Route::BriefOpen { spec } => {
 			out(&crate::frontier::view::open_spec(&spec).await?);
 			Ok(0)

@@ -194,6 +194,10 @@ Questions that need your permission appear in front of whatever you're doing, dr
 | `jocasta view <brief-id>` | Open a stored brief or review page in its own window *(0.2)* |
 | `jocasta brief open <spec.json \| ->` | Check a `show` spec as the boss's `show` does and open it in a window *(0.2)* |
 | `jocasta board` | Open the board *(0.2)* |
+| `jocasta today`, `jocasta ps`, `jocasta top` | Print today, list the threads, open the board *(0.3)* |
+| `jocasta why <thread>` | Say why a thread waits and what moves it *(0.3)* |
+| `jocasta log [-f] [--thread <id>] [--kind <kind>]` | Print the journal, one line per event, even with Jocasta closed *(0.3)* |
+| `jocasta note`, `remind`, `inbox done`, `worklog`, `review big-picture`, `lesson` | Do what the boss's tools do, without asking the boss; each asks for your permission first *(0.3)* |
 | `jocasta diagnose` | Collect state and logs, and open a read-only omp to find what's wrong |
 | `jocasta status --json` | Print whether Jocasta runs, what needs you, today's spend and the open threads as one JSON line (for status bars) |
 | `jocasta uninstall` | Remove everything install and setup added, after one confirmation |
