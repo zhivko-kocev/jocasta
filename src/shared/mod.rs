@@ -7,6 +7,8 @@ pub mod db;
 pub mod env;
 pub mod errors;
 pub mod events;
+pub mod fence;
+pub mod fence_bridge;
 pub mod fsx;
 pub mod git;
 pub mod guard;

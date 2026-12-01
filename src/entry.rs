@@ -1,6 +1,6 @@
 //! The `jocasta` command (0387): open the work surface, `setup [--refresh <file>]`, `uninstall`, `diagnose`,
 //! `project …`, `--version`, herdr's own words (the fork built in, its server running the Jocasta service for bare
-//! `jocasta`), and `push-hook`, git's pre-push hook in every pane (0613). No Jocasta code runs inside omp (0386) but the
+//! `jocasta`), `push-hook`, git's pre-push hook in every pane (0613), and `fence-bridge`, the relay inside a thread's sandbox (0730). No Jocasta code runs inside omp (0386) but the
 //! bridge extension (0675). clap parses the words (0637); this module runs the route.
 
 use std::io::{IsTerminal, Write};
@@ -12,6 +12,7 @@ use futures_util::future::BoxFuture;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 use crate::frontier::client::ask_push;
+use crate::frontier::server::egress::proxy_env;
 use crate::frontier::server::embedded::run_embedded;
 use crate::frontier::server::launch::{service_health, service_state};
 use crate::frontier::server::pane_launch::pane_omp_program;
@@ -198,6 +199,7 @@ async fn run_diagnose_route() -> Result<i32> {
 		run_omp: Box::new(|command, dir| Box::pin(open_diagnose(command, dir))),
 		setup_check: Box::new(|| Box::pin(setup_check())),
 		now: None,
+		fence: Some(crate::shared::fence::probe().line()),
 	};
 	run_diagnose(&deps, &out).await
 }
@@ -360,6 +362,9 @@ async fn run_route(target: Route, calendar_env: Option<String>) -> Result<i32> {
 		Route::Thread { args } => run_service_cli(CliWord::Thread, &args).await,
 		Route::Worktree { args } => run_service_cli(CliWord::Worktree, &args).await,
 		Route::PushHook { args } => run_push_hook_route(&args).await,
+		Route::FenceBridge { args } => {
+			Ok(crate::shared::fence_bridge::run_fence_bridge(&args, proxy_env(crate::shared::fence::BRIDGE_PORT)).await)
+		}
 		Route::Setup { refresh, yes } => {
 			run_setup_route(refresh, if yes { Asking::Never } else { Asking::Ask }, calendar_env).await
 		}

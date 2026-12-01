@@ -108,3 +108,49 @@ fn a_thread_that_reached_nothing_has_no_network_section_and_one_with_a_log_has_i
 	std::fs::write(&file, format!("{}\n", serde_json::to_string(&line("example.org", 1, 2)).unwrap())).unwrap();
 	assert!(network_of(&file, &list(None)).is_some());
 }
+
+#[test]
+fn allowing_a_host_adds_it_after_the_last_item_of_his_list_and_keeps_his_comments_and_indent() {
+	let text = "# my hosts\nallow:\n    - a.example.org  # build\n    # old\n    - b.example.org\n\nother: 1\n";
+	let next = with_host(text, "New.Example.org.").unwrap();
+	assert_eq!(
+		next,
+		"# my hosts\nallow:\n    - a.example.org  # build\n    # old\n    - b.example.org\n    - new.example.org\n\nother: 1\n"
+	);
+	assert_eq!(with_host(&next, "new.example.org").unwrap(), next, "a host that is there changes nothing");
+	assert_eq!(
+		with_host("allow:\n  - \"A.example.org\"\n", "a.example.org").unwrap(),
+		"allow:\n  - \"A.example.org\"\n"
+	);
+}
+
+#[test]
+fn allowing_a_host_makes_the_key_when_the_file_has_none_and_adds_to_a_flow_list() {
+	assert_eq!(with_host("", "a.example.org").unwrap(), "allow:\n  - a.example.org\n");
+	assert_eq!(
+		with_host("# only a comment\n", "a.example.org").unwrap(),
+		"# only a comment\nallow:\n  - a.example.org\n"
+	);
+	assert_eq!(with_host("allow: []  # none\n", "a.example.org").unwrap(), "allow: [a.example.org]  # none\n");
+	assert_eq!(
+		with_host("allow: [x.example.org]\n", "a.example.org").unwrap(),
+		"allow: [x.example.org, a.example.org]\n"
+	);
+	assert_eq!(with_host("allow:\n", "::1").unwrap(), "allow:\n  - \"::1\"\n");
+	assert!(with_host("allow: everything\n", "a.example.org").is_err());
+}
+
+#[test]
+fn allow_host_writes_his_file_made_when_missing_and_refuses_a_name_that_is_no_host() {
+	let dir = temp_dir("egress-allow");
+	let file = dir.path().join("config").join("egress.yml");
+	allow_host(&file, "a.example.org").unwrap();
+	allow_host(&file, "b.example.org").unwrap();
+	let text = std::fs::read_to_string(&file).unwrap();
+	assert_eq!(text, "allow:\n  - a.example.org\n  - b.example.org\n");
+	let list = Allowlist::from_texts([("his", text.as_str())]);
+	assert!(list.allows("a.example.org") && list.allows("b.example.org"));
+	assert!(allow_host(&file, "bad host\nallow: x").is_err());
+	assert!(allow_host(&file, "").is_err());
+	assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+}

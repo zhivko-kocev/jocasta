@@ -15,6 +15,7 @@ use crate::frontier::server::boss::{EnsureBossOptions, PANE_KEY_ENV, boss_comman
 use crate::frontier::server::context::{Link, Shared};
 use crate::frontier::server::egress::Subject;
 use crate::frontier::server::events::BossPane;
+use crate::frontier::server::fences::Spot;
 use crate::frontier::server::inventory::Scope;
 use crate::frontier::server::mise::{Mise, mise_env, trust_copies};
 use crate::frontier::server::overlay::ensure_overlay;
@@ -429,7 +430,14 @@ impl PaneLauncher {
 		started.extend(["--config".to_owned(), overlay.display().to_string()]);
 		started.extend(after_overlay(task.as_ref()));
 		started.extend(pane_tail());
-		let command = started;
+		let command = match thread {
+			Some(thread) => {
+				let (project, title) = thread.with(|t| (t.project.clone(), t.title.clone()));
+				let task_id = task.as_ref().map(|task| task.id.as_str());
+				self.fenced(&Spot { project: &project, worktree: cwd, task: task_id, title: &title }, started)
+			}
+			None => started,
+		};
 		let key = new_pane_key();
 		let mut own = match env {
 			Some(env) => env,
@@ -447,6 +455,12 @@ impl PaneLauncher {
 			c.launched.forget(pane_id)?;
 		}
 		Ok(respawned.pane_id)
+	}
+
+	/// A thread pane's command as it starts: in the fence's sandbox and a systemd scope where the system has them
+	/// (0730), as it is otherwise.
+	pub fn fenced(&self, spot: &Spot<'_>, command: Vec<String>) -> Vec<String> {
+		self.link.ctx().fences.wrap(&self.link, spot, command)
 	}
 
 	/// A sleeping pane's argv (0676, 0689): the shell draws it, showing `text`.

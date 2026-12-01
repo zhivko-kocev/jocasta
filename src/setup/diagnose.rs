@@ -51,6 +51,8 @@ pub struct DiagnoseDeps {
 	pub setup_check: Box<dyn Fn() -> BoxFuture<'static, SetupCheck> + Send + Sync>,
 	/// The time written into `state.md` (epoch ms); now when absent.
 	pub now: Option<i64>,
+	/// The fence's line (`fence: bubblewrap 0.9.0`, 0730), printed after the inventory's; none prints nothing.
+	pub fence: Option<String>,
 }
 
 /// What `recent_log` read: the text and the files it came from.
@@ -195,6 +197,9 @@ pub async fn run_diagnose(deps: &DiagnoseDeps, print: &(dyn Fn(&str) + Send + Sy
 		"Jocasta's state and recent log, attached, go to the model provider with this message. Diagnose Jocasta with the diagnose skill from them. Change nothing.".to_owned(),
 	]);
 	print(&diagnose_line(&deps.data_dir));
+	if let Some(line) = &deps.fence {
+		print(line);
+	}
 	if let Some(line) = phone_line(&read_ntfy(), &deps.data_dir) {
 		print(&line);
 	}

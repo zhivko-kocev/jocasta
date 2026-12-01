@@ -8,7 +8,8 @@ use clap::{Parser, Subcommand};
 /// `setup [--refresh <file> | --yes]`, `uninstall`, `diagnose`, `status --json`, `project …`, `thread …`,
 /// `worktree leftover|remove <path>`, `view <brief-id>`, `brief open <spec.json | ->`, `board`, `--version`;
 /// and, not listed in the help, `push-hook <remote> <address>`, the `pre-push` hook git runs in every Jocasta pane
-/// (0613). `--help` and a word that is no command are not routes: [`route`] returns clap's error for them. The shell is
+/// (0613), and `fence-bridge --socket <path> --port <n> -- <command…>`, which runs inside a fenced pane's sandbox
+/// (0730). `--help` and a word that is no command are not routes: [`route`] returns clap's error for them. The shell is
 /// Jocasta's own (0683), so herdr's words are gone; a sleeping pane is drawn by the shell (0689), so no role runs it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Route {
@@ -30,6 +31,9 @@ pub enum Route {
 		args: Vec<String>,
 	},
 	PushHook {
+		args: Vec<String>,
+	},
+	FenceBridge {
 		args: Vec<String>,
 	},
 	View {
@@ -129,6 +133,12 @@ enum Word {
 		#[arg(trailing_var_arg = true, allow_hyphen_values = true, value_name = "ARGS")]
 		args: Vec<String>,
 	},
+	/// Runs a fenced pane's command inside its sandbox, relaying its network to the service (0730)
+	#[command(name = "fence-bridge", hide = true, disable_help_flag = true)]
+	FenceBridge {
+		#[arg(trailing_var_arg = true, allow_hyphen_values = true, value_name = "ARGS")]
+		args: Vec<String>,
+	},
 }
 
 #[derive(Subcommand)]
@@ -152,6 +162,7 @@ impl From<Word> for Route {
 			Word::Thread { args } => Self::Thread { args },
 			Word::Worktree { args } => Self::Worktree { args },
 			Word::PushHook { args } => Self::PushHook { args },
+			Word::FenceBridge { args } => Self::FenceBridge { args },
 			Word::View { id } => Self::View { id },
 			Word::Board { window } => Self::Board { window },
 			Word::Brief { word: BriefWord::Open { spec } } => Self::BriefOpen { spec },

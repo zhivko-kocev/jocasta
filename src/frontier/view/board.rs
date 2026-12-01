@@ -381,6 +381,12 @@ fn facts(r: &BoardRow, at_ms: i64) -> String {
 		};
 		parts.push(format!("PR #{} {ci}", pr.number));
 	}
+	if let Some(fence) = &r.fence {
+		parts.push(fence.clone());
+	}
+	if let Some(gb) = r.memory_gb {
+		parts.push(format!("{gb:.1} GB"));
+	}
 	parts.join(" · ")
 }
 

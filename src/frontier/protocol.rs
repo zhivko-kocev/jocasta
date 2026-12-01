@@ -690,6 +690,12 @@ pub struct BoardRow {
 	pub check: Option<bool>,
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub pr: Option<PrFacts>,
+	/// `fenced` or `open`: how its omp was last started (0730); none before a launch wrote it.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub fence: Option<String>,
+	/// What its systemd scope uses now, in gigabytes (0730); none without a scope.
+	#[serde(default, skip_serializing_if = "Option::is_none", serialize_with = "js_number_opt")]
+	pub memory_gb: Option<f64>,
 }
 
 /// The board's data (0718), the bridge command `board json`'s answer.

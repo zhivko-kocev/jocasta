@@ -9,6 +9,7 @@ use serde_json::json;
 use crate::frontier::protocol::{Board, BoardRow, ThreadState};
 use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::events::log_notification;
+use crate::frontier::server::fences::fence_label;
 use crate::frontier::server::thread::{Phase, Thread, ThreadRef, subject};
 use crate::frontier::server::wording::money;
 use crate::shared::clock::now_ms;
@@ -48,6 +49,7 @@ fn row(c: &ServiceContext, thread: &ThreadRef) -> BoardRow {
 	let day = c.status.day_thread(thread);
 	let (phase, pr_url) =
 		thread.with(|t| (phase(t), t.task.as_ref().and_then(|task| task.pr.as_ref()).map(|pr| pr.url.clone())));
+	let (project, task) = thread.with(|t| (t.project.id.clone(), t.task.as_ref().map(|task| task.id.clone())));
 	BoardRow {
 		pane_id: day.pane_id,
 		project: day.project.unwrap_or_default(),
@@ -60,6 +62,8 @@ fn row(c: &ServiceContext, thread: &ThreadRef) -> BoardRow {
 		context: day.context,
 		check: day.check,
 		pr: pr_url.and_then(|url| c.thread_facts.pr_facts(&url)),
+		fence: task.as_deref().and_then(|task| fence_label(&project, task)),
+		memory_gb: task.as_deref().and_then(|task| c.fences.memory_gb(&project, task)),
 	}
 }
 

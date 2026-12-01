@@ -1,0 +1,282 @@
+//! The fence (0730): what a thread pane's command is wrapped in on Linux. `bwrap` (bubblewrap) gives the pane a private
+//! network and a file system that is read-only but for the thread's own folders, with the secret folders blanked; the
+//! internal role `fence-bridge` ([`crate::shared::fence_bridge`]) is the only way out, over a Unix socket to the pane's
+//! proxy in the service. Where `systemd-run --user` works the command also runs in a scope of its own, which can carry a
+//! memory limit and is what the board reads the thread's memory from.
+//!
+//! Everything here builds argv and reads the system; nothing starts the pane. A system without `bwrap` or without
+//! working namespaces gets [`Fence::Unavailable`] with the reason, and its panes run open, as they did before.
+
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use crate::shared::process::{RunOptions, on_path, run_program_sync};
+
+/// The internal word of the `jocasta` command that runs inside the sandbox in front of omp; not in the usage text.
+pub const BRIDGE_ROLE: &str = "fence-bridge";
+
+/// The port the bridge listens on inside the private network, and the one the pane's proxy variables name there.
+pub const BRIDGE_PORT: u16 = 3128;
+
+/// The socket's file name in the thread's folder.
+pub const SOCKET_FILE: &str = "egress.sock";
+
+/// What a Unix socket's path may be at most, a little under `sun_path`'s 108 bytes.
+const SOCKET_PATH_MAX: usize = 100;
+
+/// The folders under home a pane may write: caches and toolchains.
+const CACHE_DIRS: [&str; 7] = [".cache", ".cargo", ".rustup", ".bun", ".npm", ".local/share/mise", ".local/state/mise"];
+
+/// The folders under home that hold credentials; each one that exists is blanked inside the sandbox.
+const SECRET_DIRS: [&str; 11] = [
+	".ssh",
+	".gnupg",
+	".aws",
+	".azure",
+	".kube",
+	".docker",
+	".config/gh",
+	".config/gcloud",
+	".local/share/keyrings",
+	".password-store",
+	".mozilla",
+];
+
+/// The credential files under home; each one that exists is replaced by an empty file.
+const SECRET_FILES: [&str; 2] = [".netrc", ".git-credentials"];
+
+/// The variables that reach other programs outside the sandbox; they are removed from a fenced pane.
+const SCRUBBED_ENV: [&str; 2] = ["SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS"];
+
+/// Whether this system can fence a pane.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fence {
+	/// `bwrap` runs here and made its namespaces; its version as `bwrap --version` says it.
+	Bubblewrap { version: String },
+	/// Why not: no `bwrap`, no namespaces, or not Linux.
+	Unavailable(String),
+}
+
+impl Fence {
+	/// `jocasta diagnose`'s line: `fence: bubblewrap <version>` or `fence: not possible (<why>)`.
+	pub fn line(&self) -> String {
+		match self {
+			Self::Bubblewrap { version } => format!("fence: bubblewrap {version}"),
+			Self::Unavailable(why) => format!("fence: not possible ({why})"),
+		}
+	}
+}
+
+/// What a probe command answers: its exit code and its output.
+type Answer = Option<(i32, String)>;
+
+/// The fence this system allows, from `run` (a program and its words, answered or not started). `missing` is why the
+/// system can't fence before any program is asked (not Linux, no `bwrap`). Pure over its arguments.
+pub fn probe_with(missing: Option<&str>, run: impl Fn(&[&str]) -> Answer) -> Fence {
+	if let Some(why) = missing {
+		return Fence::Unavailable(why.to_owned());
+	}
+	let Some((0, text)) = run(&["bwrap", "--version"]) else {
+		return Fence::Unavailable("bwrap didn't answer --version".to_owned());
+	};
+	let version = text.split_whitespace().last().unwrap_or("unknown").to_owned();
+	match run(&["bwrap", "--unshare-net", "--ro-bind", "/", "/", "true"]) {
+		Some((0, _)) => Fence::Bubblewrap { version },
+		Some((_, text)) => {
+			let first = text.lines().find(|line| !line.trim().is_empty()).unwrap_or("it failed").trim();
+			Fence::Unavailable(format!("bwrap can't create its namespaces: {first}"))
+		}
+		None => Fence::Unavailable("bwrap didn't run".to_owned()),
+	}
+}
+
+/// Runs `argv` for a probe: the exit code and the output, or none when it didn't start or finish in time.
+fn run_probe(argv: &[&str]) -> Answer {
+	let options = RunOptions { timeout_ms: Some(10_000), ..RunOptions::default() };
+	let done = run_program_sync(argv, options).ok().filter(|done| !done.timed_out)?;
+	Some((done.code?, format!("{}{}", done.stdout, done.stderr)))
+}
+
+/// The fence of this system, probed once per run of the process.
+pub fn probe() -> &'static Fence {
+	static FENCE: LazyLock<Fence> = LazyLock::new(|| {
+		let missing = if !cfg!(target_os = "linux") {
+			Some("the fence is Linux only")
+		} else if on_path("bwrap", None).is_none() {
+			Some("bwrap is not installed; install bubblewrap")
+		} else {
+			None
+		};
+		probe_with(missing, run_probe)
+	});
+	&FENCE
+}
+
+/// Whether `systemd-run --user --scope` works here, probed once per run of the process.
+pub fn scopes_work() -> bool {
+	static SCOPES: LazyLock<bool> = LazyLock::new(|| {
+		cfg!(target_os = "linux")
+			&& on_path("systemd-run", None).is_some()
+			&& matches!(run_probe(&["systemd-run", "--user", "--scope", "--quiet", "true"]), Some((0, _)))
+	});
+	*SCOPES
+}
+
+/// The places a thread's sandbox is built from.
+#[derive(Debug, Clone)]
+pub struct Places {
+	/// The user's home: the caches and the secret folders are under it.
+	pub home: PathBuf,
+	/// The thread's worktree: its writable place.
+	pub worktree: PathBuf,
+	/// The main checkout's `.git` folder, which the worktree's git writes to.
+	pub git_dir: PathBuf,
+	/// The thread's own folder in the data folder (task, review, log, socket), read-only inside.
+	pub thread_dir: PathBuf,
+	/// omp's agent folder: its settings, sessions and login store.
+	pub agent_dir: PathBuf,
+	/// The folder of the bridge socket the pane's omp and its push hook connect to.
+	pub bridge_dir: Option<PathBuf>,
+	/// `$XDG_RUNTIME_DIR`: blanked, since the session's buses and agents are sockets in it.
+	pub runtime_dir: Option<PathBuf>,
+}
+
+fn word(path: &Path) -> String {
+	path.display().to_string()
+}
+
+/// `--bind <path> <path>` for each of `paths`.
+fn binds(paths: impl IntoIterator<Item = PathBuf>, out: &mut Vec<String>) {
+	for path in paths {
+		out.extend(["--bind".to_owned(), word(&path), word(&path)]);
+	}
+}
+
+/// The socket the thread's pane reaches its proxy by: `<thread dir>/egress.sock`, or a file of the bridge's folder named
+/// for the thread's folder when that path is too long for a Unix socket.
+pub fn socket_path(thread_dir: &Path, bridge_dir: Option<&Path>) -> PathBuf {
+	let own = thread_dir.join(SOCKET_FILE);
+	match bridge_dir {
+		Some(dir) if word(&own).len() > SOCKET_PATH_MAX => {
+			let name = thread_dir.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+			dir.join(format!("egress-{name}.sock"))
+		}
+		_ => own,
+	}
+}
+
+/// `bwrap`'s whole argv for a fenced pane: the private network and process space, the file system read-only but for
+/// the worktree, the main checkout's `.git`, omp's agent folder, the caches and the bridge's folder (the thread's
+/// folder is there to read); the secret folders blanked; then `inside`, which runs in there.
+pub fn bwrap_argv(places: &Places, inside: &[String]) -> Vec<String> {
+	let mut argv: Vec<String> = [
+		"bwrap",
+		"--unshare-net",
+		"--unshare-pid",
+		"--die-with-parent",
+		"--ro-bind",
+		"/",
+		"/",
+		"--dev",
+		"/dev",
+		"--proc",
+		"/proc",
+		"--tmpfs",
+		"/tmp",
+	]
+	.map(str::to_owned)
+	.to_vec();
+	if let Some(runtime) = places.runtime_dir.as_ref().filter(|dir| dir.exists()) {
+		argv.extend(["--tmpfs".to_owned(), word(runtime)]);
+	}
+	// The folders of the thread itself are bound whether or not they exist yet: the worktree is made after the command
+	// is built, and the caller makes the others.
+	binds(
+		[places.worktree.clone(), places.git_dir.clone(), places.agent_dir.clone()]
+			.into_iter()
+			.chain(places.bridge_dir.clone())
+			.chain(CACHE_DIRS.iter().filter_map(|dir| real(&places.home.join(dir)))),
+		&mut argv,
+	);
+	// Read-only: connecting to the socket in it needs no write access, and the pane can't rewrite its own network log or
+	// its task record.
+	argv.extend(["--ro-bind".to_owned(), word(&places.thread_dir), word(&places.thread_dir)]);
+	for dir in SECRET_DIRS.iter().filter_map(|dir| real(&places.home.join(dir))) {
+		argv.extend(["--tmpfs".to_owned(), word(&dir)]);
+	}
+	for file in SECRET_FILES.iter().filter_map(|file| real(&places.home.join(file))) {
+		argv.extend(["--ro-bind".to_owned(), "/dev/null".to_owned(), word(&file)]);
+	}
+	for name in SCRUBBED_ENV {
+		argv.extend(["--unsetenv".to_owned(), name.to_owned()]);
+	}
+	argv.push("--".to_owned());
+	argv.extend(inside.iter().cloned());
+	argv
+}
+
+/// `path` when it exists, with a symlink followed to what it points at: bubblewrap can't mount over a symlink, and a
+/// home folder that links to another place (WSL's `~/.aws` into Windows's) is blanked or bound at its target.
+fn real(path: &Path) -> Option<PathBuf> {
+	let linked = std::fs::symlink_metadata(path).ok()?.is_symlink();
+	if linked { std::fs::canonicalize(path).ok() } else { path.exists().then(|| path.to_path_buf()) }
+}
+
+/// What runs inside the sandbox: `jocasta fence-bridge --socket <socket> --port 3128 -- <command>`; `jocasta` is how
+/// Jocasta starts itself.
+pub fn inside_argv(jocasta: &[String], socket: &Path, command: &[String]) -> Vec<String> {
+	let mut argv = jocasta.to_vec();
+	argv.extend([
+		BRIDGE_ROLE.to_owned(),
+		"--socket".to_owned(),
+		word(socket),
+		"--port".to_owned(),
+		BRIDGE_PORT.to_string(),
+		"--".to_owned(),
+	]);
+	argv.extend(command.iter().cloned());
+	argv
+}
+
+/// A unit name systemd takes for `id`: its letters, digits and `:_.\-` kept, anything else an underscore.
+pub fn sanitize_unit(id: &str) -> String {
+	let name: String =
+		id.chars().map(|c| if c.is_ascii_alphanumeric() || ":_.-".contains(c) { c } else { '_' }).collect();
+	format!("jocasta-{name}")
+}
+
+/// The words that start `command` in a scope of its own: `systemd-run --user --scope --quiet --unit <unit> --`, with
+/// `-p MemoryMax=<n>G` when a limit is set.
+pub fn scope_argv(unit: &str, max_memory_gb: Option<f64>, command: Vec<String>) -> Vec<String> {
+	let mut argv: Vec<String> =
+		["systemd-run", "--user", "--scope", "--quiet", "--unit", unit].map(str::to_owned).to_vec();
+	if let Some(gb) = max_memory_gb {
+		argv.extend(["-p".to_owned(), format!("MemoryMax={gb}G")]);
+	}
+	argv.push("--".to_owned());
+	argv.extend(command);
+	argv
+}
+
+/// The memory the cgroup at `control_group` (`systemctl show -p ControlGroup`'s value) uses now, in gigabytes.
+pub fn cgroup_memory_gb(root: &Path, control_group: &str) -> Option<f64> {
+	let text = std::fs::read_to_string(root.join(control_group.trim_start_matches('/')).join("memory.current")).ok()?;
+	Some(text.trim().parse::<f64>().ok()? / 1_073_741_824.0)
+}
+
+/// The cgroup a scope unit runs in, from systemd's user manager; none while the unit isn't there.
+pub fn scope_control_group(unit: &str) -> Option<String> {
+	let (code, text) =
+		run_probe(&["systemctl", "--user", "show", "-p", "ControlGroup", "--value", &format!("{unit}.scope")])?;
+	let group = text.trim();
+	(code == 0 && !group.is_empty()).then(|| group.to_owned())
+}
+
+/// Whether the scope unit `unit` is running now.
+pub fn scope_active(unit: &str) -> bool {
+	matches!(run_probe(&["systemctl", "--user", "is-active", "--quiet", &format!("{unit}.scope")]), Some((0, _)))
+}
+
+#[cfg(test)]
+#[path = "fence_tests.rs"]
+mod tests;

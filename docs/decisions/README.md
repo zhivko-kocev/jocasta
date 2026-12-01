@@ -491,7 +491,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0482](0482-benchmarks-pre-registered.md) | The benchmarks, pre-registered | process | decided | program | 2026-10-24 | 0488, 0500, 0501, 0508, 0516, 0517, 0520, 0522, 0523, 0528, 0529, 0530, 0533, 0537, 0543, 0574, 0576, 0619, 0720, 0725 |
 | [0483](0483-thesis-macedonian-outside-repo.md) | The thesis: Macedonian, outside the repo, written by him | process | decided | program | 2026-10-24 | 0507 |
 | [0484](0484-security-review-fixes.md) | The security review's fixes | product | decided | program | 2026-10-24 | 0489, 0492, 0519, 0577, 0578, 0579, 0604 |
-| [0485](0485-guard-blocks-known-bypasses.md) | The guard blocks the known bypasses; OS isolation after v1 | product | decided | program | 2026-10-24 | 0578, 0580, 0722 |
+| [0485](0485-guard-blocks-known-bypasses.md) | The guard blocks the known bypasses; OS isolation after v1 | product | decided | program | 2026-10-24 | 0578, 0580, 0722, 0730 |
 | [0486](0486-closing-a-pane-ends-its-processes.md) | Closing a pane ends everything it started | product | decided | program | 2026-10-24 | 0490 |
 | [0487](0487-agent-installs-v1-after-campaign.md) | The cutover: the agent installs v1 after the campaign passes | process | decided | program | 2026-10-24 | 0595 |
 | [0488](0488-reviewer-stays-on-anthropic.md) | The reviewer stays on Anthropic | product | decided | program | 2026-10-24 |  |
@@ -734,4 +734,5 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0726](0726-the-doors.md) | The doors: the tree that leaves has a passing check on record | product, security | v1 | 0.3 program | 2026-12-01 |  |
 | [0728](0728-the-inventory.md) | The inventory: what omp loads from outside its own install | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 |  |
 | [0729](0729-the-network-log.md) | The network log: a proxy per pane and the hosts it reached | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 |  |
+| [0730](0730-the-fence.md) | The fence: a thread's pane in a sandbox with one way out | product, security, dependency | v1 | 0.3 program, part one | 2026-12-01 |  |
 | [0736](0736-instruments.md) | Instruments: friction, seam contracts and shots | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |

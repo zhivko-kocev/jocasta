@@ -22,6 +22,7 @@ use crate::frontier::server::day::{Day, SharedCatalog};
 use crate::frontier::server::doors::Doors;
 use crate::frontier::server::egress::Egress;
 use crate::frontier::server::events::{BossPane, Events};
+use crate::frontier::server::fences::Fences;
 use crate::frontier::server::finish::Finisher;
 use crate::frontier::server::inventory::Inventory;
 use crate::frontier::server::journal::Journal;
@@ -241,6 +242,8 @@ pub struct ServiceContext {
 	pub doors: Doors,
 	/// Each pane's network proxy and its log (0729).
 	pub egress: Egress,
+	/// How a thread's omp is fenced, and what its scope uses (0730).
+	pub fences: Fences,
 	/// Each open thread's phase as the refresh tick last saw it, for the board's phase lines (0718).
 	pub phase_lines: PhaseLines,
 }
@@ -301,6 +304,7 @@ impl ServiceContext {
 			inventory: Inventory::default(),
 			doors: Doors::default(),
 			egress: Egress::default(),
+			fences: Fences::default(),
 			phase_lines: PhaseLines::default(),
 			catalog,
 			options,

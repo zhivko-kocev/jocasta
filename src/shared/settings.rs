@@ -60,6 +60,7 @@ const NTFY_OFF: &str = "the phone check-in is off";
 const CHECKS_DEFAULT: &str = "the check queue uses the default memory reserve";
 const COST_DEFAULT: &str = "using the default cost cap, $75 a thread";
 const RUNNING_DEFAULT: &str = "using the default running limit, 4 threads";
+const MEMORY_DEFAULT: &str = "no memory limit on a thread";
 const THREADS_DEFAULT: &str = "using the default cost cap and running limit";
 const WEEKLY_OFF: &str = "no project gets the weekly review";
 
@@ -144,6 +145,11 @@ fn rule_of(key: &str) -> Option<KeyRule> {
 		"threads.maxCostUsd" => {
 			rule("threads.maxCostUsd must be a number of dollars, 0 or more (0 = no cap)", COST_DEFAULT, false)
 		}
+		"threads.maxMemoryGb" => rule(
+			"threads.maxMemoryGb must be a number of gigabytes above 0 (leave it out for no limit)",
+			MEMORY_DEFAULT,
+			false,
+		),
 		"threads.maxRunning" => rule(
 			"threads.maxRunning must be a whole number of threads, 0 or more (0 = no limit)",
 			RUNNING_DEFAULT,
@@ -376,6 +382,10 @@ fn check_threads(value: &Value, faults: &mut Vec<Fault>) {
 			"maxCostUsd" => {}
 			"maxRunning" if value.as_u64().is_none() => faults.push(fault(&["threads"], name, false)),
 			"maxRunning" => {}
+			"maxMemoryGb" if !value.as_f64().is_some_and(|gb| gb > 0.0) => {
+				faults.push(fault(&["threads"], name, false));
+			}
+			"maxMemoryGb" => {}
 			_ => faults.push(fault(&["threads"], name, true)),
 		}
 	}
@@ -640,6 +650,13 @@ pub fn read_max_running() -> u64 {
 		return DEFAULT;
 	}
 	settings.get("threads").and_then(|threads| threads.get("maxRunning")).and_then(Value::as_u64).unwrap_or(DEFAULT)
+}
+
+/// `threads.maxMemoryGb` (0730): the memory a thread's scope may use, in gigabytes; none when unset or bad.
+pub fn read_max_memory_gb() -> Option<f64> {
+	let settings = read_settings().ok()?;
+	check_settings(&settings, "threads.maxMemoryGb").ok()?;
+	settings.get("threads")?.get("maxMemoryGb")?.as_f64().filter(|gb| *gb > 0.0)
 }
 
 /// `weekly.projects` (0695): the project names the weekly big-picture review runs for; none when unset or bad.
@@ -1107,5 +1124,21 @@ mod tests {
 		assert_eq!(read_max_running(), 4);
 		write_settings(&env, "threads:\n  maxRunning: many\n");
 		assert_eq!(read_max_running(), 4);
+	}
+
+	#[test]
+	fn threads_max_memory_gb_is_unset_unless_a_number_above_0_and_a_bad_value_is_ignored_0730() {
+		let env = temp_jocasta();
+		assert_eq!(read_max_memory_gb(), None);
+		write_settings(&env, "threads:\n  maxMemoryGb: 6\n");
+		assert_eq!(settings_problems(), Vec::<String>::new());
+		assert_eq!(read_max_memory_gb(), Some(6.0));
+		write_settings(&env, "threads:\n  maxMemoryGb: 1.5\n  maxRunning: 2\n");
+		assert_eq!(read_max_memory_gb(), Some(1.5));
+		write_settings(&env, "threads:\n  maxMemoryGb: 0\n");
+		assert_eq!(read_max_memory_gb(), None);
+		assert_eq!(settings_problems().len(), 1);
+		write_settings(&env, "threads:\n  maxMemoryGb: lots\n");
+		assert_eq!(read_max_memory_gb(), None);
 	}
 }

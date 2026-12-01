@@ -21,6 +21,8 @@ fn thread(pane: &str, title: &str, phase: &str, line: &str) -> BoardRow {
 		context: Some(62_000),
 		check: Some(true),
 		pr: None,
+		fence: None,
+		memory_gb: None,
 	}
 }
 

@@ -29,6 +29,7 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	("command:jocasta thread", "live", ""),
 	("command:jocasta worktree", "live", ""),
 	("command:jocasta push-hook", "live", ""),
+	("command:jocasta fence-bridge", "live", ""),
 	("command:jocasta-bench", "live", ""),
 	("command:jocasta-bench h1-guard", "live", ""),
 	("command:jocasta-bench tokscale-parity", "live", ""),
@@ -54,6 +55,8 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	("flag:--refresh", "live", ""),
 	("flag:--yes", "live", ""),
 	("flag:--json", "live", ""),
+	("flag:--socket", "live", ""),
+	("flag:--port", "live", ""),
 	("flag:--heavy", "live", ""),
 	("flag:--title", "live", ""),
 	("flag:--done-when", "live", ""),
@@ -351,6 +354,16 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"presence",
 		"his own file, read by the running service; the binary carries the name",
 	),
+	(
+		"file:<thread dir>/egress.sock",
+		"presence",
+		"made by the running service for a fenced thread pane (0730); the binary carries the name",
+	),
+	(
+		"file:<thread dir>/fence.json",
+		"presence",
+		"written by the running service at each launch of a thread's omp (0730); the binary carries the name",
+	),
 	("file:<data>/jocasta-service.json", "live", ""),
 	("file:~/.jocasta/agent/projects.yaml", "live", ""),
 	(
@@ -621,6 +634,15 @@ fn every_command_row_is_a_word_of_its_binary() {
 				assert!(out.stderr.starts_with(&format!("usage: jocasta {word}")), "{id}: {}", out.stderr);
 			}
 			"jocasta push-hook" => assert_eq!(sandbox.jocasta(&["push-hook", "origin", "url"]).code, Some(0), "{id}"),
+			"jocasta fence-bridge" => {
+				let out = sandbox.jocasta(&["fence-bridge"]);
+				assert_eq!(out.code, Some(2), "{id}");
+				assert!(
+					out.stderr.contains("usage: jocasta fence-bridge --socket <path> --port <n> --"),
+					"{id}: {}",
+					out.stderr
+				);
+			}
 			"jocasta brief open" => {
 				let out = sandbox.jocasta(&["brief", "open", "--help"]);
 				assert_eq!(out.code, Some(0), "{id}");
@@ -690,6 +712,17 @@ fn every_live_flag_row_does_what_appendix_i_says() {
 			"--json" => {
 				assert_eq!(sandbox.jocasta(&["status"]).code, Some(2), "{id}: required");
 				assert_eq!(sandbox.jocasta(&["status", "--json"]).stdout.trim(), r#"{"running":false}"#, "{id}");
+			}
+			flag @ ("--socket" | "--port") => {
+				// Each is required: the role without it, or with a port that is no number, is a usage error.
+				let args = if flag == "--socket" {
+					["fence-bridge", "--port", "3128", "--", "sh"]
+				} else {
+					["fence-bridge", "--socket", "s.sock", "--port", "many"]
+				};
+				let out = sandbox.jocasta(&args);
+				assert_eq!(out.code, Some(2), "{id}");
+				assert!(out.stderr.contains(flag), "{id}: {}", out.stderr);
 			}
 			flag @ ("--heavy" | "--title" | "--done-when") => {
 				let out = sandbox.jocasta(&["thread", "new"]);

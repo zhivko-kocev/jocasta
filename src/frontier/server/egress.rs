@@ -21,7 +21,10 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::{JoinHandle, JoinSet};
 
-use crate::frontier::server::egress_list::EgressLine;
+#[cfg(unix)]
+use crate::frontier::server::egress_fence::serve_unix;
+use crate::frontier::server::egress_fence::{Enforce, FenceHooks};
+use crate::frontier::server::egress_list::{Allowlist, EgressLine};
 use crate::frontier::server::surface::Env;
 use crate::frontier::server::task_file::task_dir;
 use crate::shared::clock::now_ms;
@@ -119,6 +122,22 @@ struct Listening {
 	/// Where its connections are logged; a launch again may know the task and set it.
 	log: Arc<Mutex<PathBuf>>,
 	task: JoinHandle<()>,
+	/// The listener on the fenced pane's Unix socket, and the socket's file (0730).
+	fence: Option<JoinHandle<()>>,
+	socket: Option<PathBuf>,
+}
+
+impl Listening {
+	/// Ends both listeners with their tunnels, and removes the socket's file.
+	fn end(self) {
+		self.task.abort();
+		if let Some(fence) = self.fence {
+			fence.abort();
+		}
+		if let Some(socket) = self.socket {
+			let _ = std::fs::remove_file(socket);
+		}
+	}
 }
 
 /// Every pane's proxy. Dropping it ends them all, with the tunnels they hold.
@@ -145,7 +164,7 @@ impl Egress {
 		let port = listener.local_addr()?.port();
 		let log = Arc::new(Mutex::new(log));
 		let task = tokio::spawn(serve(TcpListener::from_std(listener)?, Arc::clone(&log)));
-		panes.insert(key, Listening { port, log, task });
+		panes.insert(key, Listening { port, log, task, fence: None, socket: None });
 		Ok(port)
 	}
 
@@ -164,8 +183,39 @@ impl Egress {
 	/// Ends the proxy of the thread pane in `path`, with its tunnels: the pane is gone.
 	pub fn close_thread(&self, path: &Path) {
 		if let Some(gone) = self.panes().remove(&thread_key(path)) {
-			gone.task.abort();
+			gone.end();
 		}
+	}
+
+	/// Makes the thread pane's proxy also listen on the Unix socket at `socket`, where it enforces the allowlist for
+	/// the fenced pane (0730) and hands its refusals to `hooks`. A pane that is fenced already keeps its socket.
+	#[cfg(unix)]
+	pub fn fence(&self, subject: &Subject<'_>, socket: &Path, hooks: Arc<dyn FenceHooks>) -> Result<()> {
+		self.open(subject)?;
+		let mut panes = self.panes();
+		let Some(have) = panes.get_mut(&subject.key()) else { return Ok(()) };
+		if have.fence.as_ref().is_some_and(|fence| !fence.is_finished()) {
+			return Ok(());
+		}
+		if let Some(dir) = socket.parent() {
+			std::fs::create_dir_all(dir)?;
+		}
+		let _ = std::fs::remove_file(socket);
+		let listener = tokio::net::UnixListener::bind(socket)?;
+		std::fs::set_permissions(
+			socket,
+			<std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o600),
+		)?;
+		let rule = Arc::new(Enforce::new(hooks));
+		have.fence = Some(tokio::spawn(serve_unix(listener, Arc::clone(&have.log), rule)));
+		have.socket = Some(socket.to_path_buf());
+		Ok(())
+	}
+
+	/// The fence is Linux's: elsewhere no pane is fenced.
+	#[cfg(not(unix))]
+	pub fn fence(&self, _subject: &Subject<'_>, _socket: &Path, _hooks: Arc<dyn FenceHooks>) -> Result<()> {
+		Err(crate::shared::errors::Error::other("the fence is Linux only"))
 	}
 
 	/// The port of the pane's proxy, when it listens.
@@ -177,7 +227,7 @@ impl Egress {
 impl Drop for Egress {
 	fn drop(&mut self) {
 		for (_, gone) in self.panes().drain() {
-			gone.task.abort();
+			gone.end();
 		}
 	}
 }
@@ -202,7 +252,7 @@ async fn serve(listener: TcpListener, log: Arc<Mutex<PathBuf>>) {
 		tokio::select! {
 			accepted = listener.accept() => match accepted {
 				Ok((client, _)) => {
-					tunnels.spawn(tunnel(client, Arc::clone(&log)));
+					tunnels.spawn(tunnel(client, Arc::clone(&log), None));
 				}
 				Err(_) => tokio::time::sleep(Duration::from_millis(100)).await,
 			},
@@ -266,7 +316,7 @@ fn authority(target: &str) -> Option<(String, u16)> {
 }
 
 /// The request head from `client`: everything up to and including the blank line, and what came after it.
-async fn read_head(client: &mut TcpStream) -> Option<Vec<u8>> {
+async fn read_head<C: AsyncRead + Unpin>(client: &mut C) -> Option<Vec<u8>> {
 	let mut bytes = Vec::new();
 	let mut chunk = [0_u8; 4096];
 	while head_len(&bytes).is_none() {
@@ -281,8 +331,13 @@ async fn read_head(client: &mut TcpStream) -> Option<Vec<u8>> {
 	Some(bytes)
 }
 
-/// One client connection: read its request, reach the host, carry the bytes both ways, then log the connection.
-async fn tunnel(mut client: TcpStream, log: Arc<Mutex<PathBuf>>) {
+/// One client connection: read its request, refuse it when the pane is fenced and the host is off the list, else reach
+/// the host and carry the bytes both ways, then log the connection.
+pub(crate) async fn tunnel<C: AsyncRead + AsyncWrite + Unpin + Send>(
+	mut client: C,
+	log: Arc<Mutex<PathBuf>>,
+	rule: Option<Arc<Enforce>>,
+) {
 	let began = Instant::now();
 	let Ok(Some(bytes)) = tokio::time::timeout(HEAD_WAIT, read_head(&mut client)).await else { return };
 	let Some(asked) = want(&bytes) else {
@@ -292,11 +347,16 @@ async fn tunnel(mut client: TcpStream, log: Arc<Mutex<PathBuf>>) {
 	let (host, port) = match &asked {
 		Want::Tunnel { host, port } | Want::Forward { host, port, .. } => (host.clone(), *port),
 	};
+	let refused = rule.and_then(|rule| rule.judge(&Allowlist::load(), &host));
 	let (mut up, mut down) = (0_u64, 0_u64);
-	match tokio::time::timeout(CONNECT_WAIT, TcpStream::connect((host.as_str(), port))).await {
-		Ok(Ok(mut upstream)) => (up, down) = carry(&mut client, &mut upstream, &asked, &bytes).await,
-		_ => {
-			let _ = client.write_all(BAD_GATEWAY).await;
+	if let Some(answer) = refused {
+		let _ = client.write_all(&answer).await;
+	} else {
+		match tokio::time::timeout(CONNECT_WAIT, TcpStream::connect((host.as_str(), port))).await {
+			Ok(Ok(mut upstream)) => (up, down) = carry(&mut client, &mut upstream, &asked, &bytes).await,
+			_ => {
+				let _ = client.write_all(BAD_GATEWAY).await;
+			}
 		}
 	}
 	let line = EgressLine { at: now_ms(), host, port, up, down, ms: began.elapsed().as_millis() as u64 };
@@ -306,7 +366,12 @@ async fn tunnel(mut client: TcpStream, log: Arc<Mutex<PathBuf>>) {
 
 /// Answers a tunnel `200` or sends a forwarded request on, then carries the bytes both ways until both sides are done;
 /// the bytes sent up and down. `bytes` is what was read from the client: the request head and whatever followed it.
-async fn carry(client: &mut TcpStream, upstream: &mut TcpStream, asked: &Want, bytes: &[u8]) -> (u64, u64) {
+async fn carry<C: AsyncRead + AsyncWrite + Unpin>(
+	client: &mut C,
+	upstream: &mut TcpStream,
+	asked: &Want,
+	bytes: &[u8],
+) -> (u64, u64) {
 	let mut up = 0_u64;
 	match asked {
 		Want::Forward { head, .. } => {
@@ -328,7 +393,7 @@ async fn carry(client: &mut TcpStream, upstream: &mut TcpStream, asked: &Want, b
 		}
 		up += after.len() as u64;
 	}
-	let (mut from_client, mut to_client) = client.split();
+	let (mut from_client, mut to_client) = tokio::io::split(&mut *client);
 	let (mut from_host, mut to_host) = upstream.split();
 	let (mut sent, mut got) = (0_u64, 0_u64);
 	{

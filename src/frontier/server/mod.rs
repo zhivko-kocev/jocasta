@@ -44,10 +44,12 @@ mod e2e_thread_start_tests;
 #[cfg(test)]
 mod e2e_tools_tests;
 pub mod egress;
+pub mod egress_fence;
 pub mod egress_list;
 pub mod embedded;
 pub mod events;
 pub mod feed;
+pub mod fences;
 pub mod finish;
 pub mod first_run;
 pub mod health_route;

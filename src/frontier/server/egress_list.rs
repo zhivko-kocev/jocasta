@@ -11,6 +11,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::frontier::brief::model::{Fact, Section};
 use crate::frontier::server::checks::size_said;
+use crate::shared::errors::{Error, Result};
+use crate::shared::fsx::write_atomically;
 use crate::shared::install::shipped_config_dir;
 use crate::shared::log::{LogLevel, log};
 use crate::shared::paths::config_dir;
@@ -161,4 +163,59 @@ pub fn network_section(uses: &[HostUse]) -> Option<Section> {
 /// The `Network` section for the log at `path` against `list`.
 pub fn network_of(path: &Path, list: &Allowlist) -> Option<Section> {
 	network_section(&host_uses(&read_log(path), list))
+}
+
+/// Whether `host` is a name the list may hold: letters, digits and `.`, `-`, `_`, `:` (an IPv6 address).
+fn listable(host: &str) -> bool {
+	!host.is_empty() && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-_:".contains(c))
+}
+
+/// `text`, the YAML of an allowlist file, with `host` added to its `allow:` list; the file's comments and order stay.
+/// A file without the key gets it at its end; a host already there changes nothing. `Err` when `allow:` isn't a list.
+pub fn with_host(text: &str, host: &str) -> std::result::Result<String, String> {
+	let host = normal(host);
+	let entry = if host.contains(':') { format!("\"{host}\"") } else { host.clone() };
+	let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
+	let listed = |line: &String| {
+		let item = line.trim_start().strip_prefix('-');
+		item.is_some_and(|rest| normal(rest.split('#').next().unwrap_or("").trim().trim_matches(['"', '\''])) == host)
+	};
+	if lines.iter().any(listed) {
+		return Ok(text.to_owned());
+	}
+	let Some(at) = lines.iter().position(|line| line.trim_end().starts_with("allow:")) else {
+		lines.extend(["allow:".to_owned(), format!("  - {entry}")]);
+		return Ok(lines.join("\n") + "\n");
+	};
+	let inline = lines[at]["allow:".len()..].split('#').next().unwrap_or("").trim().to_owned();
+	if inline.is_empty() {
+		let (mut last, mut indent) = (at, "  ".to_owned());
+		for (i, line) in lines.iter().enumerate().skip(at + 1) {
+			let trimmed = line.trim_start();
+			if trimmed.starts_with('-') {
+				last = i;
+				indent = line[..line.len() - trimmed.len()].to_owned();
+			} else if !(trimmed.is_empty() || trimmed.starts_with('#')) {
+				break;
+			}
+		}
+		lines.insert(last + 1, format!("{indent}- {entry}"));
+	} else if inline.starts_with('[') && inline.ends_with(']') {
+		let close = lines[at].rfind(']').ok_or("allow: isn't a list")?;
+		let empty = inline[1..inline.len() - 1].trim().is_empty();
+		lines[at].insert_str(close, &if empty { entry } else { format!(", {entry}") });
+	} else {
+		return Err("allow: isn't a list".to_owned());
+	}
+	Ok(lines.join("\n") + "\n")
+}
+
+/// Adds `host` to the `allow:` list of the file at `path` (his `<config>/egress.yml`), made when it is missing (0730).
+pub fn allow_host(path: &Path, host: &str) -> Result<()> {
+	if !listable(&normal(host)) {
+		return Err(Error::user(format!("{host} isn't a host name the list can hold")));
+	}
+	let text = fs::read_to_string(path).unwrap_or_default();
+	let next = with_host(&text, host).map_err(|why| Error::user(format!("{}: {why}", path.display())))?;
+	write_atomically(path, next, None)
 }
