@@ -42,12 +42,14 @@ run = ["cargo fmt --check", "cargo check --locked --all-targets"]
 description = "the TypeScript and Rust checks (runs verify)"
 depends = ["verify"]
 
-# The check on Linux, the platform the CI and the fence run on (0726): on Windows the tracked files are copied into
-# `~/jocasta-check` of WSL Ubuntu and `mise run check` runs there; elsewhere `check` is the check.
+# The check on Linux, the platform the CI and the fence run on (0726): on Windows the tracked files are copied into a
+# fresh folder under `~/jocasta-check` of WSL Ubuntu and `mise run check` runs there; elsewhere `check` is the check.
+# Each run gets its own folder, removed when it ends, so two doors checking at once never share a tree; they share
+# one cargo target folder, whose own lock makes their builds take turns.
 [tasks.check-wsl]
-description = "on Windows: copy the tracked files into ~/jocasta-check in WSL Ubuntu and run mise run check there (0726)"
+description = "on Windows: copy the tracked files into a fresh folder under ~/jocasta-check in WSL Ubuntu and run mise run check there (0726)"
 run = "echo check-wsl is for Windows; here mise run check is the check"
-run_windows = 'git ls-files -z | tar --null -T - -cf - | wsl.exe -d Ubuntu -- bash -lc "rm -rf ~/jocasta-check && mkdir -p ~/jocasta-check && tar -xf - -C ~/jocasta-check && cd ~/jocasta-check && mise trust && mise install && mise run check"'
+run_windows = 'git ls-files -z | tar --null -T - -cf - | wsl.exe -d Ubuntu -- bash -lc "mkdir -p ~/jocasta-check && d=\$(mktemp -d ~/jocasta-check/run-XXXXXX) && trap \"rm -rf \$d\" EXIT && tar -xf - -C \$d && cd \$d && export CARGO_TARGET_DIR=~/jocasta-check/target && mise trust && mise install && mise run check"'
 
 # The door's own check (0726): every push from a pane, every merge and every PR needs a passing check for its tree, and
 # the door runs this task after `verify`. On Windows it is the Linux check; elsewhere `verify` is all there is.
