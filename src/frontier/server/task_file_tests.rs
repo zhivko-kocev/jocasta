@@ -34,6 +34,7 @@ fn thread(how: Option<CloseHow>, hours: i64, ago: i64) -> TaskRecord {
 		budget: None,
 		pr: None,
 		priority: None,
+		contract: None,
 		id: "t-0000".to_owned(),
 		close: how.map(|how| TaskClose {
 			at,
@@ -159,7 +160,7 @@ fn the_task_file_renders_the_sections_in_0540s_format() {
 	let text = fs::read_to_string(task_file("p-1", "t-0001")).unwrap();
 	let at = hhmm(NOW);
 	let expected = format!(
-		"# Migrate (demo)\n\n- Thread: t-0001 · session 2026_abc · parent: — · base abc1234\n- State: starting · spend $1.50\n\n## Brief\nMigrate it.\n\n## Done when\n- `bun test` passes\n- `bun run lint` passes\n\n## Plan\nNot approved yet.\n\n## Report\n{}\n\n## Reviews\n- {at} not a pass · `bun test` exit 1 · `bun run lint` not run · notes: 2 notes (1 blocking), tests fail\n",
+		"# Migrate (demo)\n\n- Thread: t-0001 · session 2026_abc · parent: — · base abc1234\n- State: starting · spend $1.50\n\n## Brief\nMigrate it.\n\n## Done when\n- `bun test` passes\n- `bun run lint` passes\n\n## Contract\n- Done when: `bun test`, `bun run lint`\n- Budget: the default cap\n- Paths: any\n- His parts: none\n- Decisions that are his: none\n\n## Plan\nNot approved yet.\n\n## Report\n{}\n\n## Reviews\n- {at} not a pass · `bun test` exit 1 · `bun run lint` not run · notes: 2 notes (1 blocking), tests fail\n",
 		report_line(&record.report.as_ref().unwrap().value)
 	);
 	assert_eq!(text, expected);
@@ -258,6 +259,43 @@ fn the_launch_prompt_is_the_shipped_prompt_without_its_comment_then_the_task() {
 	let file = launch_prompt(&record, Some(&shipped), true).unwrap();
 	assert_eq!(file, task_dir("p-1", "t-0002").join("prompt.md"));
 	assert_eq!(fs::read_to_string(file).unwrap(), format!("# Ponytail\nBe brief.\n\n{task}\n{finish}\n"));
+}
+
+#[test]
+fn a_contract_is_its_own_section_in_task_md_and_only_its_given_lines_reach_the_prompt_0746() {
+	let _j = temp_jocasta();
+	let contract = TaskContract {
+		paths: vec!["src/auth/**".to_owned()],
+		mine: vec!["retry".to_owned()],
+		decisions: vec!["dependencies".to_owned(), "the public API".to_owned()],
+	};
+	let mut record = new_task(NewTask { budget: Some(5.0), contract: Some(contract), ..fields("p-1") }, Some(NOW));
+	record.id = "t-0003".to_owned();
+	save_task(&record).unwrap();
+	let text = fs::read_to_string(task_file("p-1", "t-0003")).unwrap();
+	assert!(
+		text.contains("## Contract\n- Done when: the review's project check\n- Budget: $5\n- Paths: `src/auth/**`\n- His parts: `retry`\n- Decisions that are his: dependencies; the public API\n\n## Plan\n"),
+		"{text}"
+	);
+	assert!(fs::read_to_string(task_dir("p-1", "t-0003").join("thread.json")).unwrap().contains("\"contract\": {"));
+	let prompt = task_prompt(&PromptFields::from(&record), None, true);
+	let contract = prompt.split("\n## Contract\n").nth(1).expect("the section").split("\n\n").next().unwrap();
+	let lines: Vec<&str> = contract.lines().collect();
+	assert_eq!(lines.len(), 3, "{contract}");
+	assert_eq!(lines[0], "- Paths: change only files matching src/auth/**; the checks fail on any other.");
+	assert!(lines[1].starts_with("- Parts that are his (reserved work): retry. Build around each"), "{}", lines[1]);
+	assert!(
+		lines[2].starts_with("- Decisions that are his: dependencies; the public API. When your work needs one"),
+		"{}",
+		lines[2]
+	);
+	// With nothing but decisions, the other lines stay out; with no contract the prompt is as before (0540).
+	record.contract = Some(TaskContract { decisions: vec!["dependencies".to_owned()], ..TaskContract::default() });
+	let prompt = task_prompt(&PromptFields::from(&record), None, true);
+	assert!(prompt.contains("\n## Contract\n- Decisions that are his: dependencies. "), "{prompt}");
+	assert!(!prompt.contains("Parts that are his"));
+	record.contract = None;
+	assert!(!task_prompt(&PromptFields::from(&record), None, true).contains("## Contract"));
 }
 
 #[test]

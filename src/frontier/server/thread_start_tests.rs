@@ -502,6 +502,13 @@ async fn the_brief_and_done_when_go_into_the_task_file_and_every_launch_of_the_t
 			"## Done when".to_owned(),
 			"- `bun test test/readme.test.ts` passes".to_owned(),
 			String::new(),
+			"## Contract".to_owned(),
+			"- Done when: `bun test test/readme.test.ts`".to_owned(),
+			"- Budget: the default cap".to_owned(),
+			"- Paths: any".to_owned(),
+			"- His parts: none".to_owned(),
+			"- Decisions that are his: none".to_owned(),
+			String::new(),
 			"## Plan".to_owned(),
 			"Not approved yet.".to_owned(),
 			String::new(),
@@ -518,6 +525,31 @@ async fn the_brief_and_done_when_go_into_the_task_file_and_every_launch_of_the_t
 	assert_eq!(record["path"], w.worktrees()[0]["path"]);
 	assert_eq!(record["branch"], "feature/readme-line");
 	assert_eq!(record["doneWhen"], json!(["bun test test/readme.test.ts"]));
+}
+
+#[tokio::test]
+async fn the_contracts_paths_and_parts_and_the_projects_decisions_from_trunk_go_into_the_record_and_the_prompt_0746() {
+	let w = world();
+	let main = w.project("demo");
+	fs::write(main.join("HUMAN.md"), "## Decisions that are mine\n- dependencies\n- the public API\n").unwrap();
+	sh(&main, &["add", "HUMAN.md"]);
+	sh(&main, &["commit", "-q", "-m", "His HUMAN.md"]);
+	let options =
+		StartOptions { paths: strings(&["src/**"]), mine: strings(&["retry"]), ..StartOptions::new(Door::Boss) };
+	assert!(w.t.ctx.starts.start_with("demo", "Readme line", BRIEF, options).await.unwrap().done);
+	let dir = w.task_dir_of("demo", "Readme line");
+	let record: Value = serde_json::from_str(&fs::read_to_string(dir.join("thread.json")).unwrap()).unwrap();
+	assert_eq!(
+		record["contract"],
+		json!({ "paths": ["src/**"], "mine": ["retry"], "decisions": ["dependencies", "the public API"] })
+	);
+	let prompt = lf(&fs::read_to_string(dir.join("prompt.md")).unwrap());
+	assert!(prompt.contains("\n## Contract\n- Paths: change only files matching src/**;"), "{prompt}");
+	assert!(prompt.contains("- Parts that are his (reserved work): retry."), "{prompt}");
+	assert!(
+		prompt.contains("- Decisions that are his: dependencies; the public API. When your work needs one"),
+		"{prompt}"
+	);
 }
 
 #[tokio::test]

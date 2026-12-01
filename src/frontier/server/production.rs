@@ -134,6 +134,8 @@ pub struct WeeklyNumbers {
 	pub top_cause: Option<(&'static str, usize)>,
 	/// Median of the `waited` lines' `ms`: how long a thread waited on him (0749).
 	pub waited_median_ms: Option<f64>,
+	/// `decision` lines (0746): the questions he answered for threads whose decisions are his.
+	pub questions: usize,
 }
 
 /// `numerator` of `denominator` as `3 of 12 (25%)`, `none` for no denominator.
@@ -143,6 +145,15 @@ fn rate(numerator: usize, denominator: usize) -> String {
 	}
 	let percent = (numerator as f64 / denominator as f64 * 100.0).round();
 	format!("{numerator} of {denominator} ({percent}%)")
+}
+
+/// `questions` over `threads` reviewed as `1.5 (3 questions, 2 threads reviewed)`; `none` with no thread reviewed.
+fn per_thread(questions: usize, threads: usize) -> String {
+	if threads == 0 {
+		return "none".to_owned();
+	}
+	let each = (questions as f64 / threads as f64 * 10.0).round() / 10.0;
+	format!("{each} ({questions} questions, {threads} threads reviewed)")
 }
 
 impl WeeklyNumbers {
@@ -178,6 +189,7 @@ impl WeeklyNumbers {
 				self.top_cause.map_or_else(|| "none".to_owned(), |(cause, count)| format!("{cause} ({count})")),
 			),
 			("Waited on you, median".to_owned(), self.waited_median_ms.map_or_else(|| "none".to_owned(), wait_said)),
+			("Questions per thread".to_owned(), per_thread(self.questions, self.reviewed)),
 		]
 	}
 }
@@ -234,6 +246,7 @@ pub fn weekly_numbers<S: AsRef<str>>(lines: impl IntoIterator<Item = S>, from_ms
 			"over_budget" => numbers.over_budget += 1,
 			"plan_rejected" => numbers.plan_rejected += 1,
 			"waited" => waits.extend(value.get("ms").and_then(Value::as_f64)),
+			"decision" => numbers.questions += 1,
 			_ => {}
 		}
 	}

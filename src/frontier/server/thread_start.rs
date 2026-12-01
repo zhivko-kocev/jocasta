@@ -12,6 +12,7 @@ use crate::frontier::server::allow::Confirmation;
 use crate::frontier::server::boss::{PANE_KEY_ENV, new_pane_key};
 use crate::frontier::server::bridge::Deliver;
 use crate::frontier::server::context::{Link, Shared};
+use crate::frontier::server::contract::TaskContract;
 use crate::frontier::server::day::ScheduleStart;
 use crate::frontier::server::fences::{Spot, outside_by_kind};
 use crate::frontier::server::overlay::ensure_overlay;
@@ -22,7 +23,7 @@ use crate::frontier::server::surface::{AgentState, Env, PaneInfo, Prepare, Workt
 use crate::frontier::server::task_file::{NewTask, TaskRecord, new_task, task_dir};
 use crate::frontier::server::thread::{Thread, ThreadPlan, ThreadRef, subject};
 use crate::frontier::server::thread_lifecycle::StateSource;
-use crate::frontier::server::thread_setup::ready_facts;
+use crate::frontier::server::thread_setup::{decision_classes, ready_facts};
 use crate::frontier::server::wording::{COMMIT_LINE, Door, LESSONS_LINE, branch_slug, brief_title, start_prefix};
 use crate::frontier::server::works::{WorksFirst, works_first};
 use crate::frontier::server::worktrees::{
@@ -95,6 +96,39 @@ pub fn priority_of(value: Option<&Value>, door: Door) -> Result<Priority> {
 	}
 }
 
+/// A list of strings as given at a start, each trimmed and not empty; `what` names it in the refusal.
+fn strings_of(value: Option<&Value>, door: Door, what: &str) -> Result<Vec<String>> {
+	let Some(value) = value.filter(|value| !value.is_null()) else { return Ok(Vec::new()) };
+	value
+		.as_array()
+		.and_then(|items| {
+			items
+				.iter()
+				.map(|item| item.as_str().map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned))
+				.collect::<Option<Vec<_>>>()
+		})
+		.ok_or_else(|| Error::user(format!("{}: {what}", start_prefix(door))))
+}
+
+/// `paths` as given (0746): absent, or a list of globs; a glob the proof card's matcher can't read is refused.
+pub fn paths_of(value: Option<&Value>, door: Door) -> Result<Vec<String>> {
+	let paths = strings_of(value, door, "paths is a list of globs.")?;
+	for glob in &paths {
+		globset::Glob::new(glob)
+			.map_err(|error| Error::user(format!("{}: paths: {glob} isn't a glob ({error}).", start_prefix(door))))?;
+	}
+	Ok(paths)
+}
+
+/// `mine` as given (0746): absent, or a list of names, each one word (the markers name it).
+pub fn mine_of(value: Option<&Value>, door: Door) -> Result<Vec<String>> {
+	let names = strings_of(value, door, "mine is a list of names, each one word.")?;
+	if names.iter().any(|name| name.contains(char::is_whitespace)) {
+		return Err(Error::user(format!("{}: mine is a list of names, each one word.", start_prefix(door))));
+	}
+	Ok(names)
+}
+
 /// The shipped guard's rules (0450, 0580), read once: every `done_when` is checked against them before it's stored.
 fn shipped_guard() -> Result<&'static [GuardRule]> {
 	static RULES: OnceLock<Vec<GuardRule>> = OnceLock::new();
@@ -145,6 +179,10 @@ pub struct StartOptions {
 	pub pr: Option<PrTarget>,
 	/// `now` (the default) or `whenever` (0744).
 	pub priority: Priority,
+	/// The globs its changes stay inside (0746); empty: anywhere.
+	pub paths: Vec<String>,
+	/// The parts that are his, reserved work (0746).
+	pub mine: Vec<String>,
 }
 
 impl StartOptions {
@@ -160,6 +198,8 @@ impl StartOptions {
 			start_at: None,
 			pr: None,
 			priority: Priority::Now,
+			paths: Vec::new(),
+			mine: Vec::new(),
 		}
 	}
 }
@@ -397,6 +437,8 @@ impl ThreadStarts {
 					start_at: options.start_at.clone(),
 					pr: options.pr.clone(),
 					priority: options.priority,
+					paths: options.paths.clone(),
+					mine: options.mine.clone(),
 				};
 				let text = c.pending.enqueue(&project.id, args, after, running)?;
 				return Ok(Started { text, done: true, task_id: None });
@@ -415,6 +457,13 @@ impl ThreadStarts {
 			Some(trunk) => git_out(&project.main_path, &["rev-parse", "--short", trunk]).await?,
 			None => None,
 		};
+		// The decisions that are his, from the project's `HUMAN.md` on trunk (0745, 0746); a pull request's review has
+		// none: it judges someone else's work.
+		let decisions = match (&trunk, &options.pr) {
+			(Some(trunk), None) => Box::pin(decision_classes(&project.main_path, trunk)).await,
+			_ => Vec::new(),
+		};
+		let contract = TaskContract { paths: options.paths.clone(), mine: options.mine.clone(), decisions };
 		let mut task = new_task(
 			NewTask {
 				project_id: project.id.clone(),
@@ -427,6 +476,7 @@ impl ThreadStarts {
 				base,
 				pr: options.pr.clone(),
 				priority: (!options.priority.is_now()).then_some(options.priority),
+				contract: Some(contract),
 				..NewTask::default()
 			},
 			None,

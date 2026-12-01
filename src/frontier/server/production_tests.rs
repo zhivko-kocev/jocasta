@@ -151,6 +151,9 @@ fn the_weeks_numbers_come_from_the_journal_lines_inside_the_window_only() {
 		line(at, "door", "t-2", serde_json::json!({ "door": "pr", "verdict": "secret" })),
 		line(at, "door", "t-2", serde_json::json!({ "door": "pr", "verdict": "overridden" })),
 		line(at, "over_budget", "t-3", serde_json::json!({})),
+		line(at, "decision", "t-1", serde_json::json!({ "question": "Which client?", "answer": "ureq" })),
+		line(at, "decision", "t-2", serde_json::json!({ "question": "Add serde?", "answer": "yes" })),
+		line(at, "decision", "t-2", serde_json::json!({ "question": "Keep v1?", "answer": "no" })),
 		// Outside the window, and not journal lines at all.
 		line(from - 1, "finished", "t-9", serde_json::json!({ "cost_usd": 99.0 })),
 		line(NOW + HOUR, "stuck", "t-9", serde_json::json!({})),
@@ -179,6 +182,7 @@ fn the_weeks_numbers_come_from_the_journal_lines_inside_the_window_only() {
 			plan_rejected: 0,
 			top_cause: Some(("sent back", 2)),
 			waited_median_ms: None,
+			questions: 3,
 		}
 	);
 	let rows = numbers.rows();
@@ -189,12 +193,14 @@ fn the_weeks_numbers_come_from_the_journal_lines_inside_the_window_only() {
 	assert_eq!(rows[8], ("Cost per merged thread".to_owned(), "$4.00".to_owned()));
 	assert_eq!(rows[9], ("Lines merged unread (on the page)".to_owned(), "60 of 100 (60%)".to_owned()));
 	assert_eq!(rows[10], ("Doors".to_owned(), "2 passed, 2 refused, 1 overridden".to_owned()));
+	assert_eq!(rows[13], ("Questions per thread".to_owned(), "1.5 (3 questions, 2 threads reviewed)".to_owned()));
 	// A week with nothing in it says so instead of dividing by zero.
 	let empty = weekly_numbers(Vec::<String>::new(), from, NOW);
 	assert_eq!(empty.rows()[1].1, "none");
 	assert_eq!(empty.rows()[5].1, "not known");
 	assert_eq!(empty.rows()[9].1, "not known");
 	assert_eq!(empty.rows()[10].1, "0 passed, 0 refused, 0 overridden");
+	assert_eq!(empty.rows()[13].1, "none");
 }
 
 #[test]

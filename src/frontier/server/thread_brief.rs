@@ -15,6 +15,7 @@ use crate::frontier::brief::spec::Reference;
 use crate::frontier::brief::store;
 use crate::frontier::server::change_surface;
 use crate::frontier::server::context::ServiceContext;
+use crate::frontier::server::decisions;
 use crate::frontier::server::egress::EGRESS_LOG;
 use crate::frontier::server::egress_list::{Allowlist, network_of};
 use crate::frontier::server::fences::{class_label, fence_label};
@@ -124,6 +125,12 @@ async fn build(c: &Arc<ServiceContext>, t: &Thread, id: &str, extras: &BriefExtr
 	sections.extend(notes.system.as_ref().map(|system| system.section()));
 	if !notes.notes.is_empty() {
 		sections.push(Section::Cards { heading: Some("Review notes".to_owned()), cards: notes.notes });
+	}
+	// What he decided when it asked, then what the thread decided by itself (0746).
+	if let Some(task) = &t.task {
+		let his = decisions::his_decisions(&decisions::decisions_file(&t.project.id, &task.id));
+		let reported = task.report.as_ref().map(|report| report.value.decisions.clone()).unwrap_or_default();
+		sections.extend(decisions::decisions_section(&his, &reported));
 	}
 	// What happened and the turns he can rewind to (0735).
 	sections.extend(timeline::section(t).await);

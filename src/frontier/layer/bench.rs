@@ -249,7 +249,8 @@ async fn start(trial: &LayerTrial, running: &mut Running, layer: &Path) -> Resul
 	running.bridge = Some((bridge, service));
 	let title = brief_title(&trial.prompt);
 	let prompt = layer.join("prompt.md");
-	let fields = PromptFields { title: &title, project: &state.project, brief: &trial.prompt, done_when: &[] };
+	let fields =
+		PromptFields { title: &title, project: &state.project, brief: &trial.prompt, done_when: &[], contract: None };
 	std::fs::write(&prompt, task_prompt(&fields, trial.append_system_prompt.as_deref(), true))?;
 	let env = HashMap::from([
 		("JOCASTA_DATA_DIR".to_owned(), running.data.display().to_string()),

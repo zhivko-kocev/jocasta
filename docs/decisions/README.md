@@ -545,12 +545,12 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0536](0536-omp-threads-driven-through-local-collab-relay.md) | Jocasta runs a local collab relay for thread state; it joins as a full guest only if a spike shows it's worth keeping | product | v1 | program | 2026-11-08 | 0675 |
 | [0537](0537-omp-only-competitors-bare.md) | Jocasta runs omp threads only; opencode and Claude Code are benchmarked bare | product | decided | program | 2026-11-08 | 0574, 0657 |
 | [0538](0538-k1-cost-ledger.md) | K1: the cost ledger is a projection of the session files, on omp's cost, shown through thread_status | product | v1 | program | 2026-11-08 | 0546, 0576, 0582 |
-| [0539](0539-k4-report-result-and-k3-decisions.md) | K4 and K3: threads hand in a structured report through report_result, and its decisions go to Graphiti and lesson offers | product | v1 | program | 2026-11-08 | 0577, 0603 |
-| [0540](0540-k2-task-file-done-when-and-brief-review.md) | K2: a task file per thread, its brief and done-when given at launch, and done_when checked in the review | product | v1 | program | 2026-11-08 | 0577, 0580, 0621 |
+| [0539](0539-k4-report-result-and-k3-decisions.md) | K4 and K3: threads hand in a structured report through report_result, and its decisions go to Graphiti and lesson offers | product | v1 | program | 2026-11-08 | 0577, 0603, 0746 |
+| [0540](0540-k2-task-file-done-when-and-brief-review.md) | K2: a task file per thread, its brief and done-when given at launch, and done_when checked in the review | product | v1 | program | 2026-11-08 | 0577, 0580, 0621, 0746 |
 | [0541](0541-k7-k10-omp-covers-tools-models-and-budgets.md) | K7–K10: omp already covers tool lists and models per phase; prewalk and keep-alive pings are measured; each thread warns at $50 | product | v1 | program | 2026-11-08 | 0575, 0583, 0586 |
 | [0542](0542-k5-index-and-k6-checks-and-dev-servers.md) | K5 and K6: a shared code index behind graph_search, cached service-side checks, and dev servers, each tried and kept if it measures better | product | v1 | program | 2026-11-08 | 0546, 0571, 0577, 0582, 0604, 0605, 0610 |
 | [0543](0543-benchmark-design-for-harness-os-rerun.md) | The rerun's design: seven arms, a follow-up study of the layer's parts, H8 extended with four threads, a keep rule, and a pacer that waits for every account | process | decided | program | 2026-11-08 | 0545, 0567, 0571, 0574, 0575, 0576, 0577, 0587, 0605, 0620 |
-| [0544](0544-deterministic-thread-commands-and-buttons.md) | Thread work without a model turn: `jocasta thread` and `worktree` commands, and Finish and Stop buttons | product | v1 | program | 2026-11-08 | 0552, 0568, 0580, 0581, 0649, 0741 |
+| [0544](0544-deterministic-thread-commands-and-buttons.md) | Thread work without a model turn: `jocasta thread` and `worktree` commands, and Finish and Stop buttons | product | v1 | program | 2026-11-08 | 0552, 0568, 0580, 0581, 0649, 0741, 0746 |
 | [0545](0545-fresh-context-and-ponytail-if-measured.md) | Fresh context after the plan and Ponytail's conditional test block are measured in the follow-up study | process | decided | program | 2026-11-08 | 0575 |
 | [0546](0546-peak-context-and-gate-replies.md) | The ledger shows peak context, and checks answer as gates with a rerun command | product | v1 | program | 2026-11-08 | 0577, 0582, 0583 |
 | [0547](0547-thread-state-from-omp-first.md) | A thread's state comes from omp first, and the unused thread_runtime table is dropped | product | v1 | program | 2026-11-08 |  |
@@ -682,7 +682,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0674](0674-the-lightweight-program-and-its-order.md) | The lightweight program, its order and its footprint budget | product, process | v1 | lightweight program | 2026-11-24 | 0689, 0720 |
 | [0675](0675-the-bridge-one-extension-one-pipe.md) | The bridge: one omp extension and one local pipe | product | v1 | lightweight program | 2026-11-24 | 0683, 0702 |
 | [0676](0676-process-diet.md) | Process diet: panes start on demand and sleep; a footprint that only goes down | product | v1 | lightweight program | 2026-11-24 | 0689, 0743, 0744 |
-| [0677](0677-deterministic-loops.md) | Deterministic validation loops | product | v1 | lightweight program | 2026-11-24 | 0726 |
+| [0677](0677-deterministic-loops.md) | Deterministic validation loops | product | v1 | lightweight program | 2026-11-24 | 0726, 0746 |
 | [0678](0678-briefs-as-html-pages.md) | Briefs: animated HTML pages served on loopback | product | v1 | lightweight program | 2026-11-24 | 0698, 0699, 0706, 0707, 0710, 0712, 0713, 0721, 0727, 0733, 0735, 0737, 0745, 0752 |
 | [0679](0679-whiteboard-and-hunk-removed.md) | Whiteboard and hunk removed; `show` draws a brief | product | v1 | lightweight program | 2026-11-24 | 0714 |
 | [0680](0680-day-flows-and-new-sources.md) | Day flows and three new read-only sources | product | v1 | lightweight program | 2026-11-24 | 0706, 0707, 0709, 0711, 0712, 0733, 0735, 0748, 0749 |
@@ -747,7 +747,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0740](0740-the-kernel-line.md) | The kernel line | process | v1 | 0.3 program | 2026-12-01 |  |
 | [0741](0741-command-line-words.md) | Command-line words: a word for every boss tool, and which ask | product, seam, security rule | v1 | 0.3 program, part three | 2026-12-01 |  |
 | [0742](0742-thread-classes.md) | Thread classes: what a thread reads, holds and reaches | product, security, file format | v1 | 0.3 program, the kernel | 2026-12-01 |  |
-| [0745](0745-human-md.md) | HUMAN.md: what he wants agents to know about him | product, file format | v1 | 0.3 program, part six | 2026-12-01 |  |
+| [0745](0745-human-md.md) | HUMAN.md: what he wants agents to know about him | product, file format | v1 | 0.3 program, part six | 2026-12-01 | 0746 |
 | [0748](0748-the-device-file.md) | The device file | product, seam, file format, security | v1 | 0.3 program, part seven | 2026-12-01 |  |
 | [0749](0749-journal-pointers.md) | Journal pointers: the session behind a line, and the time he made a thread wait | product, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0744](0744-quota-aware-admission.md) | Quota-aware admission and a start's priority | product, seam | v1 | 0.3 program, part five | 2026-12-01 |  |
@@ -755,3 +755,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0754](0754-the-bets-file.md) | The bets file: the policies that stand on a bet about today's models, and when each is due again | benchmark, file format, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0752](0752-review-by-risk.md) | Review by risk: a tier on every reviewed change, nothing skipped before M2 | product, seam, benchmark | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0753](0753-mutants.md) | Mutants: how strong the tests are on the lines a thread changed | product, seam, dependency | v1 | 0.3 program, part eight | 2026-12-01 |  |
+| [0746](0746-the-contract-block.md) | The contract block: paths, his parts and the decisions that are his | product, seam, file format | v1 | 0.3 program, part six | 2026-12-01 |  |

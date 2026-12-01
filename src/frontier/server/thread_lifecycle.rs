@@ -13,6 +13,7 @@ use std::time::Duration;
 use crate::frontier::protocol::{ServerMessage, ThreadState, ToastLevel, ToastPriority, ToastReason};
 use crate::frontier::server::bridge::Deliver;
 use crate::frontier::server::context::{Link, ServiceContext};
+use crate::frontier::server::contract;
 use crate::frontier::server::events::Holds;
 use crate::frontier::server::journal::WaitedFor;
 use crate::frontier::server::pane_launch::Respawn;
@@ -367,6 +368,13 @@ impl ThreadLifecycle {
 		stats: Option<&SessionStats>,
 	) -> Result<()> {
 		if state == AgentState::Working {
+			// A new turn of its own (0746): his changes to the regions that are his since the last one are noted first.
+			if is_idle(was) {
+				Box::pin(contract::turn_started(&self.link.ctx(), thread)).await;
+			} else if was == AgentState::Blocked {
+				// He answered its question: a thread whose decisions are his keeps the answer (0746).
+				self.link.ctx().review.questions_answered(thread);
+			}
 			self.working(thread).await;
 		} else if state == AgentState::Blocked {
 			self.blocked(thread, stats).await?;
@@ -376,6 +384,10 @@ impl ThreadLifecycle {
 			if let Some(cut) = cut {
 				self.on_relaunch(cut, thread).await?;
 			} else if was == AgentState::Working || was == AgentState::Blocked {
+				// He answered its question: a thread whose decisions are his keeps the answer (0746).
+				if was == AgentState::Blocked {
+					self.link.ctx().review.questions_answered(thread);
+				}
 				// A question he dismissed ends the turn too: the thread no longer awaits him (CO-3).
 				self.on_turn_end(thread, stats).await?;
 			}
@@ -405,6 +417,16 @@ impl ThreadLifecycle {
 			Phase::Task => {
 				// The tree this turn left, kept before anything else looks at it (0735).
 				turns::turn_ended(&ctx, thread).await;
+				Box::pin(contract::turn_ended(thread)).await;
+				ctx.review.questions_answered(thread);
+				// It reported with a part of his still to write (0746): no review; it sleeps until his word.
+				if thread.with(|t| !t.contract.his_part.is_empty()) {
+					thread.with(|t| {
+						show(t, ThreadState::Idle);
+						t.sleep_when_idle = true;
+					});
+					return Ok(());
+				}
 				let head = git_out(&path, &["rev-parse", "HEAD"]).await?;
 				self.task_run_ended(thread, stats, head).await
 			}

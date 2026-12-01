@@ -9,6 +9,7 @@ use serde_json::json;
 
 use crate::frontier::server::checks::{CHECK_TIMEOUT_MS, checks_dir};
 use crate::frontier::server::context::ServiceContext;
+use crate::frontier::server::decisions;
 use crate::frontier::server::human_file;
 use crate::frontier::server::mise::{
 	Mise, MiseRunOptions, SetupStep, StepRun, mise_setup_step, mise_setup_steps, mise_tasks_among, mise_tools,
@@ -55,6 +56,12 @@ async fn set_up(
 		}
 	}
 	None
+}
+
+/// The decisions that are his for a new thread (0746): the classes of `Decisions that are mine` in the project's
+/// `HUMAN.md` at `trunk` of the repository at `main`; none without the file or the section.
+pub async fn decision_classes(main: &std::path::Path, trunk: &str) -> Vec<String> {
+	human_file::project(main, Some(trunk)).await.map(|human| decisions::decision_classes(&human)).unwrap_or_default()
 }
 
 /// What a new thread's prompt carries after its brief (0685, 0734): the worktree is set up first, then git and the file

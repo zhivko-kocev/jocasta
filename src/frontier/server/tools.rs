@@ -20,6 +20,7 @@ use crate::frontier::server::board::board_json;
 use crate::frontier::server::bridge::Deliver;
 use crate::frontier::server::brief_actions;
 use crate::frontier::server::context::ServiceContext;
+use crate::frontier::server::contract::{self, part_ready_said};
 use crate::frontier::server::history::{HISTORY_SEARCH, HistoryEntry, add_history, history_answer, search_history};
 use crate::frontier::server::journal::WaitedFor;
 use crate::frontier::server::lessons::ensure_lessons_skill;
@@ -32,7 +33,9 @@ use crate::frontier::server::task_file::{CloseFacts, CloseHow, NewTask, TaskRepo
 use crate::frontier::server::thread::{ThreadRef, subject};
 use crate::frontier::server::thread_brief;
 use crate::frontier::server::thread_lifecycle::Awaiting;
-use crate::frontier::server::thread_start::{StartOptions, after_of, budget_of, done_when_of, heavy_of, priority_of};
+use crate::frontier::server::thread_start::{
+	StartOptions, after_of, budget_of, done_when_of, heavy_of, mine_of, paths_of, priority_of,
+};
 use crate::frontier::server::turns;
 use crate::frontier::server::why::thread_why;
 use crate::frontier::server::wording::{Door, asker, asks, branch_slug, brief_title, person, quoted};
@@ -400,8 +403,11 @@ impl Tools {
 		let budget = budget_of(args.values.get("budget"), door)?;
 		let after = after_of(args.values.get("after"), door)?;
 		let priority = priority_of(args.values.get("priority"), door)?;
-		let options = StartOptions { door, done_when, heavy, budget, after, priority, ..StartOptions::new(door) };
-		let started = self.c.starts.start_with(&project, &title, &brief, options).await?;
+		let paths = paths_of(args.values.get("paths"), door)?;
+		let mine = mine_of(args.values.get("mine"), door)?;
+		let options =
+			StartOptions { door, done_when, heavy, budget, after, priority, paths, mine, ..StartOptions::new(door) };
+		let started = Box::pin(self.c.starts.start_with(&project, &title, &brief, options)).await?;
 		Ok(started.text)
 	}
 
@@ -766,6 +772,24 @@ impl Tools {
 		self.c.sleep.wake_thread(thread).await?;
 		// His word ends a tripped breaker (0677) and goes into the journal as a send back after a ready review.
 		self.c.review.reset_breaker(thread);
+		// A thread that waits for his part (0746): what he wrote is his, and the checks run before his word goes in.
+		let his_part = thread.with(|t| std::mem::take(&mut t.contract.his_part));
+		let text = if his_part.is_empty() {
+			text.to_owned()
+		} else {
+			Box::pin(contract::turn_started(&self.c, thread)).await;
+			let pane_id = thread.with(|t| t.pane_id.clone());
+			let checks = match Box::pin(self.c.review.check_tool(Some(&pane_id), "")).await {
+				Ok(said) => said,
+				Err(error) => error.to_string(),
+			};
+			format!(
+				"{}\n\nHe wrote his part ({}). The checks now:\n{checks}\nGo on, and hand in report_result again when the work is done.",
+				js_trim(text),
+				his_part.join(", ")
+			)
+		};
+		let text = text.as_str();
 		thread.with(|t| {
 			if t.review.as_ref().is_some_and(|review| review.result.is_some()) {
 				self.c.journal.thread("sent_back", t, json!({}));
@@ -846,8 +870,15 @@ impl Tools {
 		};
 		let report = parse_report(&Value::Object(args.clone())).map_err(Error::user)?;
 		// The full check decides before anything is stored (0677); what it ran and what git says are the report's tests
-		// and files, whatever the thread said of them.
-		let tests = c.review.full_gate(&thread).await?;
+		// and files, whatever the thread said of them. The contract first (0746): a breach refuses, dependencies he
+		// decides are refused once, and parts of his that still hold the TODO marker skip the checks, which are red
+		// until he writes them.
+		let checked = Box::pin(contract::check(c, &thread)).await;
+		if !checked.breaches.is_empty() {
+			return Err(Error::user(checked.breaches.join("\n")));
+		}
+		Box::pin(c.review.refuse_dependencies(&thread)).await?;
+		let tests = if checked.todo.is_empty() { Box::pin(c.review.full_gate(&thread)).await? } else { Vec::new() };
 		let files = c.review.changed_files(&thread).await;
 		let report = ThreadReport { files, tests, ..report };
 		let at = now_ms();
@@ -886,6 +917,19 @@ impl Tools {
 				.join(" ");
 			let what = format!("reported its decisions: {said} · offer him the lasting ones as lessons, once");
 			c.events.thread(&thread, &what, ToastPriority::Normal, None).await;
+		}
+		if !checked.todo.is_empty() {
+			let name = thread.with(|t| {
+				t.contract.his_part.clone_from(&checked.todo);
+				subject(t)
+			});
+			for part in &checked.todo {
+				c.events.tell(&format!("[event] {}", part_ready_said(&name, part)), ToastPriority::Urgent, None).await;
+			}
+			return Ok(format!(
+				"Report stored for {title}; it waits for his part ({}). Stop here: he writes it and tells you.",
+				checked.todo.join(", ")
+			));
 		}
 		Ok(format!("Report stored for {title}; its review reads it."))
 	}

@@ -76,6 +76,8 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	("flag:--heavy", "live", ""),
 	("flag:--title", "live", ""),
 	("flag:--done-when", "live", ""),
+	("flag:--path", "live", ""),
+	("flag:--mine", "live", ""),
 	("flag:--follow", "live", ""),
 	("flag:--thread", "live", ""),
 	("flag:--kind", "live", ""),
@@ -513,6 +515,11 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"written by the running service or by setup; the binary carries the name",
 	),
 	(
+		"file:<thread dir>/decisions.md",
+		"presence",
+		"written by the running service when he answers a question of a thread whose decisions are his; the binary carries the name",
+	),
+	(
 		"file:<data>/logs/jocasta-YYYY-MM-DD.log",
 		"presence",
 		"written by the running service or by setup; the binary carries the name",
@@ -821,7 +828,7 @@ fn every_live_flag_row_does_what_appendix_i_says() {
 				assert_eq!(out.code, Some(2), "{id}");
 				assert!(out.stderr.contains(flag), "{id}: {}", out.stderr);
 			}
-			flag @ ("--heavy" | "--title" | "--done-when" | "--whenever") => {
+			flag @ ("--heavy" | "--title" | "--done-when" | "--whenever" | "--path" | "--mine") => {
 				let out = sandbox.jocasta(&["thread", "new"]);
 				assert!(out.stderr.contains(flag), "{id}: {}", out.stderr);
 			}

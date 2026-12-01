@@ -23,6 +23,8 @@ use crate::frontier::server::bridge::Deliver;
 use crate::frontier::server::change_surface;
 use crate::frontier::server::checks::{CheckRun, CheckSpec, How, gate_reply, short_tree};
 use crate::frontier::server::context::{Calls, Link, ServiceContext};
+use crate::frontier::server::contract;
+use crate::frontier::server::decisions::{self, decides_dependencies, deps_refusal};
 use crate::frontier::server::human_file;
 use crate::frontier::server::journal::{About, WaitedFor};
 use crate::frontier::server::mise::{Found, Mise, mise_env, mise_task_among, skipped_said, trust_copies};
@@ -1061,6 +1063,11 @@ impl ReviewFlow {
 		if let Some(breaker) = self.tripped(&t.pane_id) {
 			return Err(Error::user(stopped_said(&breaker)));
 		}
+		// The contract's breaches fail the gate before any check runs (0746).
+		let checked = Box::pin(contract::check(&c, thread)).await;
+		if !checked.breaches.is_empty() {
+			return Err(Error::user(checked.breaches.join("\n")));
+		}
 		let done_when = t.task.as_ref().map(|record| record.done_when.clone()).unwrap_or_default();
 		let place = Place::of(&t);
 		let (specs, _) = self.checks_for(&place, &done_when, Depth::Full).await?;
@@ -1087,6 +1094,42 @@ impl ReviewFlow {
 	/// After a report's full checks passed (0753): the project's `mutants` task on its own task, never awaited.
 	pub fn after_report(&self, thread: &ThreadRef) {
 		mutants::after_report(&self.link.ctx(), thread);
+	}
+
+	/// The questions of `thread` he answered, kept in its `decisions.md` when its decisions are his (0746); how many it
+	/// holds.
+	pub fn questions_answered(&self, thread: &ThreadRef) -> usize {
+		decisions::questions_answered(&self.link.ctx(), thread)
+	}
+
+	/// The report's refusal, once, when the thread's decisions that are his hold dependencies, the change adds some (as
+	/// the proof card finds them, 0727) and it asked him no question (0746).
+	pub async fn refuse_dependencies(&self, thread: &ThreadRef) -> Result<()> {
+		let c = self.link.ctx();
+		let (classes, refused, path, project) = thread.with(|t| {
+			let task = t.task.as_ref();
+			let classes = task.and_then(|task| task.contract.as_ref()).map(|c| c.decisions.clone()).unwrap_or_default();
+			(classes, t.contract.deps_refused, t.path.clone(), t.project.clone())
+		});
+		if !decides_dependencies(&classes) || refused {
+			return Ok(());
+		}
+		let answered = self.questions_answered(thread);
+		if answered > 0 {
+			return Ok(());
+		}
+		let trunk = c.places.trunk(&project).await.ok().flatten().filter(|trunk| !trunk.is_empty());
+		let Some(trunk) = trunk else { return Ok(()) };
+		let range = format!("{trunk}...HEAD");
+		let surface = Box::pin(change_surface::read(&path, &range, c.bridge.secrets().values())).await;
+		let added = surface.ok().flatten().map(|surface| surface.dependencies.first).unwrap_or_default();
+		match deps_refusal(&classes, &added, answered, refused) {
+			Some(said) => {
+				thread.with(|t| t.contract.deps_refused = true);
+				Err(Error::user(said))
+			}
+			None => Ok(()),
+		}
 	}
 
 	/// The files the thread changed against trunk, from git (0677): what `report_result` stores as the report's files.
@@ -1230,9 +1273,21 @@ impl ReviewFlow {
 
 	/// `place`'s quick check on `tree` through the runner: the frame text of its failing gates, "" on a pass, no check,
 	/// or a thread whose loop cap is tripped. For a thread the run counts toward the cap, and a pass starts its full check
-	/// ahead of time.
+	/// ahead of time. A thread's contract comes first (0746): its breaches are the answer, and while a part of his still
+	/// holds the TODO marker the checks, red until he writes it, don't run.
 	async fn check_tree(&self, place: &Place, tree: &str) -> String {
 		let c = self.link.ctx();
+		if place.thread
+			&& let Some(thread) = c.threads.get(&place.pane_id)
+		{
+			let checked = Box::pin(contract::check(&c, &thread)).await;
+			if !checked.breaches.is_empty() {
+				return idle_check_text(&checked.breaches.join("\n"));
+			}
+			if !checked.todo.is_empty() {
+				return String::new();
+			}
+		}
 		let specs = match self.checks_for(place, &[], Depth::Quick).await {
 			Ok((specs, _)) => specs,
 			Err(error) => {

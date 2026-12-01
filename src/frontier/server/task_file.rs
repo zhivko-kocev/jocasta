@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::frontier::server::contract::{TaskContract, mine_line, paths_line};
+use crate::frontier::server::decisions::decisions_line;
 use crate::frontier::server::pending::Priority;
 use crate::frontier::server::pr_review::PrTarget;
 use crate::frontier::server::report::{ThreadReport, report_line};
@@ -175,6 +177,9 @@ pub struct TaskRecord {
 	/// `whenever` when it was started so (0744): under memory pressure it is put to sleep first. Absent: `now`.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub priority: Option<Priority>,
+	/// Its contract beyond `done_when` (0746): paths, parts that are his, decisions that are his. Absent: none.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub contract: Option<TaskContract>,
 	/// `t-` and 4 hex digits, unique in the project.
 	pub id: String,
 	/// Absent while it is open, and on a record closed before 0621.
@@ -202,6 +207,7 @@ pub struct NewTask {
 	pub budget: Option<f64>,
 	pub pr: Option<PrTarget>,
 	pub priority: Option<Priority>,
+	pub contract: Option<TaskContract>,
 }
 
 /// `<data>/projects/<pid>/threads`.
@@ -251,6 +257,7 @@ pub fn new_task(fields: NewTask, now: Option<i64>) -> TaskRecord {
 		budget: fields.budget,
 		pr: fields.pr,
 		priority: fields.priority,
+		contract: fields.contract.filter(|contract| !contract.is_empty()),
 		id,
 		close: None,
 		extra: serde_json::Map::new(),
@@ -295,11 +302,19 @@ pub struct PromptFields<'a> {
 	pub project: &'a str,
 	pub brief: &'a str,
 	pub done_when: &'a [String],
+	/// The contract's prompt lines read it (0746); none for a trial of the benchmark's layer.
+	pub contract: Option<&'a TaskContract>,
 }
 
 impl<'a> From<&'a TaskRecord> for PromptFields<'a> {
 	fn from(record: &'a TaskRecord) -> Self {
-		Self { title: &record.title, project: &record.project, brief: &record.brief, done_when: &record.done_when }
+		Self {
+			title: &record.title,
+			project: &record.project,
+			brief: &record.brief,
+			done_when: &record.done_when,
+			contract: record.contract.as_ref(),
+		}
 	}
 }
 
@@ -336,6 +351,49 @@ fn brief_sections(fields: &PromptFields) -> Vec<String> {
 	lines.push(String::new());
 	lines.extend(done_when_section(fields.done_when));
 	lines
+}
+
+/// What a thread's prompt is told of its contract (0746): its paths, the parts that are his and the decisions that are
+/// his, each only when given; empty for a thread with none.
+fn contract_prompt(contract: Option<&TaskContract>) -> Vec<String> {
+	let Some(contract) = contract.filter(|contract| !contract.is_empty()) else { return Vec::new() };
+	let mut lines = vec![String::new(), "## Contract".to_owned()];
+	if !contract.paths.is_empty() {
+		lines.push(format!("- {}", paths_line(&contract.paths)));
+	}
+	if !contract.mine.is_empty() {
+		lines.push(format!("- {}", mine_line(&contract.mine)));
+	}
+	if !contract.decisions.is_empty() {
+		lines.push(format!("- {}", decisions_line(&contract.decisions)));
+	}
+	lines
+}
+
+/// The task file's Contract section (0746): done-when, budget, paths, the parts that are his and his decisions.
+fn contract_section(record: &TaskRecord) -> Vec<String> {
+	let contract = record.contract.clone().unwrap_or_default();
+	let listed = |items: &[String], none: &str| {
+		if items.is_empty() {
+			none.to_owned()
+		} else {
+			items.iter().map(|item| format!("`{item}`")).collect::<Vec<_>>().join(", ")
+		}
+	};
+	let budget = record
+		.budget
+		.map_or_else(|| "the default cap".to_owned(), |budget| format!("${}", fixed2(budget).trim_end_matches(".00")));
+	vec![
+		"## Contract".to_owned(),
+		format!("- Done when: {}", listed(&record.done_when, "the review's project check")),
+		format!("- Budget: {budget}"),
+		format!("- Paths: {}", listed(&contract.paths, "any")),
+		format!("- His parts: {}", listed(&contract.mine, "none")),
+		format!(
+			"- Decisions that are his: {}",
+			if contract.decisions.is_empty() { "none".to_owned() } else { contract.decisions.join("; ") }
+		),
+	]
 }
 
 /// `file` without its `.jsonl` ending.
@@ -398,6 +456,8 @@ fn task_markdown(record: &TaskRecord) -> String {
 		String::new(),
 	];
 	lines.extend(brief_sections(&PromptFields::from(record)));
+	lines.push(String::new());
+	lines.extend(contract_section(record));
 	lines.push(String::new());
 	match &record.plan {
 		Some(plan) => {
@@ -478,6 +538,7 @@ pub fn task_prompt(record: &PromptFields, pane_prompt: Option<&Path>, layer: boo
 		.unwrap_or_default();
 	let sections = if layer {
 		let mut sections = brief_sections(record);
+		sections.extend(contract_prompt(record.contract));
 		sections.push(String::new());
 		sections.extend(WHEN_YOU_FINISH.iter().map(|line| (*line).to_owned()));
 		sections

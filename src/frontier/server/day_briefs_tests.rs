@@ -159,6 +159,8 @@ async fn the_work_graph_has_a_box_for_each_open_thread_and_waiting_start_and_an_
 		start_at: None,
 		pr: None,
 		priority: Default::default(),
+		paths: Vec::new(),
+		mine: Vec::new(),
 	};
 	let after = vec![After { thread: "pane:1-1".to_owned(), name: "Readme line".to_owned(), met: false, pr: None }];
 	t.ctx.pending.enqueue("p-demo", args, after, 1).unwrap();

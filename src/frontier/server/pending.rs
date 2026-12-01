@@ -131,6 +131,12 @@ pub struct PendingArgs {
 	/// `now` or `whenever` (0744); absent is `now`.
 	#[serde(default, skip_serializing_if = "Priority::is_now")]
 	pub priority: Priority,
+	/// The globs its changes stay inside (0746).
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub paths: Vec<String>,
+	/// The parts that are his (0746).
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub mine: Vec<String>,
 }
 
 /// A thread start that waits.
@@ -477,6 +483,8 @@ impl PendingQueue {
 				start_at: next.args.start_at.clone(),
 				pr: next.args.pr.clone(),
 				priority: next.args.priority,
+				paths: next.args.paths.clone(),
+				mine: next.args.mine.clone(),
 			};
 			let args = &next.args;
 			match c.starts.start_with(&args.project, &args.title, &args.brief, options).await {

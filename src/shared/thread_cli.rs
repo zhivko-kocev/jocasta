@@ -28,7 +28,7 @@ pub const EXIT: Exit = Exit { done: 0, refused: 1, usage: 2, not_running: 3 };
 const STATUS_WAIT: Duration = Duration::from_secs(2);
 
 pub const THREAD_USAGE: &str = concat!(
-	"usage: jocasta thread new <project> \"<brief>\" [--title <t>] [--done-when \"<cmd>\"]... [--heavy] [--whenever]\n",
+	"usage: jocasta thread new <project> \"<brief>\" [--title <t>] [--done-when \"<cmd>\"]... [--heavy] [--whenever] [--path <glob>]... [--mine <name>]...\n",
 	"       jocasta thread list [<project>]\n",
 	"       jocasta thread status <thread>\n",
 	"       jocasta thread send <thread> \"<text>\"\n",
@@ -78,12 +78,13 @@ fn request(command: &str, args: Value, asks: bool) -> CliRequest {
 	CliRequest { command: command.to_owned(), args, asks }
 }
 
-/// `thread new <project> <brief> [--title t] [--done-when c]… [--heavy] [--whenever]` as a request; bad usage is
-/// `usage_error`.
+/// `thread new <project> <brief> [--title t] [--done-when c]… [--heavy] [--whenever] [--path g]… [--mine n]…` as a
+/// request; bad usage is `usage_error`.
 fn new_thread_request(rest: &[String]) -> Result<CliRequest> {
 	let usage = || usage_error(CliWord::Thread);
 	let mut positional: Vec<&str> = Vec::new();
 	let mut done_when: Vec<&str> = Vec::new();
+	let (mut paths, mut mine): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
 	let mut title: Option<&str> = None;
 	let mut heavy = false;
 	let mut whenever = false;
@@ -97,15 +98,15 @@ fn new_thread_request(rest: &[String]) -> Result<CliRequest> {
 				return Err(usage());
 			}
 			*flag = true;
-		} else if arg == "--title" || arg == "--done-when" {
+		} else if ["--title", "--done-when", "--path", "--mine"].contains(&arg) {
 			let value = words.next().filter(|value| !blank(value)).ok_or_else(usage)?;
-			if arg == "--title" {
-				if title.is_some() {
-					return Err(usage());
-				}
-				title = Some(value);
-			} else {
-				done_when.push(value);
+			match arg {
+				"--title" if title.is_some() => return Err(usage()),
+				"--title" => title = Some(value),
+				// The contract (0746): globs the changes stay inside, parts that are his.
+				"--path" => paths.push(value),
+				"--mine" => mine.push(value),
+				_ => done_when.push(value),
 			}
 		} else if arg.starts_with("--") {
 			return Err(usage());
@@ -125,6 +126,12 @@ fn new_thread_request(rest: &[String]) -> Result<CliRequest> {
 	}
 	if !done_when.is_empty() {
 		args.insert("done_when".to_owned(), json!(done_when));
+	}
+	if !paths.is_empty() {
+		args.insert("paths".to_owned(), json!(paths));
+	}
+	if !mine.is_empty() {
+		args.insert("mine".to_owned(), json!(mine));
 	}
 	if heavy {
 		args.insert("heavy".to_owned(), json!(true));

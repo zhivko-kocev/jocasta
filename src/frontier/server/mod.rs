@@ -14,9 +14,11 @@ pub mod ci_watch;
 pub mod cleanroom;
 pub mod close;
 pub mod context;
+pub mod contract;
 pub mod cost_cap;
 pub mod day;
 pub mod day_briefs;
+pub mod decisions;
 pub mod doors;
 #[cfg(test)]
 mod e2e_allow_tests;

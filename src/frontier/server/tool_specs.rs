@@ -319,6 +319,22 @@ fn boss_thread_tools() -> Vec<ToolSpec> {
 							"description": "now (the default) or whenever: a whenever start waits behind every waiting now start, and its thread is the first put to sleep when memory runs short. Leave it out for now",
 						}),
 					),
+					(
+						"paths",
+						json!({
+							"type": "array",
+							"items": { "type": "string" },
+							"description": "Globs the thread's changes stay inside, e.g. src/auth/**; a changed file outside them fails its checks. Leave it out to let it change any file",
+						}),
+					),
+					(
+						"mine",
+						json!({
+							"type": "array",
+							"items": { "type": "string" },
+							"description": "Names of parts he writes himself (one word each): the thread builds around each, leaves a stub between JOCASTA-MINE-BEGIN <name> and JOCASTA-MINE-END <name> with failing tests, and never fills it in",
+						}),
+					),
 				],
 				&["project", "title", "brief"],
 			),

@@ -32,6 +32,8 @@ pub enum Wait {
 	Plan,
 	/// Its question waits.
 	Answer,
+	/// It reported with these parts of his still holding the TODO marker (0746): it sleeps until he writes them.
+	HisPart(Vec<String>),
 	/// Its review is ready.
 	Review,
 	/// Nothing waits on him: it works, or Jocasta runs its review, handoff or finish.
@@ -50,6 +52,9 @@ pub enum Resting {
 pub fn thread_wait(t: &Thread, resting: Resting) -> Wait {
 	if let Some(stopped) = &t.stuck {
 		return Wait::Stopped(stopped.clone());
+	}
+	if !t.contract.his_part.is_empty() {
+		return Wait::HisPart(t.contract.his_part.clone());
 	}
 	match (phase(t), resting) {
 		("plan ready", _) => Wait::Plan,
@@ -123,6 +128,10 @@ fn reason_and_move(wait: &Wait, thread: &str) -> (String, String) {
 		Wait::Frozen => ("frozen".to_owned(), format!("a key in its tab, or {send}; it is thawed first")),
 		Wait::Plan => ("awaiting your plan approval".to_owned(), "approve or reject the plan in its pane".to_owned()),
 		Wait::Answer => ("awaiting your answer".to_owned(), "answer its question in its pane".to_owned()),
+		Wait::HisPart(names) => (
+			format!("awaiting your part {}", names.join(", ")),
+			format!("write it in its worktree where JOCASTA-MINE-TODO stands, then {send} (the checks run first)"),
+		),
 		Wait::Review => (
 			"awaiting your review".to_owned(),
 			format!(

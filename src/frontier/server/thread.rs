@@ -10,6 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use crate::frontier::protocol::ThreadState;
 use crate::frontier::server::checks::CheckSpec;
 use crate::frontier::server::context::Shared;
+use crate::frontier::server::contract::ContractState;
 use crate::frontier::server::journal::WaitedFor;
 use crate::frontier::server::review_proof::ReviewProof;
 use crate::frontier::server::sessions::TestsResult;
@@ -185,6 +186,8 @@ pub struct Thread {
 	/// What it waits on him for and since when (0749): a plan, a question or its ready review. His answer ends it with a
 	/// `waited` line of the journal.
 	pub waits_on_him: Option<(WaitedFor, i64)>,
+	/// Its contract's regions as he left them, the parts it waits on him for and the dependencies refusal (0746).
+	pub contract: ContractState,
 }
 
 /// A thread shared between the parts: see the module's note.
@@ -230,6 +233,7 @@ impl Thread {
 			budget_asked: false,
 			sleep_when_idle: false,
 			waits_on_him: None,
+			contract: ContractState::default(),
 		}
 	}
 

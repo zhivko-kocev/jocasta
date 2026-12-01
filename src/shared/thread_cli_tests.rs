@@ -66,6 +66,18 @@ fn thread_and_worktree_words_become_the_services_commands_the_changes_ask_him_05
 			false
 		)
 	);
+	// The contract (0746): `--path` and `--mine` repeat, each with a value.
+	assert_eq!(
+		request(
+			Thread,
+			&["new", "demo", "Add retry", "--path", "src/net/**", "--mine", "retry", "--path", "tests/*.rs"]
+		),
+		expected(
+			"thread new",
+			json!({ "project": "demo", "brief": "Add retry", "paths": ["src/net/**", "tests/*.rs"], "mine": ["retry"] }),
+			false
+		)
+	);
 	assert_eq!(request(Thread, &["list"]), expected("thread list", json!({}), false));
 	assert_eq!(request(Thread, &["list", "demo"]), expected("thread list", json!({ "project": "demo" }), false));
 	assert_eq!(request(Thread, &["status", "Login"]), expected("thread status", json!({ "thread": "Login" }), false));
@@ -98,6 +110,8 @@ fn thread_and_worktree_words_become_the_services_commands_the_changes_ask_him_05
 		&["new", "demo", "brief", "--heavy=true"],
 		&["new", "demo", "brief", "--heavy", "--heavy"],
 		&["new", "demo", "brief", "--whenever", "--whenever"],
+		&["new", "demo", "brief", "--path"],
+		&["new", "demo", "brief", "--mine", " "],
 		&["list", "a", "b"],
 		&["status"],
 		&["send", "x"],

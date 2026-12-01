@@ -1199,3 +1199,109 @@ async fn the_door_adds_the_projects_prepush_task_after_verify_and_a_failing_prep
 	let door_specs = w.flow().checks_for(&Place::of(&w.thread()), &["true".to_owned()], Depth::Door).await.unwrap().0;
 	assert_eq!(names(door_specs), ["verify", "prepush", "done_when"]);
 }
+
+/// The stub of 0746's reserved work `retry`, and the same region with his lines.
+const STUB: &str =
+	"fn retry() {\n\t// JOCASTA-MINE-BEGIN retry\n\ttodo!() // JOCASTA-MINE-TODO\n\t// JOCASTA-MINE-END retry\n}\n";
+const WRITTEN: &str =
+	"fn retry() {\n\t// JOCASTA-MINE-BEGIN retry\n\tfor _ in 0..2 { call(); }\n\t// JOCASTA-MINE-END retry\n}\n";
+
+/// The thread's contract set to `contract`, its record under the demo project.
+fn with_contract(w: &World, contract: crate::frontier::server::contract::TaskContract) {
+	w.thread.with(|t| {
+		let project = t.project.id.clone();
+		let task = t.task.as_mut().expect("a record");
+		task.project_id = project;
+		task.contract = Some(contract);
+	});
+}
+
+fn journal_kinds(kind: &str) -> Vec<serde_json::Value> {
+	std::fs::read_to_string(crate::shared::paths::data_dir().join("journal.jsonl"))
+		.unwrap_or_default()
+		.lines()
+		.filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+		.filter(|line| line["kind"] == kind)
+		.collect()
+}
+
+#[tokio::test]
+async fn a_file_outside_the_threads_paths_fails_the_full_gate_and_the_turn_end_check_before_any_check_runs_0746() {
+	let w = World::with(Setup { mise: true, ..Setup::default() }).await;
+	with_contract(&w, contract::TaskContract { paths: vec!["src/**".to_owned()], ..Default::default() });
+	std::fs::write(w.wt.join("README.md"), "demo\nchanged\n").unwrap();
+	let said = w.flow().full_gate(&w.thread).await.unwrap_err().to_string();
+	assert_eq!(said, "gate: README.md is outside this thread's paths (src/**)");
+	assert_eq!(w.lines("runs"), 0);
+	let tree = w.t.ctx.checks.tree_key(&w.wt).await.unwrap().unwrap();
+	let turn_end = w.flow().check_tree(&Place::of(&w.thread()), &tree).await;
+	assert_eq!(turn_end, format!("{IDLE_CHECK_FRAME}\n\ngate: README.md is outside this thread's paths (src/**)"));
+	assert_eq!(w.lines("runs"), 0);
+	// Inside its paths, the checks decide.
+	git(&w.wt, &["checkout", "--", "README.md"]);
+	std::fs::create_dir_all(w.wt.join("src")).unwrap();
+	std::fs::write(w.wt.join("src/lib.rs"), "\n").unwrap();
+	assert_eq!(w.flow().full_gate(&w.thread).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_change_inside_his_region_in_the_agents_turn_fails_the_gate_and_his_change_between_turns_is_journalled_by_hand_0746()
+ {
+	let w = World::with(Setup { mise: true, ..Setup::default() }).await;
+	with_contract(&w, contract::TaskContract { mine: vec!["retry".to_owned()], ..Default::default() });
+	std::fs::write(w.wt.join("retry.rs"), STUB).unwrap();
+	// The turn that made the stub ends: the region is his from here on.
+	contract::turn_ended(&w.thread).await;
+	// The agent's next turn fills it in.
+	contract::turn_started(&w.t.ctx, &w.thread).await;
+	std::fs::write(w.wt.join("retry.rs"), WRITTEN).unwrap();
+	let said = w.flow().full_gate(&w.thread).await.unwrap_err().to_string();
+	assert_eq!(said, "gate: lines inside retry are his (reserved work); revert them.");
+	assert!(journal_kinds("by_hand").is_empty());
+	// Reverted, and the turn ends; he writes the same lines between turns: they are his.
+	std::fs::write(w.wt.join("retry.rs"), STUB).unwrap();
+	contract::turn_ended(&w.thread).await;
+	std::fs::write(w.wt.join("retry.rs"), WRITTEN).unwrap();
+	contract::turn_started(&w.t.ctx, &w.thread).await;
+	let by_hand = journal_kinds("by_hand");
+	assert_eq!(by_hand.len(), 1, "{by_hand:?}");
+	assert_eq!((by_hand[0]["name"].as_str(), by_hand[0]["lines"].as_u64()), (Some("retry"), Some(1)));
+	assert_eq!(w.flow().full_gate(&w.thread).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_report_while_his_part_holds_the_todo_marker_runs_no_check_tells_him_and_the_thread_sleeps_with_no_review_0746()
+ {
+	let w = World::with(Setup { mise: true, ..Setup::default() }).await;
+	w.control("exit", 1);
+	with_contract(&w, contract::TaskContract { mine: vec!["retry".to_owned()], ..Default::default() });
+	std::fs::write(w.wt.join("retry.rs"), STUB).unwrap();
+	git(&w.wt, &["add", "."]);
+	git(&w.wt, &["commit", "-qm", "Build around retry"]);
+	let tools = crate::frontier::server::tools::Tools::new(w.t.ctx.clone());
+	let report = json!({ "outcome": "done", "summary": "Built around retry", "files": [], "tests": [], "decisions": [],
+		"questions": [], "followUps": [] });
+	let said = tools.report_result(Some("t-1"), report.as_object().unwrap(), "").await.unwrap();
+	assert_eq!(
+		said,
+		"Report stored for Readme line; it waits for his part (retry). Stop here: he writes it and tells you."
+	);
+	assert_eq!(w.lines("runs"), 0, "the checks are red until he writes it: none ran");
+	assert_eq!(w.thread().contract.his_part, ["retry"]);
+	let told = "[event] demo/Readme line: your part retry is ready; the checks are red until you write it.";
+	until(|| w.boss_lines().iter().any(|line| line == told)).await;
+	// Its turn ends with a new commit: no review, it sleeps.
+	let lifecycle = &w.t.ctx.lifecycle;
+	lifecycle.state_changed(
+		"t-1",
+		AgentState::Working,
+		crate::frontier::server::thread_lifecycle::StateSource::Surface,
+	);
+	lifecycle.state_changed("t-1", AgentState::Idle, crate::frontier::server::thread_lifecycle::StateSource::Surface);
+	until(|| w.thread().sleep_when_idle).await;
+	assert_eq!(w.thread().phase, Phase::Task);
+	assert!(w.thread().review.is_none());
+	assert!(!w.typed("t-1").iter().any(|text| text.contains("feature/readme-line")), "{:?}", w.typed("t-1"));
+	let why = crate::frontier::server::why::thread_why(&w.t.ctx, "Readme line").unwrap();
+	assert!(why.contains("\nawaiting your part retry\n"), "{why}");
+}
