@@ -167,6 +167,19 @@ fn a_private_key_block_is_blanked_line_by_line_up_to_its_end_marker() {
 }
 
 #[test]
+fn a_key_block_cut_by_the_next_hunk_or_file_leaves_the_rest_of_the_diff_drawn() {
+	let begin = format!("-----BEGIN {}-----", "PRIVATE KEY");
+	let diff = format!(
+		"@@ -1,0 +1,2 @@\n+{begin}\n+MIIEpAIBAAKCAQEA\n@@ -9,0 +9,1 @@\n+kept = 1\ndiff --git a/b.txt b/b.txt\n+++ b/b.txt\n"
+	);
+	let drawn = redact(&diff, &[]);
+	assert_eq!(
+		drawn,
+		"@@ -1,0 +1,2 @@\n+[secret]\n+[secret]\n@@ -9,0 +9,1 @@\n+kept = 1\ndiff --git a/b.txt b/b.txt\n+++ b/b.txt\n"
+	);
+}
+
+#[test]
 fn removed_lines_context_and_ordinary_words_are_not_secrets_and_his_configured_strings_are() {
 	let key = format!("AKI{}", "AIOSFODNN7EXAMPLE");
 	let kebab = "the risk-assessment-and-mitigation-plan and task-runner-configuration-file-name";

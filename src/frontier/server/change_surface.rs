@@ -294,6 +294,10 @@ pub fn redact(diff: &str, configured: &[String]) -> String {
 	let mut in_key = false;
 	for line in diff.split_inclusive('\n') {
 		let (body, end) = line.strip_suffix('\n').map_or((line, ""), |body| (body, "\n"));
+		// A hunk or file header ends a key block whose end marker the diff doesn't show.
+		if in_key && (body.starts_with("@@") || body.starts_with("diff --git ")) {
+			in_key = false;
+		}
 		if in_key {
 			in_key = !body.contains("PRIVATE KEY-----");
 			let prefix = body.chars().next().filter(|c| matches!(c, '+' | '-' | ' ')).map_or(0, char::len_utf8);
