@@ -294,6 +294,12 @@ impl Inner {
 			})
 			.await;
 			self.step("morning brief", day_briefs::morning_if_due(c)).await;
+			// A pushed branch's CI result goes to its thread (0734).
+			self.step("CI watch", async {
+				c.ci_watch.tick(c).await;
+				Ok::<_, Error>(())
+			})
+			.await;
 		}
 		// A thread's phase change is one line for his phone (0718).
 		self.step("phase lines", async { log_phase_changes(c) }).await;

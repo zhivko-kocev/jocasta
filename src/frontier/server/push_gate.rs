@@ -17,6 +17,7 @@ use crate::frontier::server::allow::{AskError, Confirmation};
 use crate::frontier::server::change_surface::{self, Surface};
 use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::doors::{Crossing, Leaving, Refusal, refuse_secret};
+use crate::frontier::server::finish::is_github;
 use crate::frontier::server::journal::About;
 use crate::frontier::server::review_flow::TestState;
 use crate::frontier::server::thread::{ThreadRef, subject};
@@ -117,6 +118,29 @@ impl PushGate {
 	/// passes), or his Allow. Then the updates of main, master, develop and the project's own trunk are decided as
 	/// before. A refusal's reason is for the agent that pushed.
 	pub async fn verdict(&self, request: &PushRequest) -> Result<PushAnswer> {
+		let answer = self.decide_push(request).await?;
+		if answer.allow {
+			self.watch_ci(request);
+		}
+		Ok(answer)
+	}
+
+	/// A push that goes ahead from a thread's pane to a GitHub remote has each branch it brings watched for its CI result
+	/// (0734): `CiWatch` tells the thread once the run concludes.
+	fn watch_ci(&self, request: &PushRequest) {
+		if !is_github(&request.remote) {
+			return;
+		}
+		let Some(thread) = self.thread_of(request) else { return };
+		let now = self.ctx.day.now_ms();
+		for pushed in
+			request.refs.iter().filter(|r| r.r#ref.starts_with("refs/heads/") && !NO_COMMIT.is_match(&r.local))
+		{
+			self.ctx.ci_watch.watch(&thread, &branch_name(pushed), &pushed.local, now);
+		}
+	}
+
+	async fn decide_push(&self, request: &PushRequest) -> Result<PushAnswer> {
 		let c = &self.ctx;
 		let Some(checkout) = c.places.checkout(&request.dir)? else {
 			return Ok(refuse(format!(

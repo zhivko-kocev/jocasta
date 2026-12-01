@@ -137,7 +137,8 @@ pub struct CheckRunnerOptions {
 	pub admission: Option<Admission>,
 }
 
-const CHECK_TIMEOUT_MS: i64 = 30 * 60_000;
+/// How long one check, or a thread's setup step (0734), may run before it is killed.
+pub const CHECK_TIMEOUT_MS: i64 = 30 * 60_000;
 const POLL_MS: i64 = 250;
 /// How long past the check's own time a waiter gives a live lock holder before taking its lock over.
 const LOCK_GRACE_MS: i64 = 60_000;

@@ -22,6 +22,7 @@ use crate::frontier::server::surface::{AgentState, Env, PaneInfo, Prepare, Workt
 use crate::frontier::server::task_file::{NewTask, TaskRecord, new_task, task_dir};
 use crate::frontier::server::thread::{Thread, ThreadPlan, ThreadRef, subject};
 use crate::frontier::server::thread_lifecycle::StateSource;
+use crate::frontier::server::thread_setup::ready_facts;
 use crate::frontier::server::wording::{COMMIT_LINE, Door, LESSONS_LINE, branch_slug, brief_title, start_prefix};
 use crate::frontier::server::works::{WorksFirst, works_first};
 use crate::frontier::server::worktrees::{
@@ -708,7 +709,7 @@ impl ThreadStarts {
 			// The commit step is in `prompt.md`'s When you finish (0577); with the layer off there is none, so it ends the brief.
 			let commit = if c.layer { String::new() } else { format!("\n{COMMIT_LINE}") };
 			// What code already knows, so the thread doesn't spend turns on git for it (0685).
-			let facts = c.review.start_facts(thread).await;
+			let facts = ready_facts(&c, thread, request.brief).await;
 			format!("{}\n\n{LESSONS_LINE}{commit}\n\n{facts}", request.brief.trim_end())
 		};
 		if !self.agent_up(&created.pane_id).await? {

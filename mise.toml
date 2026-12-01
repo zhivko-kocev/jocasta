@@ -13,6 +13,9 @@ cargo-deny = "0.20.2"
 "aqua:nextest-rs/nextest/cargo-nextest" = "0.9.151"
 
 # Cargo's build jobs, held down so a build, its link and a test run fit in his PC's memory beside his work.
+# The rest of what sessions exported by hand (0734) is already here: `RUSTUP_TOOLCHAIN` and the PATH of bun, cargo and the
+# checks' tools come from the pinned tools above, which `mise env` and Jocasta's panes apply. `MISE_TRUSTED_CONFIG_PATHS`
+# cannot live in this file: mise reads it to decide whether to load this file at all (0734).
 [env]
 CARGO_BUILD_JOBS = "4"
 
@@ -33,6 +36,12 @@ run = [
 	"cargo deny --log-level error check",
 	"cargo machete ./Cargo.toml",
 ]
+
+# What a fresh worktree lacks before `verify` can run (0734): Jocasta runs it, after `mise install`, before a thread
+# gets its first prompt. The lockfile decides the packages; nothing is resolved or upgraded here.
+[tasks.setup]
+description = "install the TypeScript dependencies from bun.lock, the one thing a fresh worktree lacks (0734)"
+run = "bun install --frozen-lockfile"
 
 [tasks.quick]
 description = "the turn-end check (0677, 0682): rustfmt and cargo's type check of every target, seconds, no tests"

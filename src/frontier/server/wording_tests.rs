@@ -69,7 +69,7 @@ fn the_texts_keep_their_words() {
 		pr_request("origin", "feature/x", "main"),
 		"Open a pull request for this branch: run `git push -u origin feature/x`, then `gh pr create --base main --head feature/x` with a title and body that sum up the branch's commits. Don't change code in this turn. End with the PR's URL, or with why it couldn't be opened."
 	);
-	assert_eq!(WHEN_YOU_FINISH.join("\n").lines().count(), 4);
+	assert_eq!(WHEN_YOU_FINISH.join("\n").lines().count(), 5);
 }
 
 #[test]

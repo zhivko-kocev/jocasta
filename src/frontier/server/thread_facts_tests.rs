@@ -175,21 +175,110 @@ async fn a_review_gets_its_ranges_commits_and_files_under_the_facts_line_compute
 	assert_eq!(lines.len(), 13);
 }
 
+/// A start card over `repo` with what a test sets; the rest empty.
+fn card<'a>(tasks: &'a [String], checks_dir: &'a Path) -> StartCard<'a> {
+	StartCard {
+		trunk: Some("main"),
+		branch: "feature/x",
+		tasks,
+		tools: "",
+		setup: None,
+		brief: "",
+		checks_dir,
+		file: None,
+	}
+}
+
 #[tokio::test]
-async fn a_start_gets_branch_trunk_head_and_the_mise_tasks_0685() {
+async fn a_start_gets_branch_trunk_head_the_mise_tasks_and_the_changed_files_0685_0734() {
 	let dir = temp_dir("thread-facts");
 	let repo = copy_repo(&dir.path().join("demo"));
 	let sha = sh(&repo, &["rev-parse", "--short=7", "HEAD"]);
 	let tasks = ["quick".to_owned(), "verify".to_owned()];
-	let facts = start_facts(&repo, Some("main"), "feature/x", &tasks).await;
+	let facts = start_facts(&repo, &card(&tasks, dir.path())).await;
 	assert_eq!(
 		facts,
 		format!(
-			"Facts as of {sha} (computed by Jocasta; don't re-run git status, git log or git diff --stat for them):\n- branch: feature/x\n- trunk: main\n- HEAD: {sha}\n- mise tasks: quick, verify"
+			"Facts as of {sha} (computed by Jocasta; don't re-run git status, git log, ls or a layout search for them):\n- branch: feature/x\n- trunk: main\n- HEAD: {sha}\n- mise tasks: quick, verify\nChecks: quick (no run on record), verify (no run on record)\nChanged most (last 200 commits):\n  README.md (1)"
 		)
 	);
-	let none = start_facts(&repo, None, "feature/x", &[]).await;
-	assert!(none.contains("- trunk: none") && none.ends_with("- mise tasks: none of quick, verify, test"), "{none}");
+	let none = StartCard { trunk: None, ..card(&[], dir.path()) };
+	let none = start_facts(&repo, &none).await;
+	assert!(none.contains("- trunk: none") && none.contains("- mise tasks: none of quick, verify, test"), "{none}");
+	assert!(!none.contains("Checks:"), "no tasks, no checks line: {none}");
+}
+
+#[tokio::test]
+async fn the_project_card_comes_in_its_order_and_each_empty_part_is_skipped_0734() {
+	let dir = temp_dir("thread-facts");
+	let repo = copy_repo(&dir.path().join("demo"));
+	for n in 0..3 {
+		fs::create_dir_all(repo.join("src")).unwrap();
+		fs::create_dir_all(repo.join("tests")).unwrap();
+		fs::write(repo.join("src/lib.rs"), format!("//! The library.\nfn n() {{ {n} }}\n")).unwrap();
+		fs::write(repo.join("src/lib_tests.rs"), format!("// tests {n}\n")).unwrap();
+		sh(&repo, &["add", "-A"]);
+		sh(&repo, &["commit", "-q", "-m", &format!("change {n}")]);
+	}
+	let tasks = ["verify".to_owned()];
+	let setup = "Setup: `mise run setup` failed (exit 2):\nboom";
+	let card = StartCard {
+		tools: "bun 1.4.3\nrust 1.100.0\n",
+		setup: Some(setup),
+		brief: "Change `src/lib.rs` so it counts.",
+		..card(&tasks, dir.path())
+	};
+	let facts = start_facts(&repo, &card).await;
+	let at = |needle: &str| facts.find(needle).unwrap_or_else(|| panic!("{needle} missing from\n{facts}"));
+	let order = [
+		at("- mise tasks:"),
+		at("Setup: `mise run setup` failed (exit 2):\nboom"),
+		at("Tools: bun 1.4.3, rust 1.100.0"),
+		at("Checks: verify (no run on record)"),
+		at("Layout:"),
+		at("Tests live in: src/ (1)"),
+		at("Changed most (last 200 commits):"),
+		at("Often changed together with src/lib.rs: src/lib_tests.rs (3)"),
+	];
+	assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "{order:?}\n{facts}");
+	assert!(facts.contains("  src/lib.rs (3): The library."), "{facts}");
+	assert!(facts.contains("  src/ 2"), "{facts}");
+}
+
+#[tokio::test]
+async fn the_start_facts_are_cut_from_the_end_to_4000_characters_and_the_setup_stays_0734() {
+	let dir = temp_dir("thread-facts");
+	let repo = copy_repo(&dir.path().join("demo"));
+	let setup = format!("Setup: `mise install` failed (exit 1):\n{}", vec!["x".repeat(185); 20].join("\n"));
+	let tasks = ["verify".to_owned()];
+	let card = StartCard { setup: Some(&setup), ..card(&tasks, dir.path()) };
+	let facts = start_facts(&repo, &card).await;
+	assert!(facts.chars().count() <= 4_000, "{} characters", facts.chars().count());
+	assert!(facts.contains("Setup: `mise install` failed (exit 1):\n"), "{facts}");
+	assert!(facts.contains("Checks: verify"), "{facts}");
+	assert!(!facts.contains("Changed most"), "the last parts go first: {facts}");
+}
+
+#[tokio::test]
+async fn a_start_block_over_60_lines_is_written_whole_and_the_prompt_carries_40_lines_and_the_path_0734() {
+	let dir = temp_dir("thread-facts");
+	let repo = copy_repo(&dir.path().join("demo"));
+	for n in 0..60 {
+		let file = repo.join(format!("top_{:02}/sub_{}/file.rs", n / 4, n % 4));
+		fs::create_dir_all(file.parent().unwrap()).unwrap();
+		fs::write(file, "// A file.\n").unwrap();
+	}
+	sh(&repo, &["add", "-A"]);
+	sh(&repo, &["commit", "-q", "-m", "many"]);
+	let facts_file = dir.path().join("facts.md");
+	let setup = "Setup: `mise run setup` failed (exit 1):\na\nb\nc\nd";
+	let tasks = ["verify".to_owned()];
+	let card = StartCard { file: Some(&facts_file), setup: Some(setup), ..card(&tasks, dir.path()) };
+	let facts = start_facts(&repo, &card).await;
+	assert_eq!(facts.lines().count(), 41, "{facts}");
+	assert_eq!(facts.lines().last(), Some(format!("Full facts: {}", facts_file.display()).as_str()));
+	let whole = fs::read_to_string(&facts_file).unwrap();
+	assert!(whole.lines().count() > 60 && whole.contains("Changed most (last 200 commits):"), "{whole}");
 }
 
 #[tokio::test]

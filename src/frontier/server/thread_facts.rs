@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use crate::frontier::protocol::{PrCi, PrFacts, ThreadDiff};
 use crate::frontier::server::context::ServiceContext;
+use crate::frontier::server::project_card;
 use crate::frontier::server::task_file::CheckExit;
 use crate::frontier::server::worktrees::git_out;
 use crate::shared::log::{LogLevel, log};
@@ -134,19 +135,86 @@ async fn head7(worktree: &Path) -> String {
 		.unwrap_or_else(|| "unknown".to_owned())
 }
 
-/// What a new thread's brief carries (0685): its branch, trunk, `HEAD` and which of the mise tasks `quick`, `verify` and
-/// `test` the project has.
-pub async fn start_facts(worktree: &Path, trunk: Option<&str>, branch: &str, tasks: &[String]) -> String {
+/// What a new thread's brief carries (0685, 0734): its branch, trunk, `HEAD` and which of the mise tasks `quick`, `verify`,
+/// `test` and `prepush` the project has, then the failure of its setup when there was one, then the project card
+/// (`project_card.rs`): tools, the checks' last durations, layout, where tests live, the files that change most and the
+/// files that change with the ones the brief names. The block is the prompt's whole: over 60 lines it goes to
+/// `card.file` and the prompt carries its first 40, and the prompt is cut from the end to 4,000 characters.
+pub struct StartCard<'a> {
+	pub trunk: Option<&'a str>,
+	pub branch: &'a str,
+	/// The mise tasks among `quick`, `verify`, `test` and `prepush` the project defines.
+	pub tasks: &'a [String],
+	/// What `mise current` printed; empty without mise.
+	pub tools: &'a str,
+	/// The block `thread_setup` made of a failing setup step.
+	pub setup: Option<&'a str>,
+	/// The brief the thread starts with: the paths it names get their co-change line.
+	pub brief: &'a str,
+	/// `<data>/checks`, where the last durations are read.
+	pub checks_dir: &'a Path,
+	/// Where a block over 60 lines is written whole.
+	pub file: Option<&'a Path>,
+}
+
+/// The most characters a new thread's facts take in its prompt (0734).
+const START_FACTS_CHARS: usize = 4_000;
+
+/// The start facts' heading (0734): the parenthesis tells the thread what it need not look up.
+fn start_heading(sha: &str) -> String {
+	format!(
+		"Facts as of {sha} (computed by Jocasta; don't re-run git status, git log, ls or a layout search for them):"
+	)
+}
+
+/// `text` with whole lines taken from its end until it fits `max` characters; a last line that starts `Full facts:`
+/// stays.
+fn fitted(text: String, max: usize) -> String {
+	if text.chars().count() <= max {
+		return text;
+	}
+	let mut lines: Vec<&str> = text.lines().collect();
+	let pointer = match lines.last() {
+		Some(line) if line.starts_with("Full facts:") => lines.pop(),
+		_ => None,
+	};
+	let reserved = pointer.map_or(0, |line| line.chars().count() + 1);
+	let mut used = 0;
+	let mut kept = Vec::new();
+	for line in lines {
+		used += line.chars().count() + 1;
+		if used + reserved > max {
+			break;
+		}
+		kept.push(line);
+	}
+	kept.extend(pointer);
+	kept.join("\n")
+}
+
+/// The facts of a new thread (0685, 0734); see [`StartCard`].
+pub async fn start_facts(worktree: &Path, card: &StartCard<'_>) -> String {
 	let sha = head7(worktree).await;
-	let tasks = if tasks.is_empty() { "none of quick, verify, test".to_owned() } else { tasks.join(", ") };
-	[
-		facts_heading(&sha),
-		format!("- branch: {branch}"),
-		format!("- trunk: {}", trunk.filter(|trunk| !trunk.is_empty()).unwrap_or("none")),
+	let tasks = if card.tasks.is_empty() { "none of quick, verify, test".to_owned() } else { card.tasks.join(", ") };
+	let mut block = vec![
+		start_heading(&sha),
+		format!("- branch: {}", card.branch),
+		format!("- trunk: {}", card.trunk.filter(|trunk| !trunk.is_empty()).unwrap_or("none")),
 		format!("- HEAD: {sha}"),
 		format!("- mise tasks: {tasks}"),
-	]
-	.join("\n")
+	];
+	block.extend(card.setup.map(|setup| setup.lines().map(str::to_owned).collect::<Vec<String>>()).unwrap_or_default());
+	block.extend(project_card::tools_line(card.tools));
+	block.extend(project_card::checks_line(worktree, card.checks_dir, card.tasks).await);
+	let files = project_card::tracked_files(worktree).await;
+	let tracked: std::collections::HashSet<&str> = files.iter().map(String::as_str).collect();
+	block.extend(project_card::layout(&files));
+	block.extend(project_card::test_folders(&files));
+	let commits = project_card::recent_commits(worktree).await;
+	block.extend(project_card::changed_most(worktree, &commits, &tracked));
+	let named = project_card::named_paths(card.brief, &tracked);
+	block.extend(project_card::together(&commits, &named, &tracked));
+	fitted(carried(block, card.file), START_FACTS_CHARS)
 }
 
 /// A block as the prompt carries it: whole when it is at most 60 lines; else its first 40 lines and `Full facts: <path>`,

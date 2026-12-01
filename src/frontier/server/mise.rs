@@ -466,6 +466,113 @@ pub async fn mise_run_task(
 	})
 }
 
+/// The tool versions `mise current` prints in `cwd` with the project's `MISE_ENV` (0734's `Tools:` line); empty when mise
+/// is absent or fails.
+pub async fn mise_tools(project_id: &str, cwd: &Path, base: Option<&Env>, mise: Mise<'_>) -> String {
+	let base = base.cloned().unwrap_or_else(process_env);
+	let Some(argv) = mise.argv() else { return String::new() };
+	let env = jocasta_env(project_id, cwd, &base).await;
+	run_mise(&argv, &["current"], cwd, &env).await.unwrap_or_default().trim().to_owned()
+}
+
+/// Which setup step of a new thread (0734) [`mise_setup_step`] runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetupStep {
+	/// `mise install`: the tools the worktree's config names.
+	Install,
+	/// `mise run setup`: the project's own task of that name.
+	Setup,
+}
+
+impl SetupStep {
+	/// The step as the journal and the start facts name it.
+	pub fn as_str(self) -> &'static str {
+		match self {
+			Self::Install => "install",
+			Self::Setup => "setup",
+		}
+	}
+
+	/// The command the start facts quote.
+	pub fn command(self) -> &'static str {
+		match self {
+			Self::Install => "mise install",
+			Self::Setup => "mise run setup",
+		}
+	}
+}
+
+/// What one setup step came to: its exit (`None`: it ran past its limit or did not start), how long it took and the end
+/// of its output.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepRun {
+	pub exit: Option<i32>,
+	pub ms: i64,
+	/// The last lines of stdout and stderr together, without colour codes.
+	pub tail: String,
+}
+
+/// How many lines of a failing step's output the start facts carry.
+pub const SETUP_TAIL_LINES: usize = 20;
+
+/// The config files that make a folder a mise project, in the folder itself.
+const MISE_FILES: [&str; 4] = ["mise.toml", ".mise.toml", ".config/mise.toml", ".config/mise/config.toml"];
+
+/// Which setup steps the worktree has (0734): none when mise is absent or may not load its config (the same trust rules
+/// as [`mise_check`]); `mise install` when the folder holds a mise config or defines tasks; `mise run setup` when the
+/// project defines a task of that name.
+pub async fn mise_setup_steps(project_id: &str, cwd: &Path, base: Option<&Env>, mise: Mise<'_>) -> Vec<SetupStep> {
+	let base = base.cloned().unwrap_or_else(process_env);
+	let Some(argv) = mise.argv() else { return Vec::new() };
+	let Ok(defined) = defined_tasks(project_id, cwd, &base, &argv).await else { return Vec::new() };
+	let mut steps = Vec::new();
+	if !defined.is_empty() || MISE_FILES.iter().any(|file| cwd.join(file).is_file()) {
+		steps.push(SetupStep::Install);
+	}
+	if defined.contains("setup") {
+		steps.push(SetupStep::Setup);
+	}
+	steps
+}
+
+/// Runs one setup step in `cwd` with the project's `MISE_ENV` and the checks' env, ended after `timeout_ms`; `None` when
+/// mise is absent. The output's last 20 lines are kept for the start facts.
+pub async fn mise_setup_step(
+	project_id: &str,
+	cwd: &Path,
+	step: SetupStep,
+	options: MiseRunOptions<'_>,
+) -> Option<StepRun> {
+	let MiseRunOptions { timeout_ms, env: base, mise } = options;
+	let base = base.cloned().unwrap_or_else(process_env);
+	let mise = mise.argv()?;
+	let env = jocasta_env(project_id, cwd, &base).await;
+	let words: &[&str] = match step {
+		SetupStep::Install => &["install"],
+		SetupStep::Setup => &["run", "setup"],
+	};
+	let argv: Vec<&str> = mise.iter().map(String::as_str).chain(words.iter().copied()).collect();
+	let run_options = RunOptions {
+		cwd: Some(cwd.to_path_buf()),
+		env: Some(env),
+		timeout_ms: Some(timeout_ms),
+		..RunOptions::default()
+	};
+	let started = std::time::Instant::now();
+	let ran = run_program(&argv, run_options).await;
+	let ms = i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX);
+	Some(match ran {
+		Ok(run) => {
+			let all = crate::frontier::tui::strip_ansi(&format!("{}{}", run.stdout, run.stderr));
+			let lines: Vec<&str> = all.lines().filter(|line| !line.trim().is_empty()).collect();
+			let tail = lines[lines.len().saturating_sub(SETUP_TAIL_LINES)..].join("\n");
+			let exit = if run.timed_out || run.signal.is_some() { None } else { run.code };
+			StepRun { exit, ms, tail }
+		}
+		Err(error) => StepRun { exit: None, ms, tail: format!("did not start: {}", js_string(&error)) },
+	})
+}
+
 #[cfg(test)]
 #[path = "mise_tests.rs"]
 pub(crate) mod tests;

@@ -30,12 +30,14 @@ pub const LESSONS_LINE: &str = "Before you plan, read skill://lessons and cite e
 /// the layer off (0576), whose prompt has no such section, gets it at the end of its brief instead.
 pub const COMMIT_LINE: &str = "When the approved work is done, commit it on this branch with a short message; the review starts from your commit.";
 
-/// `prompt.md`'s finishing steps (0577, PRM-7), after its Done-when section.
-pub const WHEN_YOU_FINISH: [&str; 4] = [
+/// `prompt.md`'s finishing steps (0577, PRM-7), after its Done-when section; the last line is 0734's: CI results come to
+/// the thread, so it doesn't poll for them.
+pub const WHEN_YOU_FINISH: [&str; 5] = [
 	"## When you finish",
 	"- Run the task's checks with the `check` tool (the project's check and every Done-when command, cached by tree); use bash only for a single test file while you iterate.",
 	"- Commit the approved work on this branch with a short message; the review starts from your commit.",
 	"- Then call `report_result` once: it runs the full check first and stores nothing while that fails; the files and tests come from git and that run.",
+	"- Jocasta watches CI and long checks and tells you the outcome; don't poll them.",
 ];
 
 /// How the review prompt (`review_prompt.rs`) begins.

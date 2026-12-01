@@ -127,6 +127,11 @@ enum Remote {
 	Other,
 }
 
+/// Whether `origin` is a GitHub address, in any of its forms (0734: the CI watch is for GitHub only).
+pub(super) fn is_github(origin: &str) -> bool {
+	matches!(remote_of(origin), Remote::GitHub)
+}
+
 fn remote_of(origin: &str) -> Remote {
 	let Ok(key) = normalize_origin(origin) else { return Remote::Other };
 	let mut parts = key.split('/');

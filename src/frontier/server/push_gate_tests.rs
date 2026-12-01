@@ -375,3 +375,28 @@ async fn the_box_says_deletes_nothing_new_and_how_many_more_commits_than_it_name
 	);
 	assert_eq!(w.asked()[0].message, "Push to main, develop, master in demo?");
 }
+
+/// A push of `branch` from a thread pane `key` to `remote`: whether it passed.
+async fn push_to(w: &World, remote: &str, branch: &str, key: &str) -> bool {
+	let head = w.head(&w.main);
+	let refs = vec![PushedRef { r#ref: format!("refs/heads/{branch}"), local: head, remote: NONE.to_owned() }];
+	let request = PushRequest { dir: w.main.clone(), remote: remote.to_owned(), refs, pane_key: Some(key.to_owned()) };
+	w.gate.verdict(&request).await.unwrap().allow
+}
+
+#[tokio::test]
+async fn a_thread_pane_push_to_github_that_passes_is_watched_for_its_ci_and_no_other_push_is_0734() {
+	let w = world(ANSWERED).await;
+	let main = w.main.display().to_string();
+	w.t.with_thread("p-thread", "Readme line");
+	w.t.ctx.launched.add("p-thread", &main, Some("key-thread")).unwrap();
+	w.t.ctx.launched.add("p-project", &main, Some("key-project")).unwrap();
+	assert!(push_to(&w, "https://example.org/acme/demo.git", "feature/x", "key-thread").await);
+	assert_eq!(w.t.ctx.ci_watch.open(), 0, "another host isn't watched");
+	assert!(push_to(&w, "https://github.com/acme/demo.git", "feature/x", "key-project").await);
+	assert_eq!(w.t.ctx.ci_watch.open(), 0, "a push from no thread has no one to tell");
+	assert!(push_to(&w, "https://github.com/acme/demo.git", "feature/x", "key-thread").await);
+	assert_eq!(w.t.ctx.ci_watch.open(), 1);
+	assert!(push_to(&w, "git@github.com:acme/demo.git", "feature/y", "key-thread").await);
+	assert_eq!(w.t.ctx.ci_watch.open(), 2, "a second branch, in the other address form of GitHub");
+}

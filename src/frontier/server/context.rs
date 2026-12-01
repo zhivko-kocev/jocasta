@@ -18,6 +18,7 @@ use crate::frontier::server::board::PhaseLines;
 use crate::frontier::server::boss::LaunchedPanes;
 use crate::frontier::server::bridge::Bridge;
 use crate::frontier::server::checks::{Admission, CheckRunner, CheckRunnerOptions, checks_dir};
+use crate::frontier::server::ci_watch::CiWatch;
 use crate::frontier::server::day::{Day, SharedCatalog};
 use crate::frontier::server::doors::Doors;
 use crate::frontier::server::egress::Egress;
@@ -234,6 +235,8 @@ pub struct ServiceContext {
 	pub sleep: PaneSleeps,
 	/// Each open thread's diff, last check and last write, read on the refresh tick (0668).
 	pub thread_facts: ThreadFacts,
+	/// Branches a thread's pane pushed, whose CI result is told to the thread (0734).
+	pub ci_watch: CiWatch,
 	/// The orchestrator's events, one line each (0688).
 	pub journal: Journal,
 	/// What omp would load from outside its install, and what he approved (0728).
@@ -300,6 +303,7 @@ impl ServiceContext {
 			weekly: WeeklyReviews::new(link.clone()),
 			sleep: PaneSleeps::new(link.clone()),
 			thread_facts: ThreadFacts::new(),
+			ci_watch: CiWatch::default(),
 			journal: Journal::default(),
 			inventory: Inventory::default(),
 			doors: Doors::default(),

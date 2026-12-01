@@ -24,9 +24,7 @@ use crate::frontier::server::change_surface;
 use crate::frontier::server::checks::{CheckRun, CheckSpec, How, gate_reply, short_tree};
 use crate::frontier::server::context::{Calls, Link, ServiceContext};
 use crate::frontier::server::journal::About;
-use crate::frontier::server::mise::{
-	Found, Mise, mise_env, mise_task_among, mise_tasks_among, skipped_said, trust_copies,
-};
+use crate::frontier::server::mise::{Found, Mise, mise_env, mise_task_among, skipped_said, trust_copies};
 use crate::frontier::server::report::{ReportedTest, report_line};
 use crate::frontier::server::review_notes::{NoteCounts, ReviewNotes, head_of, review_file};
 use crate::frontier::server::review_prompt::{ReviewContext, review_prompt};
@@ -38,7 +36,7 @@ use crate::frontier::server::thread::{
 	Phase, ReviewResult, ReviewRunning, Thread, ThreadRef, ThreadReview, set_phase, show, subject,
 };
 use crate::frontier::server::thread_brief::{BriefExtras, refresh as refresh_brief};
-use crate::frontier::server::thread_facts::{CheckFact, review_facts, start_facts};
+use crate::frontier::server::thread_facts::{CheckFact, review_facts};
 use crate::frontier::server::wording::{HANDOFF_FOCUS, idle_check_text, quoted, review_said, tests_said};
 use crate::frontier::server::worktrees::git_out;
 use crate::shared::clock::now_ms;
@@ -1084,20 +1082,6 @@ impl ReviewFlow {
 		let range = format!("{trunk}...HEAD");
 		let named = git_out(&t.path, &["diff", "--name-only", &range]).await.ok().flatten().unwrap_or_default();
 		named.lines().filter(|line| !line.is_empty()).map(str::to_owned).collect()
-	}
-
-	/// What a new thread's brief carries (0685): computed by code, so the thread doesn't spend turns on it.
-	pub async fn start_facts(&self, thread: &ThreadRef) -> String {
-		let c = self.link.ctx();
-		let t = thread.get();
-		let mise = mise_of(&c);
-		let env = c.panes.check_env();
-		if !matches!(mise, Mise::Absent) {
-			trust_copies(&t.project.id, &t.project.main_path, &t.path, Some(&env), mise).await;
-		}
-		let tasks = mise_tasks_among(&t.project.id, &t.path, &["quick", "verify", "test"], Some(&env), mise).await;
-		let trunk = c.places.trunk(&t.project).await.ok().flatten();
-		start_facts(&t.path, trunk.as_deref(), &t.branch, &tasks).await
 	}
 
 	/// What a review prompt carries (0685): the range's commits and files and each check's exit on the tree.

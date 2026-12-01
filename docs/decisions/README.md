@@ -583,7 +583,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0574](0574-task-benchmark-grades-what-the-agent-broke.md) | The task benchmark grades what the agent broke, has limits, and holds its conditions | benchmark | v1 | program | 2026-11-09 |  |
 | [0575](0575-follow-up-drops-f-keepalive.md) | The follow-up drops f-keepalive; A6's layer builds its code index before the trial's clock | benchmark | v1 | program | 2026-11-09 | 0586 |
 | [0576](0576-live-benchmarks-on-the-harness-os-build.md) | The live benchmarks on the harness-OS build | benchmark | v1 | program | 2026-11-09 | 0585 |
-| [0577](0577-thread-prompts-and-tool-time-limits.md) | Thread prompts and the tools' time limits | product | v1 | program | 2026-11-09 | 0662 |
+| [0577](0577-thread-prompts-and-tool-time-limits.md) | Thread prompts and the tools' time limits | product | v1 | program | 2026-11-09 | 0662, 0734 |
 | [0578](0578-allow-popup-and-local-api.md) | The Allow popup and the service's local API | product, security | v1 | program | 2026-11-09 | 0699 |
 | [0579](0579-install-folder-is-jocastas-alone.md) | The install folder is Jocasta's alone | product | v1 | program | 2026-11-09 |  |
 | [0580](0580-guard-covers-more-shapes.md) | The guard covers more shapes, and done_when goes through it | product, security | v1 | program | 2026-11-09 | 0613, 0701 |
@@ -690,7 +690,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0682](0682-validation-environment-mise-tasks.md) | Validation environment: the project's own mise tasks | process | v1 | lightweight program | 2026-11-24 |  |
 | [0683](0683-own-shell-on-alacritty-terminal.md) | Own shell on `alacritty_terminal`, gated by a spike | product | v1 | lightweight program | 2026-11-24 | 0702, 0717 |
 | [0684](0684-harness-contract-and-omp2-preparation.md) | Harness contract: omp's own screen, capabilities, no adapter layer | product | v1 | lightweight program | 2026-11-24 |  |
-| [0685](0685-stage-setting-facts-and-precheck.md) | Stage setting: a facts block by code and the full check ahead of time | product | v1 | lightweight program | 2026-11-24 |  |
+| [0685](0685-stage-setting-facts-and-precheck.md) | Stage setting: a facts block by code and the full check ahead of time | product | v1 | lightweight program | 2026-11-24 | 0734 |
 | [0686](0686-circuit-breakers.md) | Circuit breakers: loop cap, cost cap, pressure sleep, stop-all | product | v1 | lightweight program | 2026-11-24 |  |
 | [0687](0687-thread-dependencies-and-running-limit.md) | Thread dependencies (`after`) and a running limit of 4 | product | v1 | lightweight program | 2026-11-24 |  |
 | [0688](0688-the-journal.md) | The journal: one append-only file of events | product | v1 | lightweight program | 2026-11-24 |  |
@@ -737,4 +737,5 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0729](0729-the-network-log.md) | The network log: a proxy per pane and the hosts it reached | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 |  |
 | [0730](0730-the-fence.md) | The fence: a thread's pane in a sandbox with one way out | product, security, dependency | v1 | 0.3 program, part one | 2026-12-01 |  |
 | [0733](0733-review-rules.md) | Review rules: a project's own, read from trunk | product, file format | v1 | 0.3 program, part two | 2026-12-01 |  |
+| [0734](0734-a-thread-starts-ready.md) | A thread starts ready: setup, the project card and delivered CI results | product, seam | v1 | 0.3 program, part two | 2026-12-01 |  |
 | [0736](0736-instruments.md) | Instruments: friction, seam contracts and shots | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
