@@ -12,20 +12,20 @@ use serde_json::Value;
 
 use crate::frontier::brief::model::{RanProof, WorksRow, WorksState};
 use crate::frontier::brief::store::{brief_dir, valid_id};
-use crate::frontier::server::allow::{AskError, Confirmation};
 use crate::frontier::server::cleanroom::{self, Check, NO_TASK_SAID, tail};
-use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::mise::{Found, mise_env, mise_task_among};
 use crate::frontier::server::pr_review::{self, PrTarget};
 use crate::frontier::server::review_flow::mise_of;
 use crate::frontier::server::review_notes::{ReviewNotes, head_of, review_file};
 use crate::frontier::server::steps::{self, Place, Step};
-use crate::frontier::server::thread::{Thread, ThreadRef};
 use crate::frontier::server::thread_brief::{self, BriefExtras};
-use crate::frontier::server::thread_start::guard_said;
 use crate::frontier::server::wording::Door;
+use crate::kernel::allow::{AskError, Confirmation};
+use crate::kernel::context::ServiceContext;
+use crate::kernel::guard::Verdict;
+use crate::kernel::thread::{Thread, ThreadRef};
+use crate::kernel::thread_start::guard_said;
 use crate::shared::errors::{Error, Result};
-use crate::shared::guard::Verdict;
 use crate::shared::projects::Project;
 use crate::shared::projects_file::{read_projects_file, set_pr_run};
 

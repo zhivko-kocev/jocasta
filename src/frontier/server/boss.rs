@@ -13,8 +13,10 @@ use std::sync::{Mutex, MutexGuard};
 
 use serde_json::{Map, Value};
 
-use super::surface::{AgentState, Env, PaneInfo, RespawnOptions, Surface, SurfaceSnapshot, TabSpec, WorkspaceInfo};
-use crate::shared::bridge_wire::BRIDGE_EXTENSION;
+use crate::kernel::bridge_wire::BRIDGE_EXTENSION;
+use crate::kernel::surface::{
+	AgentState, Env, PaneInfo, RespawnOptions, Surface, SurfaceSnapshot, TabSpec, WorkspaceInfo,
+};
 use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::{read_json_object, same_token, write_atomically};
 use crate::shared::install::shipped_config_dir;

@@ -13,9 +13,9 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
+use crate::kernel::process::{RunOptions, RunResult, run_program_sync};
 use crate::shared::log::{LogLevel, log};
 use crate::shared::paths::config_dir;
-use crate::shared::process::{RunOptions, RunResult, run_program_sync};
 
 /// The device file's name in Jocasta's config folder.
 pub const PLATFORM_FILE: &str = "platform.json";

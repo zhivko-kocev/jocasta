@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use super::*;
-use crate::shared::bridge_wire::{MAX_LINE, VERSION, connect, line_of};
-use crate::shared::line_rpc::LineReader;
+use crate::kernel::bridge_wire::{MAX_LINE, VERSION, connect, line_of};
+use crate::kernel::line_rpc::LineReader;
 use crate::shared::testing::temp_dir;
 use tokio::io::AsyncWriteExt;
 

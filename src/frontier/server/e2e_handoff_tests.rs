@@ -9,7 +9,6 @@ use futures_util::FutureExt;
 use serde_json::{Value, json};
 
 use crate::frontier::protocol::ServerMessage;
-use crate::frontier::server::bridge::{PaneAgent, PaneEvent};
 use crate::frontier::server::helpers::{
 	BRIEF, Msg, Page, README_THREAD_ENV, TEST_BOSS_KEY, TestServer, ThreadOptions, boss_pane, bridge_flags, call,
 	commit_in, demo_project, guard, handoff_entry, keyed, pane_reports, project_keyed, review, session_file, sh,
@@ -18,10 +17,11 @@ use crate::frontier::server::helpers::{
 use crate::frontier::server::overlay::overlay_file;
 use crate::frontier::server::server::ServerOptions;
 use crate::frontier::server::status::Busy;
-use crate::frontier::server::surface::fake_surface::FakeSurface;
-use crate::frontier::server::surface::{AgentState, Env};
-use crate::frontier::server::tools::ToolReply;
 use crate::frontier::server::wording::HANDOFF_PROMPT;
+use crate::kernel::bridge::{PaneAgent, PaneEvent};
+use crate::kernel::surface::fake_surface::FakeSurface;
+use crate::kernel::surface::{AgentState, Env};
+use crate::kernel::tools::ToolReply;
 use crate::shared::clock::testing::stand_still_at;
 use crate::shared::log::logs_dir;
 use crate::shared::pathkey::path_key;

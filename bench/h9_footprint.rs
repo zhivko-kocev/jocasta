@@ -31,10 +31,10 @@ use crate::lib::args::{ArgSpec, BenchArgs, BenchUsageError, flag, list_flag, par
 use crate::lib::output::{append_row, claim_rows, conditions, print_plan, program_sha256, tool_version, write_json};
 use crate::lib::sandbox::{machine_name, require_vm};
 use crate::lib::temp::mkdtemp;
+use jocasta::kernel::process::{RunOptions, on_path, run_program_sync};
 use jocasta::shared::env;
 use jocasta::shared::errors::{Error, Result};
 use jocasta::shared::fsx::{normalize, remove_tree};
-use jocasta::shared::process::{RunOptions, on_path, run_program_sync};
 
 /// What a snapshot holds: file paths with size, and registry lines `key\value=data`, each in the order it was found.
 #[derive(Debug, Clone, Default)]

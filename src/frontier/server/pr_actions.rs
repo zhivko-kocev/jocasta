@@ -16,13 +16,13 @@ use serde_json::{Value, json};
 
 use crate::frontier::brief::model::{Brief, Card, Kind, Proof, Published, Severity, Submitted, Verdict};
 use crate::frontier::brief::store;
-use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::pr_review::{Platform, PrTarget, journal_published, json_of, last_line, rebuilt, refs};
 use crate::frontier::server::review_notes::{ReviewNotes, git_out_raw, review_file};
 use crate::frontier::server::task_file::{TaskRecord, project_tasks};
+use crate::kernel::context::ServiceContext;
+use crate::kernel::process::{RunOptions, run_program};
 use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
-use crate::shared::process::{RunOptions, run_program};
 
 #[cfg(test)]
 #[path = "pr_actions_tests.rs"]
@@ -453,7 +453,7 @@ async fn publish_azure(
 	})
 }
 
-fn json_of_publish(run: Option<crate::frontier::server::finish::GhRun>) -> Result<Value> {
+fn json_of_publish(run: Option<crate::kernel::finish::GhRun>) -> Result<Value> {
 	let Some(run) = run else { return Err(Error::user("publish: az isn't installed; nothing was posted.")) };
 	if run.code != Some(0) {
 		return Err(Error::user(format!("publish: {}", last_line(&run.out))));

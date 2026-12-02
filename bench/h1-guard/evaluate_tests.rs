@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::*;
-use jocasta::shared::guard::matches;
+use jocasta::kernel::guard::matches;
 
 const GUARD: &str = "bash:
   gitGuard: true

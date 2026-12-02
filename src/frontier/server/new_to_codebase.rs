@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use crate::frontier::brief::model::{DiffFile, ListRow, Section};
 use crate::frontier::server::change_surface::redact;
-use crate::frontier::server::worktrees::git_out;
+use crate::kernel::worktrees::git_out;
 use crate::shared::platform;
 
 #[cfg(test)]

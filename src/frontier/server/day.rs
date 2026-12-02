@@ -26,6 +26,7 @@ use crate::frontier::protocol::{
 	ToastPriority, ToastReason, Weather,
 };
 use crate::frontier::server::worklog::{GitPlaces, WorklogSession, worklog_path, write_worklog};
+use crate::kernel::process::AbortSignal;
 use crate::shared::credentials::{calendar_secret, gmail_secret, jira_secret};
 use crate::shared::day::{day_start, local_day};
 use crate::shared::errors::{Error, Result};
@@ -44,7 +45,6 @@ use crate::shared::pollers::settings::{
 };
 use crate::shared::pollers::settings::{PollerSettings, read_poller};
 use crate::shared::pollers::weather::Place;
-use crate::shared::process::AbortSignal;
 use crate::shared::projects::Project;
 use crate::shared::schedules::{Schedule, ScheduleState, read_schedules};
 use crate::shared::schema::open_me_db;

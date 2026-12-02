@@ -14,13 +14,13 @@ use serde_json::{Map, Value};
 
 use crate::frontier::brief::layout::lay_out_system;
 use crate::frontier::brief::model::{Anchor, Mark, Section, SystemEdge, SystemNode, SystemRow};
-use crate::frontier::server::bridge::Deliver;
-use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::review_notes::{ReviewNotes, around, git_out_raw, head_of, reads, review_file};
 use crate::frontier::server::steps::step_of;
-use crate::frontier::server::thread::{Thread, ThreadRef};
 use crate::frontier::server::works::prove;
-use crate::frontier::server::worktrees::git_out;
+use crate::kernel::bridge::Deliver;
+use crate::kernel::context::ServiceContext;
+use crate::kernel::thread::{Thread, ThreadRef};
+use crate::kernel::worktrees::git_out;
 use crate::shared::errors::{Error, Result};
 
 #[cfg(test)]

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The kernel folder (0740):** the kernel's 43 modules (`tests/kernel-modules.txt`) moved, with their tests, from `src/frontier/server/` and `src/shared/` into `src/kernel/` (`crate::kernel`), with no change of behaviour; `kernel_imports` now holds every `use` of `crate::frontier` and the pollers by a kernel module to `tests/kernel-imports.txt`, and `kernel_lines` holds the kernel under the ceiling in `tests/kernel-lines.txt` (21,441 lines).
+
 ## 0.3.0 (2026-12-02)
 
 0.3.0 makes Jocasta a kernel for agents (0722): a thread is scheduled, kept apart, fenced, limited, billed and logged, its work leaves only through the doors on a passing check, and every seam it offers is written down in `docs/abi.md` under contract tests. Around that kernel the human stays at the bench: `HUMAN.md`, the decisions that are his, reserved work, taking the wheel and the craft pages. Linux is the machine of record (the fence, the scopes and frozen threads are Linux only); this release was last checked with omp 19.4.1.

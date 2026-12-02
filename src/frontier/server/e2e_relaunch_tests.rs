@@ -15,13 +15,13 @@ use crate::frontier::server::helpers::{
 };
 use crate::frontier::server::helpers_procs::{Hooked, with_server_on};
 use crate::frontier::server::server::ServerOptions;
-use crate::frontier::server::surface::fake_surface::FakeSurface;
-use crate::frontier::server::surface::{AgentState, Surface};
-use crate::frontier::server::tools::ToolReply;
+use crate::kernel::proctree::tests::{settles, sleeper_tree};
+use crate::kernel::proctree::{pid_alive, processes_in};
+use crate::kernel::surface::fake_surface::FakeSurface;
+use crate::kernel::surface::{AgentState, Surface};
+use crate::kernel::tools::ToolReply;
 use crate::shared::paths::data_dir;
 use crate::shared::poll::wait_for;
-use crate::shared::proctree::tests::{settles, sleeper_tree};
-use crate::shared::proctree::{pid_alive, processes_in};
 use crate::shared::testing::temp_jocasta;
 
 /// A thread pane's omp end waited for briefly, and its leftovers looked for again soon (0490): the sleepers never exit.

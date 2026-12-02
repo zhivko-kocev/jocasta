@@ -13,9 +13,9 @@ use crate::frontier::brief::morning::{self, MorningInput};
 use crate::frontier::brief::store;
 use crate::frontier::protocol::{BriefLink, PrCi, ThreadState, Today};
 use crate::frontier::server::closing;
-use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::day::local;
 use crate::frontier::server::task_file::project_tasks;
+use crate::kernel::context::ServiceContext;
 use crate::shared::errors::{Error, Result};
 
 /// The morning brief is built from this hour (local) on.

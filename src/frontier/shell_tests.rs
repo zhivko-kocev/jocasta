@@ -556,7 +556,7 @@ fn terminal_shots() {
 		pinned: id == "p1",
 		front,
 	};
-	use crate::frontier::server::surface::AgentState::{Blocked, Done, Idle, Working};
+	use crate::kernel::surface::AgentState::{Blocked, Done, Idle, Working};
 	let rows = [
 		row("p1", "Jocasta", Working, "working", true),
 		row("p2", "acme-api/Export v2", Blocked, "Allow merge?", false),

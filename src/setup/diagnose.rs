@@ -10,13 +10,13 @@ use std::path::{Path, PathBuf};
 
 use futures_util::future::BoxFuture;
 
-use crate::frontier::server::inventory::diagnose_line;
 use crate::frontier::server::launch::ServiceState;
 use crate::frontier::server::phone::{PhoneMode, mode_of, read_topics};
+use crate::kernel::inventory::diagnose_line;
+use crate::kernel::service_file::ServiceFile;
 use crate::setup::setup::SetupCheck;
 use crate::shared::errors::Result;
 use crate::shared::log::{LOG_DAYS, LOG_FILE};
-use crate::shared::service_file::ServiceFile;
 use crate::shared::settings::{NtfySettings, read_ntfy};
 
 /// Lines of Jocasta's log `recent.log` holds.

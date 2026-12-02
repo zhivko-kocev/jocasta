@@ -24,11 +24,11 @@ use super::variants::{Harness, Variant, load_variants};
 use crate::lib::args::REPO_ROOT;
 use crate::lib::launch::{BenchTool, tool_command_with};
 use crate::lib::output::iso_now;
+use jocasta::kernel::process::on_path;
 use jocasta::shared::env;
 use jocasta::shared::errors::{Error, Result};
 use jocasta::shared::fsx::normalize;
 use jocasta::shared::paths::{config_dir, data_dir};
-use jocasta::shared::process::on_path;
 
 /// The eval scripts' error line: a refusal is `jocasta: <message>` with its code; any other error prints its message
 /// and exits 1 (the TypeScript's uncaught error printed Bun's stack trace).

@@ -5,10 +5,10 @@
 
 use serde_json::Value;
 
-use crate::frontier::server::allow::Confirmation;
 use crate::frontier::server::day::parse_when;
-use crate::frontier::server::tools::{Args, Lesson, Tools};
 use crate::frontier::server::wording::{Door, asker};
+use crate::kernel::allow::Confirmation;
+use crate::kernel::tools::{Args, Lesson, Tools};
 use crate::shared::errors::{Error, Result};
 
 impl Tools {

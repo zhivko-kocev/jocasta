@@ -19,17 +19,11 @@ use tokio::sync::Notify;
 use tokio::task::AbortHandle;
 
 use crate::frontier::protocol::{ServerMessage, ThreadState, ToastLevel, ToastPriority, ToastReason};
-use crate::frontier::server::bridge::Deliver;
 use crate::frontier::server::change_surface;
-use crate::frontier::server::checks::{CheckRun, CheckSpec, How, gate_reply, short_tree};
-use crate::frontier::server::context::{Calls, Link, ServiceContext};
-use crate::frontier::server::contract;
 use crate::frontier::server::decisions::{self, decides_dependencies, deps_refusal};
 use crate::frontier::server::human_file;
-use crate::frontier::server::journal::{About, WaitedFor};
 use crate::frontier::server::mise::{Found, Mise, mise_env, mise_task_among, skipped_said, trust_copies};
 use crate::frontier::server::mutants;
-use crate::frontier::server::pending::ThreadKind;
 use crate::frontier::server::report::{ReportedTest, report_line};
 use crate::frontier::server::review_notes::{NoteCounts, ReviewNotes, head_of, review_file};
 use crate::frontier::server::review_prompt::{ReviewContext, review_prompt};
@@ -37,19 +31,25 @@ use crate::frontier::server::review_proof::{ReviewProof, proof_said, review_proo
 use crate::frontier::server::review_rules::section_for;
 use crate::frontier::server::sessions::{SessionStats, TestsResult, check_exits, checked_tests};
 use crate::frontier::server::task_file::{CheckExit, TaskReview, task_dir};
-use crate::frontier::server::thread::{
-	Phase, ReviewResult, ReviewRunning, Thread, ThreadRef, ThreadReview, set_phase, show, subject,
-};
 use crate::frontier::server::thread_brief::{BriefExtras, refresh as refresh_brief};
 use crate::frontier::server::thread_facts::{CheckFact, review_facts};
 use crate::frontier::server::wording::{HANDOFF_FOCUS, idle_check_text, quoted, review_said, tests_said};
-use crate::frontier::server::worktrees::git_out;
+use crate::kernel::bridge::Deliver;
+use crate::kernel::checks::{CheckRun, CheckSpec, How, gate_reply, short_tree};
+use crate::kernel::context::{Calls, Link, ServiceContext};
+use crate::kernel::contract;
+use crate::kernel::journal::{About, WaitedFor};
+use crate::kernel::pending::ThreadKind;
+use crate::kernel::thread::{
+	Phase, ReviewResult, ReviewRunning, Thread, ThreadRef, ThreadReview, set_phase, show, subject,
+};
+use crate::kernel::worktrees::git_out;
 use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
 use crate::shared::log::{LogLevel, log};
 /// How long a pane's turn-end check request waits for its check (0617), under the extension's own limit.
 const PANE_CHECK_WAIT_MS: i64 = 20_000;
-use crate::shared::process::{AbortSignal, aborted as abort_reason};
+use crate::kernel::process::{AbortSignal, aborted as abort_reason};
 
 /// A project pane's check, started and shared: whoever awaits it gets its text; it runs on whether anyone waits.
 type Checking = Shared<BoxFuture<'static, String>>;

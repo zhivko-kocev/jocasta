@@ -7,11 +7,11 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
-use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::task_file::task_dir;
-use crate::frontier::server::thread::Thread;
-use crate::frontier::server::turns::parse_numstat;
-use crate::frontier::server::worktrees::git_out;
+use crate::kernel::context::ServiceContext;
+use crate::kernel::thread::Thread;
+use crate::kernel::turns::parse_numstat;
+use crate::kernel::worktrees::git_out;
 use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::{read_json_object, write_atomically};
 

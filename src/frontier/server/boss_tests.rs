@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Value, json};
 
 use super::*;
-use crate::frontier::server::surface::fake_surface::FakeSurface;
+use crate::kernel::surface::fake_surface::FakeSurface;
 use crate::shared::testing::temp_jocasta;
 use crate::shared::yaml::parse_value;
 

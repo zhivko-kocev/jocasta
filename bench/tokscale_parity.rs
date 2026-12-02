@@ -30,11 +30,11 @@ use crate::lib::ledger::{bench_pricing, read_trial_sessions};
 use crate::lib::output::{conditions, print_plan, write_json, write_rows};
 use crate::lib::prices::load_price_table;
 use crate::lib::temp::mkdtemp;
+use jocasta::kernel::ledger::{LedgerHarness, SessionRecord};
+use jocasta::kernel::process::{RunOptions, on_path, run_program_sync};
 use jocasta::shared::env;
 use jocasta::shared::errors::{Error, Result};
 use jocasta::shared::fsx::remove_tree;
-use jocasta::shared::ledger::{LedgerHarness, SessionRecord};
-use jocasta::shared::process::{RunOptions, on_path, run_program_sync};
 
 pub const TOKSCALE_VERSION: &str = "4.21.0";
 /// Where the check finds tokscale on his PC (0657): npm's package carries the Windows binary.

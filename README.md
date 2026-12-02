@@ -20,17 +20,17 @@ It is built on [omp](https://github.com/can1357/oh-my-pi) (oh-my-pi, the coding 
 
 ## What it is
 
-Jocasta is to agents what a kernel is to processes: it schedules them, gives each its own space, decides what each may do, limits and accounts for it, and offers one stable interface. Each duty below has its own measurement (record 0738); the paths are under `src/frontier/server/` unless named.
+Jocasta is to agents what a kernel is to processes: it schedules them, gives each its own space, decides what each may do, limits and accounts for it, and offers one stable interface. Each duty below has its own measurement (record 0738); the paths are under `src/kernel/` unless named.
 
 | Duty | A kernel gives processes | Jocasta gives agents | Where it lives |
 |---|---|---|---|
-| Lock a bad process in | namespaces | the fence (Linux, bubblewrap): only the worktree writable, no network but the allowlist, no logins inside; each thread's class | `fences.rs`, `egress_fence.rs`, `broker.rs`, `src/shared/fence.rs` |
-| Keep processes apart | an address space | a worktree and branch per thread, its own memory scope | `worktrees.rs`, `src/shared/fence.rs` |
+| Lock a bad process in | namespaces | the fence (Linux, bubblewrap): only the worktree writable, no network but the allowlist, no logins inside; each thread's class | `fences.rs`, `egress_fence.rs`, `broker.rs`, `fence.rs` |
+| Keep processes apart | an address space | a worktree and branch per thread, its own memory scope | `worktrees.rs`, `fence.rs` |
 | Schedule | a scheduler | the queue, the running limit, `after`, quota and budget holds, the merge train | `pending.rs`, `thread_start.rs`, `train.rs` |
 | Stop and restart | signals | abort, sleep, freeze, wake, pause, stop all; threads resume after a restart | `sleep.rs`, `thread_lifecycle.rs`, `wheel.rs` |
-| Limits and the bill | limits and accounting | cost cap, loop cap, wall time, day and project budgets, memory scope, the ledger | `cost_cap.rs`, `src/shared/ledger.rs` |
-| Decide "done" | permissions | Allow, the checks and the doors: no push, merge or PR without a passing check on its exact tree; the proof card | `doors.rs`, `checks.rs`, `push_gate.rs`, `allow.rs`, `change_surface.rs` |
-| A written interface | system calls and a stable ABI | the bridge's tools, a command-line word for each, `docs/abi.md` under contract tests | `bridge.rs`, `tool_specs.rs`, `src/shared/bridge_wire.rs`, `tests/seams.rs` |
+| Limits and the bill | limits and accounting | cost cap, loop cap, wall time, day and project budgets, memory scope, the ledger | `cost_cap.rs`, `ledger.rs` |
+| Decide "done" | permissions | Allow, the checks and the doors: no push, merge or PR without a passing check on its exact tree; the proof card | `doors.rs`, `checks.rs`, `push_gate.rs`, `allow.rs`, `src/frontier/server/change_surface.rs` |
+| A written interface | system calls and a stable ABI | the bridge's tools, a command-line word for each, `docs/abi.md` under contract tests | `bridge.rs`, `tool_specs.rs`, `bridge_wire.rs`, `tests/seams.rs` |
 | Stay small | a small kernel | one binary, a footprint budget per OS | `bench/footprint-budget.<os>.json` |
 | The log | `/proc` and the log | `status --json`, the board, the journal, `jocasta why`, `jocasta log` | `journal.rs`, `why.rs` |
 | Help, not hurt | | measured: the agent with Jocasta against the agent alone on 30 tasks | `evals/` |

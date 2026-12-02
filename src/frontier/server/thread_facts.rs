@@ -13,10 +13,10 @@ use std::time::UNIX_EPOCH;
 use serde_json::Value;
 
 use crate::frontier::protocol::{PrCi, PrFacts, ThreadDiff};
-use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::project_card;
 use crate::frontier::server::task_file::CheckExit;
-use crate::frontier::server::worktrees::git_out;
+use crate::kernel::context::ServiceContext;
+use crate::kernel::worktrees::git_out;
 use crate::shared::log::{LogLevel, log};
 
 const MINUTE: i64 = 60_000;

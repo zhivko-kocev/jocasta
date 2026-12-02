@@ -285,11 +285,11 @@ mod tests {
 	use serde_json::{Value, json};
 
 	use super::*;
+	use crate::kernel::process::AbortSignal;
 	use crate::shared::errors::Error;
 	use crate::shared::events::queue::EventQueue;
 	use crate::shared::pollers::cli::tests::fake_run;
 	use crate::shared::pollers::cli::{RunCli, RunFuture};
-	use crate::shared::process::AbortSignal;
 	use crate::shared::schema::open_catalog;
 	use crate::shared::testing::temp_jocasta;
 

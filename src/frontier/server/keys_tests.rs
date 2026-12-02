@@ -2,11 +2,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::frontier::server::context::{TestContext, test_context};
-use crate::frontier::server::surface::PaneInfo;
-use crate::frontier::server::thread::Thread;
 use crate::frontier::server::wording::Overlap;
-use crate::shared::git::git;
+use crate::kernel::context::{TestContext, test_context};
+use crate::kernel::git::git;
+use crate::kernel::surface::PaneInfo;
+use crate::kernel::thread::Thread;
 use crate::shared::pathkey::real_path;
 use crate::shared::paths::projects_file;
 use crate::shared::projects::Project;
@@ -147,7 +147,7 @@ async fn finishable_names_the_thread_and_its_branch_through_the_finisher() {
 
 #[test]
 fn the_finish_detail_counts_commits_and_adds_a_failed_review_and_open_overlaps() {
-	let found = |ahead, failed: Option<&str>, overlaps| crate::frontier::server::finish::Finishable {
+	let found = |ahead, failed: Option<&str>, overlaps| crate::kernel::finish::Finishable {
 		name: "demo/Readme line".to_owned(),
 		trunk: "main".to_owned(),
 		ahead,
@@ -195,7 +195,7 @@ async fn review_world() -> Review {
 	sh(&main, &["worktree", "add", "-q", "-b", "feature/x", &path.display().to_string()]);
 	let mut thread = Thread::new("1-1", "w-1", project("demo", &main), "Readme line", "feature/x");
 	thread.path.clone_from(&path);
-	let thread = crate::frontier::server::context::Shared::new(thread);
+	let thread = crate::kernel::context::Shared::new(thread);
 	t.ctx.threads.add(thread.clone());
 	Review { t, main, path, thread, _dir: dir }
 }
@@ -321,7 +321,7 @@ async fn the_new_thread_form_of_a_thread_of_a_project_not_in_the_list_falls_back
 	let (_, client) = projects_world(&t, &dir).await;
 	let mut thread = Thread::new("2-1", "w-2", project("gone", &client), "Old", "feature/old");
 	thread.path.clone_from(&client);
-	t.ctx.threads.add(crate::frontier::server::context::Shared::new(thread));
+	t.ctx.threads.add(crate::kernel::context::Shared::new(thread));
 	assert_eq!(keys(&t).new_thread_form(Some("2-1")).await.unwrap().project, "client-a");
 }
 
@@ -352,9 +352,7 @@ async fn stop_all_aborts_every_connected_pane_the_boss_included_and_journals_it_
 	for pane in ["boss-1", "1-1", "1-2"] {
 		t.ctx
 			.bridge
-			.record(|recording| {
-				recording.agents.insert(pane.to_owned(), crate::frontier::server::bridge::PaneAgent::default())
-			})
+			.record(|recording| recording.agents.insert(pane.to_owned(), crate::kernel::bridge::PaneAgent::default()))
 			.expect("a recording bridge");
 	}
 	assert_eq!(keys(&t).stop_all().await.unwrap(), "stopped 3 turns");

@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::shared::git::git;
+use crate::kernel::git::git;
 use crate::shared::testing::temp_jocasta;
 
 /// Runs git in `dir` with a throwaway identity; fails the test on a non-zero exit.

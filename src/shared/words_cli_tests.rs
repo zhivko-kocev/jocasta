@@ -4,8 +4,8 @@ use std::io::Write;
 use serde_json::json;
 
 use super::*;
-use crate::frontier::server::bridge::Role;
-use crate::frontier::server::tool_specs::tools_for;
+use crate::kernel::bridge::Role;
+use crate::kernel::tool_specs::tools_for;
 use crate::shared::route::{Route, route};
 use crate::shared::testing::temp_dir;
 use crate::shared::thread_cli::{CliWord, cli_request};

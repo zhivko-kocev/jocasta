@@ -12,11 +12,15 @@ use futures_util::future::BoxFuture;
 use tokio::io::{AsyncBufReadExt, BufReader};
 
 use crate::frontier::client::ask_push;
-use crate::frontier::server::egress::proxy_env;
 use crate::frontier::server::embedded::run_embedded;
-use crate::frontier::server::journal::JOURNAL_FILE;
 use crate::frontier::server::launch::{service_health, service_state};
-use crate::frontier::server::pane_launch::pane_omp_program;
+use crate::kernel::egress::proxy_env;
+use crate::kernel::git::git;
+use crate::kernel::journal::JOURNAL_FILE;
+use crate::kernel::pane_launch::pane_omp_program;
+use crate::kernel::process::{RunOptions, on_path, run_program, run_program_sync};
+use crate::kernel::push_hook::{PushHookDeps, PushReply, PushRequest, run_push_hook};
+use crate::kernel::service_file::{read_service_file, running_service};
 use crate::setup::diagnose::{DiagnoseDeps, ServiceInfo, run_diagnose};
 use crate::setup::setup::{
 	Asking, RunOutput, RunProgram, SetupDeps, SetupIo, default_calendar_store, default_secret_store,
@@ -29,15 +33,11 @@ use crate::setup::uninstall::{
 use crate::shared::credentials::{delete_credential, read_credential, take_calendar_env, take_source_envs};
 use crate::shared::env;
 use crate::shared::errors::{Error, Result};
-use crate::shared::git::git;
 use crate::shared::install::{install_dir, self_command, shipped_config_dir};
 use crate::shared::log::logs_dir;
 use crate::shared::paths::{config_dir, data_dir};
-use crate::shared::process::{RunOptions, on_path, run_program, run_program_sync};
 use crate::shared::project_cli::project_command;
-use crate::shared::push_hook::{PushHookDeps, PushReply, PushRequest, run_push_hook};
 use crate::shared::route::{Route, route};
-use crate::shared::service_file::{read_service_file, running_service};
 use crate::shared::surface::{SurfaceDeps, after_surface, before_surface, last_logged_error};
 use crate::shared::thread_cli::{CliDeps, CliWord, cli_request, run_cli_command, run_status_json};
 use crate::shared::words_cli::run_log;
@@ -188,10 +188,10 @@ async fn run_uninstall_route() -> Result<i32> {
 
 /// `jocasta diagnose`'s freeze line (0743): whether this machine can freeze a thread, and `threads.idle`.
 fn freeze_diagnose_line() -> String {
-	use crate::shared::fence::{freeze_line, freeze_missing, freeze_possible};
+	use crate::kernel::fence::{freeze_line, freeze_missing, freeze_possible};
 	let possible = freeze_possible(
 		freeze_missing(),
-		std::path::Path::new(crate::frontier::server::fences::CGROUP_ROOT),
+		std::path::Path::new(crate::kernel::fences::CGROUP_ROOT),
 		std::path::Path::new("/proc"),
 	);
 	freeze_line(&possible, crate::shared::settings::read_thread_idle().as_str())
@@ -212,7 +212,7 @@ async fn run_diagnose_route() -> Result<i32> {
 		run_omp: Box::new(|command, dir| Box::pin(open_diagnose(command, dir))),
 		setup_check: Box::new(|| Box::pin(setup_check())),
 		now: None,
-		fence: Some(crate::shared::fence::probe().line()),
+		fence: Some(crate::kernel::fence::probe().line()),
 		platform: Some(crate::shared::platform::diagnose_line()),
 		freeze: Some(freeze_diagnose_line()),
 	};
@@ -228,7 +228,7 @@ async fn open_diagnose(command: Vec<String>, dir: PathBuf) -> Result<i32> {
 			"command": "diagnose tab",
 			"args": { "command": command, "cwd": dir.display().to_string() },
 		});
-		let answer = match crate::shared::bridge_wire::CliPeer::open(service.port, &service.token).await {
+		let answer = match crate::kernel::bridge_wire::CliPeer::open(service.port, &service.token).await {
 			Ok(mut peer) => peer.request(message).await,
 			Err(error) => Err(error),
 		};
@@ -378,7 +378,7 @@ async fn run_route(target: Route, calendar_env: Option<String>) -> Result<i32> {
 		Route::Worktree { args } => run_service_cli(CliWord::Worktree, &args).await,
 		Route::PushHook { args } => run_push_hook_route(&args).await,
 		Route::FenceBridge { args } => {
-			Ok(crate::shared::fence_bridge::run_fence_bridge(&args, proxy_env(crate::shared::fence::BRIDGE_PORT)).await)
+			Ok(crate::kernel::fence_bridge::run_fence_bridge(&args, proxy_env(crate::kernel::fence::BRIDGE_PORT)).await)
 		}
 		Route::Setup { refresh, yes } => {
 			run_setup_route(refresh, if yes { Asking::Never } else { Asking::Ask }, calendar_env).await

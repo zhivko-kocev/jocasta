@@ -20,8 +20,8 @@ use super::stand_in::{exe, launcher};
 use super::tasks_tests::write_files;
 use super::variants::{Harness, Variant, default_variant};
 use crate::lib::git::git;
+use jocasta::kernel::proctree::pid_alive;
 use jocasta::shared::jsonl::read_jsonl_file;
-use jocasta::shared::proctree::pid_alive;
 use jocasta::shared::testing::{TempJocasta, temp_dir, temp_jocasta};
 
 /// A fresh folder under the test sandbox, left for the sandbox to remove with the process.

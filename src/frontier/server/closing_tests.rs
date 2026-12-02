@@ -71,7 +71,7 @@ async fn past_closing_time_the_boss_hears_it_once_and_each_open_thread_gets_the_
 				.count()
 		};
 		// A normal line waits for the boss to be idle.
-		ctx.events.boss_changed(crate::frontier::server::surface::AgentState::Idle).await;
+		ctx.events.boss_changed(crate::kernel::surface::AgentState::Idle).await;
 		until(|| told() == 1).await;
 		assert_eq!(told(), 1, "once a day");
 	})

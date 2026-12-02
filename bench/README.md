@@ -20,7 +20,7 @@ runs, how often and what is measured is fixed there, as amended for the harness-
   fetched once and committed in `prices/` with `prices/source.json` (its URL at commit `8fb9f2f0…759d` of
   2026-11-11, fetched 2026-11-18, and its SHA-256, which `lib/prices.rs` checks on every load). Cache read and cache
   write are priced apart, a 1-hour cache write at its own rate. The ledger (`lib/ledger.rs` on the product's
-  `src/shared/ledger.rs`, which owns the rows, waste and peak) reads omp's session files,
+  `src/kernel/ledger.rs`, which owns the rows, waste and peak) reads omp's session files,
   Claude Code's transcripts and opencode's `opencode export` JSON into rows per model request (time, model, uncached
   input, cache read, cache write, output, cost) and per tool call (tool, argument hash, file path, result size,
   error). In omp's session files a request is every assistant message and every side call omp records as

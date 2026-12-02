@@ -12,12 +12,12 @@ use crate::frontier::brief::spec::{self, Part};
 use crate::frontier::brief::{BriefLinks, store};
 use crate::frontier::client;
 use crate::frontier::tui::load_palette;
+use crate::kernel::service_file::NOT_RUNNING;
 use crate::shared::env;
 use crate::shared::errors::{Error, Result};
 use crate::shared::install::self_command;
 use crate::shared::log::{LogLevel, log};
 use crate::shared::paths::config_dir;
-use crate::shared::service_file::NOT_RUNNING;
 
 mod app;
 pub mod board;

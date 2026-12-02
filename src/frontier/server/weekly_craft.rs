@@ -12,11 +12,11 @@ use serde_json::Value;
 
 use crate::frontier::brief::model::{Fact, ListRow, PICK_URL};
 use crate::frontier::brief::store;
-use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::day::weekly_monday;
 use crate::frontier::server::day_briefs::weekly_id_of;
 use crate::frontier::server::task_file::{CloseHow, TaskRecord, project_tasks};
 use crate::frontier::server::weekly_brief::{WEEK_MS, refresh};
+use crate::kernel::context::ServiceContext;
 use crate::shared::day::weekday;
 use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::write_atomically;

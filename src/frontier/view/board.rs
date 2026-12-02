@@ -22,9 +22,9 @@ use crate::frontier::tui::{PaletteFile, load_palette};
 use crate::frontier::view::app::platform;
 use crate::frontier::view::motion::{self, BASE_MS, Motion, REVEAL_MS, RISE_PX, node_at, settled};
 use crate::frontier::view::style::{self, BODY, Colours, HEADING, LABEL, META, RADIUS, TITLE, colours, fade};
+use crate::kernel::service_file::NOT_RUNNING;
 use crate::shared::clock::now_ms;
 use crate::shared::paths::{config_dir, data_dir};
-use crate::shared::service_file::NOT_RUNNING;
 
 #[cfg(test)]
 #[path = "board_tests.rs"]

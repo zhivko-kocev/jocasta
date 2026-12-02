@@ -8,12 +8,12 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use serde_json::Value;
 
 use super::*;
-use crate::frontier::server::context::{Shared, TestContext, test_context};
 use crate::frontier::server::day::DayOptions;
 use crate::frontier::server::helpers::demo_project;
 use crate::frontier::server::mise::tests::{captured_shim, stand_in};
-use crate::frontier::server::surface::AgentState;
-use crate::frontier::server::thread::Thread;
+use crate::kernel::context::{Shared, TestContext, test_context};
+use crate::kernel::surface::AgentState;
+use crate::kernel::thread::Thread;
 use crate::shared::paths::data_dir;
 use crate::shared::testing::{TempDir, temp_dir};
 

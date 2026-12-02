@@ -15,10 +15,10 @@ use serde_json::{Map, Value, json};
 
 use super::git_guard::{MeasuredGitGuardLine, git_guard_refusal_of};
 use crate::lib::args::{BenchUsageError, REPO_ROOT};
+use jocasta::kernel::guard::Verdict;
+use jocasta::kernel::process::on_path;
 use jocasta::shared::env;
 use jocasta::shared::errors::{Error, Result};
-use jocasta::shared::guard::Verdict;
-use jocasta::shared::process::on_path;
 
 /// Every answer of the oracle starts with this; omp's own prints are ignored.
 const ORACLE_MARK: &str = "\u{1}ORACLE ";

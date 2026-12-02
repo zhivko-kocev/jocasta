@@ -35,10 +35,10 @@ use crate::lib::temp::mkdtemp;
 use crate::lib::threads::start_thread;
 use crate::lib::timing::{WaitOptions, wait_for};
 use jocasta::frontier::server::launch::{ServiceState, service_state};
-use jocasta::shared::bridge_wire::CliPeer;
+use jocasta::kernel::bridge_wire::CliPeer;
+use jocasta::kernel::proctree::kill_tree;
+use jocasta::kernel::service_file::read_service_file;
 use jocasta::shared::errors::{Error, Result};
-use jocasta::shared::proctree::kill_tree;
-use jocasta::shared::service_file::read_service_file;
 
 const RUNS: usize = 3;
 const PROJECTS: usize = 4;
@@ -95,8 +95,8 @@ pub fn stub_agent() -> Option<ExitCode> {
 async fn stub_bridge() {
 	use tokio::io::AsyncWriteExt;
 
-	use jocasta::shared::bridge_wire::{BRIDGE_ENV, MAX_LINE, VERSION, connect, line_of};
-	use jocasta::shared::line_rpc::LineReader;
+	use jocasta::kernel::bridge_wire::{BRIDGE_ENV, MAX_LINE, VERSION, connect, line_of};
+	use jocasta::kernel::line_rpc::LineReader;
 
 	let (Ok(address), Ok(key)) = (std::env::var(BRIDGE_ENV), std::env::var("JOCASTA_PANE_KEY")) else { return };
 	let Ok(stream) = connect(&address).await else { return };

@@ -9,12 +9,12 @@ use jocasta::frontier::brief::spec;
 use jocasta::frontier::protocol::{
 	Board, BoardRow, ChecksLoad, PrCi, PrFacts, ThreadState, ToastLevel, ToastReason, Versioned,
 };
-use jocasta::frontier::server::bridge::Role;
 use jocasta::frontier::server::events::{NotificationLine, Toast};
-use jocasta::frontier::server::journal::{About, journal_line};
 use jocasta::frontier::server::status::{StatusDocument, StatusFront, StatusThread};
-use jocasta::frontier::server::tool_specs::tools_for;
 use jocasta::frontier::tui::{TOKYO_NIGHT, font_family, load_palette, palette};
+use jocasta::kernel::bridge::Role;
+use jocasta::kernel::journal::{About, journal_line};
+use jocasta::kernel::tool_specs::tools_for;
 use jocasta::shared::platform;
 use serde_json::{Value, json};
 

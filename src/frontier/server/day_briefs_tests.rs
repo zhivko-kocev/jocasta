@@ -9,9 +9,9 @@ use chrono::{Local, TimeZone};
 use super::*;
 use crate::frontier::brief::BriefLinks;
 use crate::frontier::brief::model::Section;
-use crate::frontier::server::context::{TestContext, test_context};
 use crate::frontier::server::day::DayOptions;
-use crate::frontier::server::pending::{After, PendingArgs};
+use crate::kernel::context::{TestContext, test_context};
+use crate::kernel::pending::{After, PendingArgs};
 
 fn at(y: i32, month: u32, d: u32, h: u32, m: u32) -> i64 {
 	Local.with_ymd_and_hms(y, month, d, h, m, 0).single().expect("a local time").timestamp_millis()

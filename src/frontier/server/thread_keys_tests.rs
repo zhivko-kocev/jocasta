@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::frontier::server::popups::Popups;
+use crate::kernel::process::{AbortSignal, aborted};
 use crate::shared::errors::Error;
-use crate::shared::process::{AbortSignal, aborted};
 use crate::shared::testing::temp_jocasta;
 
 /// Waits (up to 10 s) until `check` holds.

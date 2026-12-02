@@ -5,8 +5,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::shared::proctree::pid_alive;
-use crate::shared::service_file::ServiceFile;
+use crate::kernel::proctree::pid_alive;
+use crate::kernel::service_file::ServiceFile;
 
 /// What the service named by `jocasta-service.json` is doing (0254, 0434): `up` answers as that process; `closing`
 /// answers but is closing Jocasta; `busy` doesn't answer in time while its process lives (still starting, or hung,

@@ -7,9 +7,9 @@ use std::path::Path;
 
 use super::*;
 use crate::frontier::brief::model::{Kind, Proof, Severity};
-use crate::frontier::server::context::{TestContext, test_context};
 use crate::frontier::server::pr_review::{Platform, PrTarget};
 use crate::frontier::server::task_file::{NewTask, new_task, save_task};
+use crate::kernel::context::{TestContext, test_context};
 use crate::shared::testing::{TempDir, temp_dir};
 
 const HEAD: &str = "1111111111111111111111111111111111111111";

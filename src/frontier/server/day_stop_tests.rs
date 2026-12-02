@@ -9,7 +9,7 @@ use tokio::sync::{Notify, watch};
 
 use super::tests::{Stand, at, project, settle};
 use super::*;
-use crate::shared::process::aborted;
+use crate::kernel::process::aborted;
 use crate::shared::testing::temp_jocasta;
 
 /// A Day whose `gh` is `run`, the pollers off so the test runs the rounds; its notifications are collected.

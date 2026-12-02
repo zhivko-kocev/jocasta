@@ -1,5 +1,5 @@
 //! The benchmark's side of the cost ledger (0538, 0546; the rows, waste and peak are the product's
-//! `shared::ledger`): each trial's saved records, read once at its end: omp's session files (`.jsonl`, subagents' files
+//! `kernel::ledger`): each trial's saved records, read once at its end: omp's session files (`.jsonl`, subagents' files
 //! beside the main one), Claude Code's transcripts (`.jsonl`, subagents under `<session>/subagents/`) and opencode's
 //! `opencode export` JSON, priced at the pinned table.
 
@@ -12,13 +12,13 @@ use regex::Regex;
 use serde_json::{Map, Value};
 
 use crate::lib::prices::{PriceTable, RequestTokens, price_request};
-use jocasta::shared::errors::Result;
-use jocasta::shared::fsx::as_object;
-use jocasta::shared::jsonl::json_lines;
-use jocasta::shared::ledger::{
+use jocasta::kernel::ledger::{
 	LedgerHarness, LedgerPricing, RequestFields, SessionRecord, ToolCall, TrialLedger, new_record, push_tool,
 	read_omp_session, request_row, result_text, string_or_unknown, time_of, token_count, trial_ledger, utf8_bytes,
 };
+use jocasta::shared::errors::Result;
+use jocasta::shared::fsx::as_object;
+use jocasta::shared::jsonl::json_lines;
 
 #[cfg(test)]
 #[path = "ledger_tests.rs"]

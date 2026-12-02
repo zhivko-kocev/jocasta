@@ -27,9 +27,9 @@ use crate::lib::args::{ArgSpec, BenchUsageError, REPO_ROOT, flag, flag_or, parse
 use crate::lib::jsonl::strict_json_lines;
 use crate::lib::output::{append_row, conditions, print_plan, write_json};
 use crate::lib::stats::{BootstrapOptions, Rate, rate};
+pub use jocasta::kernel::guard::{GuardRule, Verdict};
+use jocasta::kernel::guard::{parse_guard as parse_guard_text, verdict};
 use jocasta::shared::errors::Result;
-pub use jocasta::shared::guard::{GuardRule, Verdict};
-use jocasta::shared::guard::{parse_guard as parse_guard_text, verdict};
 use jocasta::shared::pathkey::{is_inside, resolve};
 
 const VERDICTS: [Verdict; 3] = [Verdict::Deny, Verdict::Prompt, Verdict::Allow];

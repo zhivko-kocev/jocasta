@@ -9,6 +9,7 @@ use super::{
 };
 use crate::frontier::protocol::{QuotaSpan, ServerMessage, ToastLevel, ToastPriority, ToastReason, quota_high};
 use crate::frontier::server::quota::{account_warning, omp_usage_redacted, read_accounts, read_quota};
+use crate::kernel::process::aborted;
 use crate::shared::errors::{Error, Result};
 use crate::shared::events::queue::EventSource;
 use crate::shared::log::{LogLevel, log};
@@ -25,7 +26,6 @@ use crate::shared::pollers::settings::{AzureDevOpsSettings, GmailSettings, JiraS
 use crate::shared::pollers::weather::{
 	FORECAST_ENDPOINT, GEOCODING_ENDPOINT, find_place_at, poll_weather_at, read_weather_place,
 };
-use crate::shared::process::aborted;
 use crate::shared::projects::Project;
 use crate::shared::settings::{read_settings, read_weekly_projects};
 

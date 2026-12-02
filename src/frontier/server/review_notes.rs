@@ -12,8 +12,8 @@ use crate::frontier::brief::model::{Card, Kind, Proof, RanProof, Severity, Submi
 use crate::frontier::server::review_system::SystemReview;
 use crate::frontier::server::steps::{Step, step_of};
 use crate::frontier::server::task_file::task_dir;
-use crate::frontier::server::tools::Args;
-use crate::frontier::server::worktrees::git_out;
+use crate::kernel::tools::Args;
+use crate::kernel::worktrees::git_out;
 use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::write_atomically;
 
@@ -276,7 +276,7 @@ fn line_of(values: &Map<String, Value>, tool: &str) -> Result<usize> {
 
 /// The file's text at `head`, untrimmed (`git show <head>:<file>`); `None` when the commit has no such file.
 pub(super) async fn git_out_raw(cwd: &Path, head: &str, file: &str) -> Result<Option<String>> {
-	use crate::shared::git::{GitOptions, git_async};
+	use crate::kernel::git::{GitOptions, git_async};
 	let run = git_async(cwd, &["show", &format!("{head}:{file}")], 30_000, GitOptions::default()).await?;
 	Ok((run.code == Some(0)).then_some(run.stdout))
 }

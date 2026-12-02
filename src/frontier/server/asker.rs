@@ -8,8 +8,8 @@ use futures_util::future::BoxFuture as LocalBoxFuture;
 use crate::frontier::protocol::PopupView;
 use crate::frontier::server::events::Toast;
 use crate::frontier::server::popups::{Popup, Popups};
+use crate::kernel::process::AbortSignal;
 use crate::shared::log::{LogLevel, log};
-use crate::shared::process::AbortSignal;
 
 /// Asks him a question: `popups` opens it, `show` shows it (0519, 0552). The signal ends it unanswered once it aborts;
 /// the flag says his key asked it (`fromKey`).
@@ -36,7 +36,7 @@ pub fn asker(popups: Arc<Popups>, show: Option<Show>) -> Ask {
 				tokio::spawn(async move {
 					let mut signal = Some(signal);
 					tokio::select! {
-						_ = crate::shared::process::aborted(&mut signal) => watched.close(None),
+						_ = crate::kernel::process::aborted(&mut signal) => watched.close(None),
 						_ = watched.answer() => {}
 					}
 				});

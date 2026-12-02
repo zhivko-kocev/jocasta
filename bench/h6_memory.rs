@@ -42,12 +42,12 @@ use crate::lib::stats::{BootstrapOptions, summarize};
 use crate::lib::temp::mkdtemp;
 use crate::lib::threads::{start_thread, wait_for_enter};
 use jocasta::frontier::protocol::js_number_text;
-use jocasta::frontier::server::surface::AgentState;
-use jocasta::frontier::server::surface::pane_text;
+use jocasta::kernel::service_file::read_service_file;
+use jocasta::kernel::surface::AgentState;
+use jocasta::kernel::surface::pane_text;
 use jocasta::shared::clock::now_ms;
 use jocasta::shared::errors::{Error, Result};
 use jocasta::shared::pathkey::resolve;
-use jocasta::shared::service_file::read_service_file;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]

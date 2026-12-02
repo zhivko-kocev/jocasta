@@ -10,8 +10,8 @@ use crate::frontier::server::helpers::{
 };
 use crate::frontier::server::helpers_procs::with_server_on;
 use crate::frontier::server::server::ServerOptions;
-use crate::frontier::server::surface::fake_surface::FakeSurface;
-use crate::frontier::server::surface::{ASLEEP, AgentState};
+use crate::kernel::surface::fake_surface::FakeSurface;
+use crate::kernel::surface::{ASLEEP, AgentState};
 use crate::shared::testing::temp_jocasta;
 
 fn options() -> ServerOptions {

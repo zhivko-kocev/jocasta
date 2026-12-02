@@ -23,15 +23,15 @@ use serde_json::json;
 
 use super::*;
 use crate::frontier::brief::model::{Card, Kind, Proof, Severity, Verdict};
-use crate::frontier::server::checks::{CheckRunner, CheckRunnerOptions};
-use crate::frontier::server::context::{BossRef, Shared, TestContext, test_context};
 use crate::frontier::server::helpers::review_asked;
 use crate::frontier::server::mise::tests::{captured_shim, stand_in};
 use crate::frontier::server::service::ServiceOptions;
-use crate::frontier::server::surface::AgentState;
-use crate::frontier::server::surface::PaneInfo;
 use crate::frontier::server::task_file::TaskRecord;
 use crate::frontier::server::wording::{HANDOFF_PROMPT, IDLE_CHECK_FRAME};
+use crate::kernel::checks::{CheckRunner, CheckRunnerOptions};
+use crate::kernel::context::{BossRef, Shared, TestContext, test_context};
+use crate::kernel::surface::AgentState;
+use crate::kernel::surface::PaneInfo;
 use crate::shared::env::overlay;
 use crate::shared::layer::LAYER_ENV;
 use crate::shared::pathkey::real_path;
@@ -771,10 +771,7 @@ async fn the_turn_end_check_leaves_a_thread_alone_that_waits_on_a_plan_or_left_t
 	w.control("exit", 1);
 	edit_wt(&w, "one");
 	w.thread.with(|t| {
-		t.plan = Some(crate::frontier::server::thread::ThreadPlan {
-			awaiting: Some("A plan".to_owned()),
-			..Default::default()
-		})
+		t.plan = Some(crate::kernel::thread::ThreadPlan { awaiting: Some("A plan".to_owned()), ..Default::default() })
 	});
 	assert_eq!(ask(&w, "thread-key").await, "");
 	w.thread.with(|t| t.plan = None);
@@ -1166,7 +1163,7 @@ const WRITTEN: &str =
 	"fn retry() {\n\t// JOCASTA-MINE-BEGIN retry\n\tfor _ in 0..2 { call(); }\n\t// JOCASTA-MINE-END retry\n}\n";
 
 /// The thread's contract set to `contract`, its record under the demo project.
-fn with_contract(w: &World, contract: crate::frontier::server::contract::TaskContract) {
+fn with_contract(w: &World, contract: crate::kernel::contract::TaskContract) {
 	w.thread.with(|t| {
 		let project = t.project.id.clone();
 		let task = t.task.as_mut().expect("a record");
@@ -1237,7 +1234,7 @@ async fn a_report_while_his_part_holds_the_todo_marker_runs_no_check_tells_him_a
 	std::fs::write(w.wt.join("retry.rs"), STUB).unwrap();
 	git(&w.wt, &["add", "."]);
 	git(&w.wt, &["commit", "-qm", "Build around retry"]);
-	let tools = crate::frontier::server::tools::Tools::new(w.t.ctx.clone());
+	let tools = crate::kernel::tools::Tools::new(w.t.ctx.clone());
 	let report = json!({ "outcome": "done", "summary": "Built around retry", "files": [], "tests": [], "decisions": [],
 		"questions": [], "followUps": [] });
 	let said = tools.report_result(Some("t-1"), report.as_object().unwrap(), "").await.unwrap();
@@ -1251,16 +1248,12 @@ async fn a_report_while_his_part_holds_the_todo_marker_runs_no_check_tells_him_a
 	until(|| w.boss_lines().iter().any(|line| line == told)).await;
 	// Its turn ends with a new commit: no review, it sleeps.
 	let lifecycle = &w.t.ctx.lifecycle;
-	lifecycle.state_changed(
-		"t-1",
-		AgentState::Working,
-		crate::frontier::server::thread_lifecycle::StateSource::Surface,
-	);
-	lifecycle.state_changed("t-1", AgentState::Idle, crate::frontier::server::thread_lifecycle::StateSource::Surface);
+	lifecycle.state_changed("t-1", AgentState::Working, crate::kernel::thread_lifecycle::StateSource::Surface);
+	lifecycle.state_changed("t-1", AgentState::Idle, crate::kernel::thread_lifecycle::StateSource::Surface);
 	until(|| w.thread().sleep_when_idle).await;
 	assert_eq!(w.thread().phase, Phase::Task);
 	assert!(w.thread().review.is_none());
 	assert!(!w.typed("t-1").iter().any(|text| text.contains("feature/readme-line")), "{:?}", w.typed("t-1"));
-	let why = crate::frontier::server::why::thread_why(&w.t.ctx, "Readme line").unwrap();
+	let why = crate::kernel::why::thread_why(&w.t.ctx, "Readme line").unwrap();
 	assert!(why.contains("\nawaiting your part retry\n"), "{why}");
 }

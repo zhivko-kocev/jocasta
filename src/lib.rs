@@ -11,5 +11,6 @@
 
 pub mod entry;
 pub mod frontier;
+pub mod kernel;
 pub mod setup;
 pub mod shared;

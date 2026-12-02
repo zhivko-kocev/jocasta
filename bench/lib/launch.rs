@@ -11,9 +11,9 @@ use regex::Regex;
 
 use crate::lib::args::BenchUsageError;
 use crate::lib::pty::Pty;
+use jocasta::kernel::process::on_path;
+use jocasta::kernel::proctree::kill_tree;
 use jocasta::shared::errors::Result;
-use jocasta::shared::process::on_path;
-use jocasta::shared::proctree::kill_tree;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BenchTool {

@@ -530,7 +530,7 @@ impl Terminal {
 		wait_until(30, "Jocasta's process outlived its window", || matches!(client.try_wait(), Ok(Some(_))));
 		for root in roots {
 			wait_until(30, &format!("pane process {root} outlived Jocasta"), || {
-				!jocasta::shared::proctree::pid_alive(*root)
+				!jocasta::kernel::proctree::pid_alive(*root)
 			});
 		}
 	}
@@ -732,7 +732,7 @@ fn panes(sandbox: &Sandbox) -> Vec<Value> {
 /// One `cli` command of the sandbox's running service on its bridge, as the `jocasta thread` words make it (`panes`
 /// and `pane_text` have no word of their own); the answer's text, or the error's.
 fn cli(sandbox: &Sandbox, command: &str, args: Value) -> Result<String, String> {
-	use jocasta::shared::bridge_wire::CliPeer;
+	use jocasta::kernel::bridge_wire::CliPeer;
 
 	let file = std::fs::read_to_string(sandbox.path().join("data").join("jocasta-service.json"))
 		.map_err(|error| format!("no service file: {error}"))?;
@@ -802,7 +802,7 @@ fn live_smoke_a_thread_gets_a_pane_the_service_reads_and_the_windows_close_ends_
 		.expect("the thread's pane");
 	let id = pane["pane_id"].as_str().expect("its id").to_owned();
 	let root = pane["root"].as_u64().and_then(|root| u32::try_from(root).ok()).expect("its process");
-	assert!(jocasta::shared::proctree::pid_alive(root), "the thread's process isn't running");
+	assert!(jocasta::kernel::proctree::pid_alive(root), "the thread's process isn't running");
 	cli(&sandbox, "pane_text", json!({ "pane": id })).expect("the pane's screen through the bridge");
 
 	// Closing the window ends the thread's pane process with the boss's: nothing outlives Jocasta.

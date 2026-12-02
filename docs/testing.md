@@ -358,7 +358,7 @@ The herdr fork's tests went with it: its suite (`cargo nextest run -p herdr -p g
 
 | Surface | Automated test | Live check | Verdict |
 |---|---|---|---|
-| The `Surface` trait through `FakeSurface` (the service's tests) and `OwnSurface` over the shell's hub | `src/frontier/server/surface_tests.rs` and the `e2e_*_tests.rs` files | none yet | the main agent's gate decides |
+| The `Surface` trait through `FakeSurface` (the service's tests) and `OwnSurface` over the shell's hub | `src/kernel/surface_tests.rs` and the `e2e_*_tests.rs` files | none yet | the main agent's gate decides |
 | The shell: keys (prefix Ctrl+B, Alt+T/F/S/R/N/Q, goto, Alt+1…9, Alt+]/[), the sidebar, tabs, terminals through the vendored portable-pty | `src/frontier/shell_tests.rs` | his keyboard check of the spike's rows 1–6 (`docs/research/own-shell-spike.md`); the built shell's live check is next | spike: rows 7 and 8 pass, rows 1–6 passed by the agent's harness; the build: gate pending |
 | Setup's migration 22 `herdr-gone`, the retired migration 5, `DiagnoseDeps::run_omp`, the stop step "the shell's panes" | `src/setup/setup_tests.rs`, `diagnose_tests.rs`, `uninstall_tests.rs`, `stop_sequence_tests.rs` | none | the main agent's gate decides |
 | The bench through the pipe's `cli` commands (`panes`, `pane_text`, `diagnose tab`) | `bench/lib/scripts_tests.rs`, `tests/bench_scripts.rs`, `tools_tests.rs` | none | the main agent's gate decides |

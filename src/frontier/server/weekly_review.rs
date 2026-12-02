@@ -11,20 +11,20 @@ use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
 use regex::Regex;
 
-use crate::frontier::server::context::{Link, ServiceContext};
 use crate::frontier::server::mise::{Env, Mise, MiseRunOptions, MiseTaskRun, mise_run_task};
 use crate::frontier::server::overlay::ensure_overlay;
 use crate::frontier::server::production::production_lines;
 use crate::frontier::server::task_file::project_tasks;
-use crate::frontier::server::worktrees::git_out;
+use crate::kernel::context::{Link, ServiceContext};
+use crate::kernel::process::{RunOptions, run_program};
+use crate::kernel::proctree::{end_processes, process_id_of, processes_in};
+use crate::kernel::worktrees::git_out;
 use crate::shared::env;
 use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::write_atomically;
 use crate::shared::install::shipped_config_dir;
 use crate::shared::log::{LogLevel, log};
 use crate::shared::paths::project_dir;
-use crate::shared::process::{RunOptions, run_program};
-use crate::shared::proctree::{end_processes, process_id_of, processes_in};
 use crate::shared::projects::Project;
 
 /// How long the weekly big-picture review may run before it is stopped (0470).

@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use jocasta::frontier::server::surface::AgentState;
+use jocasta::kernel::surface::AgentState;
 use jocasta::shared::errors::{Error, Result};
 use jocasta::shared::testing::temp_dir;
 

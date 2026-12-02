@@ -13,8 +13,6 @@ use serde_json::{Map, Value, json};
 use tokio::sync::watch;
 
 use crate::frontier::protocol::{QuotaSpan, ServerMessage, ToastLevel, ToastReason};
-use crate::frontier::server::allow::{Answer, Confirm, Confirmation};
-use crate::frontier::server::bridge::Bridge;
 use crate::frontier::server::day::DayOptions;
 use crate::frontier::server::events::Toast;
 use crate::frontier::server::helpers::{
@@ -25,12 +23,14 @@ use crate::frontier::server::helpers::{
 use crate::frontier::server::keys::FinishHow;
 use crate::frontier::server::popups::PopupEnd;
 use crate::frontier::server::server::ServerOptions;
-use crate::frontier::server::surface::fake_surface::FakeSurface;
-use crate::frontier::server::surface::{AgentState, Env, NotificationResult, Surface, SurfaceError, WorkspaceInfo};
-use crate::frontier::server::tools::{Caller, ToolReply};
 use crate::frontier::server::wording::{
 	COMMIT_LINE, HANDOFF_PROMPT, LESSONS_LINE, REPORT_STEER, WHEN_YOU_FINISH, fallback_slug,
 };
+use crate::kernel::allow::{Answer, Confirm, Confirmation};
+use crate::kernel::bridge::Bridge;
+use crate::kernel::surface::fake_surface::FakeSurface;
+use crate::kernel::surface::{AgentState, Env, NotificationResult, Surface, SurfaceError, WorkspaceInfo};
+use crate::kernel::tools::{Caller, ToolReply};
 use crate::shared::clock::testing::stand_still_at;
 use crate::shared::layer::{HOSTS_ENV, LAYER_ENV};
 use crate::shared::pathkey::{path_key, real_path};
@@ -777,9 +777,9 @@ async fn c6_with_the_layer_off_a_thread_pane_gets_jocasta_layer_off_its_prompt_n
 #[tokio::test(flavor = "multi_thread")]
 async fn c6b_with_omps_host_registry_off_a_thread_whose_omp_reports_over_its_bridge_follows_herdrs_state_and_the_report_is_never_read_0576()
  {
-	use crate::frontier::server::bridge::{PaneAgent, PaneEvent};
 	use crate::frontier::server::helpers::pane_reports;
 	use crate::frontier::server::status::Busy;
+	use crate::kernel::bridge::{PaneAgent, PaneEvent};
 	let mut j = temp_jocasta();
 	demo_project(j.root(), "demo").await;
 	j.set_var(HOSTS_ENV, Some("off"));

@@ -5,11 +5,11 @@ use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
 use crate::frontier::protocol::{Board, BoardRow, Versioned};
-use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::events::{NotificationLine, log_notification};
-use crate::frontier::server::fences::fence_label;
-use crate::frontier::server::thread::{ThreadRef, phase, subject};
 use crate::frontier::server::wording::money;
+use crate::kernel::context::ServiceContext;
+use crate::kernel::fences::fence_label;
+use crate::kernel::thread::{ThreadRef, phase, subject};
 use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
 

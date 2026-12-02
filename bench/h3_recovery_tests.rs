@@ -7,7 +7,7 @@ use super::{
 	FOLDER_SPACING_MS, FolderState, Picked, closed_itself, folder_key, folders_intact, omp_back, pane_back, pick_pane,
 	same_pane_ids, session_parses,
 };
-use jocasta::frontier::server::surface::{AgentState, PaneInfo};
+use jocasta::kernel::surface::{AgentState, PaneInfo};
 
 fn pane(pane_id: &str, agent: Option<&str>, status: AgentState, workspace_id: &str, cwd: Option<&str>) -> PaneInfo {
 	PaneInfo {

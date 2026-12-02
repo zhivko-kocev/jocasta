@@ -12,13 +12,13 @@ use std::time::Instant;
 use serde_json::json;
 
 use crate::frontier::brief::model::{WorksRow, WorksState};
-use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::mise::{Env, MiseRunOptions, MiseTaskRun, mise_run_task};
 use crate::frontier::server::review_flow::mise_of;
 use crate::frontier::server::review_notes::{ReviewNotes, head_of, review_file};
-use crate::frontier::server::thread::ThreadRef;
 use crate::frontier::server::thread_brief::{self, BriefExtras};
-use crate::frontier::server::worktrees::git_out;
+use crate::kernel::context::ServiceContext;
+use crate::kernel::thread::ThreadRef;
+use crate::kernel::worktrees::git_out;
 use crate::shared::env;
 use crate::shared::errors::Result;
 

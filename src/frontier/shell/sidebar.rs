@@ -8,8 +8,8 @@ use ratatui::style::{Color, Modifier, Style};
 
 use super::fx::Watched;
 use super::tabs::Row;
-use crate::frontier::server::surface::AgentState;
 use crate::frontier::tui::palette;
+use crate::kernel::surface::AgentState;
 
 /// Rows a tab takes.
 const ROW_LINES: u16 = 2;

@@ -16,8 +16,8 @@ use super::close::CloseOutcome;
 use super::events::Toast;
 use super::keys::{FinishHow, KeyFinishable, KeyOutcome, Keys, NewThreadForm};
 use super::popups::{MERGE, PR, Popup, START, YES, finish_question, new_thread_question, stop_all_question};
-use super::surface::pane_text;
 use crate::frontier::protocol::{PluginAction, PopupView, ServerMessage, ToastLevel, ToastReason};
+use crate::kernel::surface::pane_text;
 use crate::shared::errors::Result;
 use crate::shared::log::{LogLevel, log};
 

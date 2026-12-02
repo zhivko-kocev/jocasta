@@ -13,9 +13,9 @@ use super::{
 	score, thread_session_files,
 };
 use crate::lib::threads::{ThreadLine, parse_thread_line};
-use jocasta::frontier::server::surface::PaneInfo;
+use jocasta::kernel::process::{RunOptions, run_program_sync};
+use jocasta::kernel::surface::PaneInfo;
 use jocasta::shared::errors::Result;
-use jocasta::shared::process::{RunOptions, run_program_sync};
 use jocasta::shared::testing::temp_dir;
 
 fn worktree(n: usize) -> PathBuf {

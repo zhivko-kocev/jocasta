@@ -50,15 +50,15 @@ use crate::lib::proctree::{snapshot_processes, tree_memory};
 use crate::lib::sandbox::{Switch, require_service_switch};
 use crate::lib::temp::mkdtemp;
 use crate::lib::threads::{ThreadLine, list_threads, start_thread, wait_for_enter};
-use jocasta::frontier::server::checks::{checks_dir, read_check_hits};
 use jocasta::frontier::server::launch::OnOff;
 use jocasta::frontier::server::sessions::SessionIndex;
-use jocasta::frontier::server::surface::PaneInfo;
+use jocasta::kernel::checks::{checks_dir, read_check_hits};
+use jocasta::kernel::ledger::{thread_session_records, trial_ledger};
+use jocasta::kernel::process::{RunOptions, run_program_sync};
+use jocasta::kernel::surface::PaneInfo;
 use jocasta::shared::errors::{Error, Result};
 use jocasta::shared::fsx::remove_tree;
-use jocasta::shared::ledger::{thread_session_records, trial_ledger};
 use jocasta::shared::pathkey::{resolve, same_path};
-use jocasta::shared::process::{RunOptions, run_program_sync};
 
 /// K11's run (0543): 4 threads at once, 3 runs per layer state.
 pub const K11_THREADS: u64 = 4;

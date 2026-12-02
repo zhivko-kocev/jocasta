@@ -12,11 +12,11 @@ use crate::frontier::server::helpers::{
 };
 use crate::frontier::server::popups::{CANCEL, STOP};
 use crate::frontier::server::stop_sequence::StopRun;
-use crate::frontier::server::surface::AgentState;
-use crate::frontier::server::surface::fake_surface::FakeSurface;
+use crate::kernel::service_file::{read_service_file, service_file_path};
+use crate::kernel::surface::AgentState;
+use crate::kernel::surface::fake_surface::FakeSurface;
 use crate::shared::errors::Error;
 use crate::shared::paths::data_dir;
-use crate::shared::service_file::{read_service_file, service_file_path};
 use crate::shared::testing::temp_jocasta;
 
 const WORKING: &str = "Stop 1 working thread? They pick up where they left off next time.";

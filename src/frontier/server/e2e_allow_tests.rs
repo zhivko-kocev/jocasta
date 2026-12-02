@@ -13,7 +13,6 @@ use futures_util::FutureExt;
 use serde_json::{Value, json};
 
 use crate::frontier::protocol::{ClientMessage, ServerMessage};
-use crate::frontier::server::allow::{Answer, Confirm, Confirmation};
 use crate::frontier::server::day::{Clock, DayOptions};
 use crate::frontier::server::helpers::{
 	TestServer, ThreadOptions, boss_pane, call, call_as, commit_in, demo_project, sh, start_thread, until, with_server,
@@ -23,9 +22,10 @@ use crate::frontier::server::history::{HistoryEntry, add_history};
 use crate::frontier::server::overlay::overlay_file;
 use crate::frontier::server::popups::PopupEnd;
 use crate::frontier::server::server::{JocastaServer, OnQuestion, ServerOptions, start_server};
-use crate::frontier::server::surface::fake_surface::FakeSurface;
-use crate::frontier::server::surface::{AgentState, Surface};
-use crate::frontier::server::tools::ToolReply;
+use crate::kernel::allow::{Answer, Confirm, Confirmation};
+use crate::kernel::surface::fake_surface::FakeSurface;
+use crate::kernel::surface::{AgentState, Surface};
+use crate::kernel::tools::ToolReply;
 use crate::shared::install::shipped_config_dir;
 use crate::shared::pathkey::path_key;
 use crate::shared::paths::{config_dir, data_dir, lessons_dir, project_dir};

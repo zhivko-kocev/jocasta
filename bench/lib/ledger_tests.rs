@@ -6,7 +6,7 @@ use super::*;
 use crate::lib::prices::{
 	ModelPrice, RequestTokens, candidate_keys, load_price_table, price_request, price_table_from,
 };
-use jocasta::shared::ledger::{
+use jocasta::kernel::ledger::{
 	CACHE_MISS_WRITE_TOKENS, OVERSIZED_RESULT_BYTES, PeakContext, Waste, arg_hash, normalize_path, paths_of,
 	summarize_session,
 };

@@ -7,9 +7,9 @@ use serde_json::{Map, Value};
 use crate::lib::proctree::ProcessInfo;
 use crate::lib::sandbox::{Sandbox, cli_request, require_sandbox};
 use jocasta::frontier::server::launch::{ServiceState, service_state};
-use jocasta::frontier::server::surface::{AgentState, PaneInfo};
+use jocasta::kernel::service_file::{ServiceFile, read_service_file};
+use jocasta::kernel::surface::{AgentState, PaneInfo};
 use jocasta::shared::errors::{Error, Result};
-use jocasta::shared::service_file::{ServiceFile, read_service_file};
 
 pub struct SandboxJocasta {
 	pub sandbox: Sandbox,

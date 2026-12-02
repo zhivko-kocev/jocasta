@@ -15,19 +15,19 @@ use crate::frontier::brief::model::{
 use crate::frontier::brief::spec::Reference;
 use crate::frontier::brief::store;
 use crate::frontier::server::change_surface;
-use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::decisions;
-use crate::frontier::server::egress::EGRESS_LOG;
-use crate::frontier::server::egress_list::{Allowlist, network_of};
-use crate::frontier::server::fences::{class_label, fence_label};
 use crate::frontier::server::new_to_codebase;
 use crate::frontier::server::review_notes::{ReviewNotes, review_file};
 use crate::frontier::server::review_risk;
 use crate::frontier::server::task_file::task_dir;
-use crate::frontier::server::thread::{Thread, ThreadRef};
 use crate::frontier::server::timeline;
 use crate::frontier::server::wording::{money, review_said};
-use crate::frontier::server::worktrees::git_out;
+use crate::kernel::context::ServiceContext;
+use crate::kernel::egress::EGRESS_LOG;
+use crate::kernel::egress_list::{Allowlist, network_of};
+use crate::kernel::fences::{class_label, fence_label};
+use crate::kernel::thread::{Thread, ThreadRef};
+use crate::kernel::worktrees::git_out;
 use crate::shared::clock::now_ms;
 use crate::shared::errors::Result;
 use crate::shared::log::{LogLevel, log};
@@ -167,7 +167,7 @@ async fn build(c: &Arc<ServiceContext>, t: &Thread, id: &str, extras: &BriefExtr
 }
 
 fn thread_ref_of(c: &Arc<ServiceContext>, t: &Thread) -> ThreadRef {
-	c.threads.get(&t.pane_id).unwrap_or_else(|| crate::frontier::server::context::Shared::new(t.clone()))
+	c.threads.get(&t.pane_id).unwrap_or_else(|| crate::kernel::context::Shared::new(t.clone()))
 }
 
 /// What git says of the thread's branch against trunk.
@@ -243,7 +243,7 @@ fn facts(t: &Thread, trunk: Option<&str>, git: &Git, spent: Option<f64>) -> Sect
 			rows.push(fact("Risk", if read_skip_low_risk() { risk.said_with_skip() } else { risk.said() }));
 		}
 	}
-	let budget = t.task.as_ref().and_then(crate::frontier::server::pane_launch::thread_budget);
+	let budget = t.task.as_ref().and_then(crate::kernel::pane_launch::thread_budget);
 	if let Some(spent) = spent {
 		rows.push(fact("Spent", money(spent)));
 	}

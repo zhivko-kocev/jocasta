@@ -5,11 +5,11 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::frontier::server::context::{TestContext, test_context};
-use crate::frontier::server::thread::ThreadOmp;
+use crate::kernel::context::{TestContext, test_context};
+use crate::kernel::proctree::tests::{SleeperTree, settles, sleeper_tree};
+use crate::kernel::proctree::{pid_alive, process_id_of};
+use crate::kernel::thread::ThreadOmp;
 use crate::shared::paths::data_dir;
-use crate::shared::proctree::tests::{SleeperTree, settles, sleeper_tree};
-use crate::shared::proctree::{pid_alive, process_id_of};
 use crate::shared::testing::{TempDir, temp_dir};
 
 /// A thread pane's omp end waited for briefly, and its leftovers looked for again soon (0490): the sleepers never exit.

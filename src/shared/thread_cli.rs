@@ -7,10 +7,10 @@ use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 
-use crate::shared::bridge_wire::{CliPeer, unreachable};
+use crate::kernel::bridge_wire::{CliPeer, unreachable};
+use crate::kernel::service_file::NOT_RUNNING;
 use crate::shared::errors::{Error, Result};
 use crate::shared::log::{LogLevel, log};
-use crate::shared::service_file::NOT_RUNNING;
 
 /// Exit codes: done; refused or failed (Deny and no answer included); bad usage (0140); Jocasta isn't running.
 pub struct Exit {

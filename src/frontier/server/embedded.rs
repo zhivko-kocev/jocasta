@@ -13,21 +13,21 @@ use std::time::Duration;
 
 use tokio::sync::Notify;
 
-use crate::frontier::server::bridge::Bridge;
 use crate::frontier::server::instance::{Instance, InstanceOptions, take_instance};
 use crate::frontier::server::launch::service_state;
 use crate::frontier::server::native::{Native, ShellHost, Target};
-use crate::frontier::server::own_surface::OwnSurface;
 use crate::frontier::server::ptt::start_push_to_talk;
 use crate::frontier::server::server::{ServerOptions, start_server};
 use crate::frontier::shell::{AgentInfo, Hub, JocastaShell, Parts, Ui, run};
 use crate::frontier::tui::load_palette;
+use crate::kernel::bridge::Bridge;
+use crate::kernel::own_surface::OwnSurface;
+use crate::kernel::proctree::end_processes;
+use crate::kernel::service_file::read_service_file;
 use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
 use crate::shared::log::{LogLevel, log};
 use crate::shared::paths::{config_dir, data_dir};
-use crate::shared::proctree::end_processes;
-use crate::shared::service_file::read_service_file;
 
 /// How long the process waits for the service to end once the window closed: every stop step is bounded, so this only
 /// guards against a hang. 50 s, inside the 60 s a closing terminal (foot and others) gives its process group before

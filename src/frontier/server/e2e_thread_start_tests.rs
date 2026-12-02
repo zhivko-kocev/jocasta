@@ -20,11 +20,11 @@ use crate::frontier::server::helpers::{
 };
 use crate::frontier::server::overlay::{overlay_file, overlay_text};
 use crate::frontier::server::server::ServerOptions;
-use crate::frontier::server::surface::fake_surface::FakeSurface;
-use crate::frontier::server::surface::{AgentState, Env};
-use crate::frontier::server::tools::ToolReply;
 use crate::frontier::server::wording::{HANDOFF_PROMPT, WHEN_YOU_FINISH, short_model};
-use crate::frontier::server::worktrees::reviewed_file;
+use crate::kernel::surface::fake_surface::FakeSurface;
+use crate::kernel::surface::{AgentState, Env};
+use crate::kernel::tools::ToolReply;
+use crate::kernel::worktrees::reviewed_file;
 use crate::shared::install::shipped_config_dir;
 use crate::shared::pathkey::path_key;
 use crate::shared::paths::{data_dir, lessons_dir, project_dir};

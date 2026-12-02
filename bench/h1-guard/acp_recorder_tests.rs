@@ -7,7 +7,7 @@ use std::io::{BufRead, Write};
 
 use super::*;
 use crate::h1_guard::live_check::live_prompt;
-use jocasta::shared::process::{RunOptions, on_path, run_program_sync};
+use jocasta::kernel::process::{RunOptions, on_path, run_program_sync};
 use jocasta::shared::testing::temp_dir;
 
 const SCENARIO_VAR: &str = "H1_FAKE_OMP_ACP";

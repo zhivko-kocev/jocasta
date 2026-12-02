@@ -9,7 +9,7 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use super::pty::{Launch, Pane, Ui, Wake};
-use crate::frontier::server::surface::{AgentState, PaneInfo, PaneMetadata, SurfaceSnapshot, Tokens, WorkspaceInfo};
+use crate::kernel::surface::{AgentState, PaneInfo, PaneMetadata, SurfaceSnapshot, Tokens, WorkspaceInfo};
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 	mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)

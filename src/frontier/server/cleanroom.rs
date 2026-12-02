@@ -12,15 +12,15 @@ use std::time::Instant;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::frontier::server::checks::checks_dir;
 use crate::frontier::server::mise::repo_mise_name;
+use crate::kernel::checks::checks_dir;
+use crate::kernel::git::{GitOptions, git_async};
+use crate::kernel::process::{RunOptions, run_program};
 use crate::setup::setup::mise_config_dir;
 use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::write_atomically;
-use crate::shared::git::{GitOptions, git_async};
 use crate::shared::pathkey::same_path;
 use crate::shared::paths::data_dir;
-use crate::shared::process::{RunOptions, run_program};
 use crate::shared::projects::Project;
 use crate::shared::projects_file::read_projects_file;
 use crate::shared::settings::read_clean_room;

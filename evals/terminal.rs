@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 use futures_util::future::BoxFuture;
 
 use crate::lib::pty::Pty;
+use jocasta::kernel::proctree::kill_tree;
 use jocasta::shared::errors::{Error, Result};
-use jocasta::shared::proctree::kill_tree;
 
 const POLL_MS: u64 = 250;
 

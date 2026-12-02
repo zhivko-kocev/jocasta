@@ -6,9 +6,9 @@ use chrono::{DateTime, SecondsFormat};
 use serde_json::{Map, Value};
 
 use crate::frontier::protocol::{QuotaAccount, QuotaCapacity, QuotaSpan, QuotaWindow, quota_percent};
+use crate::kernel::process::{RunOptions, on_path, run_program};
 use crate::shared::day::{hhmm, weekday};
 use crate::shared::errors::{Error, Result};
-use crate::shared::process::{RunOptions, on_path, run_program};
 
 const WINDOWS: [QuotaSpan; 2] = [QuotaSpan::FiveHours, QuotaSpan::SevenDays];
 

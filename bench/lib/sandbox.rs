@@ -12,15 +12,15 @@ use tokio::io::{AsyncWriteExt, ReadHalf, WriteHalf};
 
 use crate::lib::args::BenchUsageError;
 use jocasta::frontier::server::launch::{OnOff, service_health};
-use jocasta::shared::bridge_wire::{CliPeer, MAX_LINE, Stream, VERSION, bridge_address, connect, line_of};
+use jocasta::kernel::bridge_wire::{CliPeer, MAX_LINE, Stream, VERSION, bridge_address, connect, line_of};
+use jocasta::kernel::line_rpc::LineReader;
+use jocasta::kernel::process::{RunOptions, run_program_sync};
+use jocasta::kernel::service_file::read_service_file;
 use jocasta::shared::env;
 use jocasta::shared::errors::{Context, Error, Result};
 use jocasta::shared::layer::{HOSTS_ENV, LAYER_ENV};
-use jocasta::shared::line_rpc::LineReader;
 use jocasta::shared::pathkey::resolve;
 use jocasta::shared::paths::default_data_dir;
-use jocasta::shared::process::{RunOptions, run_program_sync};
-use jocasta::shared::service_file::read_service_file;
 
 /// 0481's VM: a throwaway Windows 11 machine, the only one the scripts that run commands or uninstall touch.
 pub const VM_MACHINE: &str = "JOCASTA-CLEAN";

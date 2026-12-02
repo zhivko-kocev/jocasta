@@ -11,16 +11,16 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use crate::frontier::server::bridge::Deliver;
-use crate::frontier::server::checks::{CheckRunner, CheckSpec};
-use crate::frontier::server::context::ServiceContext;
-use crate::frontier::server::finish::thread_of;
-use crate::frontier::server::journal::About;
 use crate::frontier::server::pr_review::{json_of, one_line, refs};
 use crate::frontier::server::wording::cut;
-use crate::frontier::server::worktrees::git_out;
+use crate::kernel::bridge::Deliver;
+use crate::kernel::checks::{CheckRunner, CheckSpec};
+use crate::kernel::context::ServiceContext;
+use crate::kernel::finish::thread_of;
+use crate::kernel::git::{GitOptions, git_async};
+use crate::kernel::journal::About;
+use crate::kernel::worktrees::git_out;
 use crate::shared::errors::{Error, Result};
-use crate::shared::git::{GitOptions, git_async};
 use crate::shared::paths::data_dir;
 use crate::shared::projects::Project;
 

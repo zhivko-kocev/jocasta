@@ -43,7 +43,7 @@ use crate::lib::threads::{ThreadLine, list_threads, start_thread};
 use jocasta::frontier::protocol::js_number_text;
 use jocasta::frontier::server::boss::BOSS_WORKSPACE;
 use jocasta::frontier::server::launch::OnOff;
-use jocasta::frontier::server::surface::{AgentState, PaneInfo};
+use jocasta::kernel::surface::{AgentState, PaneInfo};
 use jocasta::shared::clock::now_ms;
 use jocasta::shared::errors::Result;
 use jocasta::shared::jsonl::json_lines;

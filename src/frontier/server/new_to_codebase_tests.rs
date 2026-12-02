@@ -14,7 +14,7 @@ fn imports_are_read_by_language_and_local_ones_are_not_imports_0760() {
 		(Lang::Rust, "use serde_json::{Value, json};", &["serde_json"]),
 		(Lang::Rust, "    pub use ::tokio::sync;", &["tokio"]),
 		(Lang::Rust, "extern crate libc;", &["libc"]),
-		(Lang::Rust, "use crate::shared::git;", &[]),
+		(Lang::Rust, "use crate::kernel::git;", &[]),
 		(Lang::Rust, "use super::*;", &[]),
 		(Lang::Rust, "let used = 1;", &[]),
 		(Lang::Script, "import { z } from \"zod\";", &["zod"]),

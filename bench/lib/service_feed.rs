@@ -18,10 +18,10 @@ use tokio_tungstenite::tungstenite::{Message, http};
 
 use crate::lib::output::json_text;
 use jocasta::frontier::protocol::WS_PATH;
+use jocasta::kernel::service_file::read_service_file;
 use jocasta::shared::clock::now_ms;
 use jocasta::shared::errors::{Error, Result};
 use jocasta::shared::jsonl::json_lines;
-use jocasta::shared::service_file::read_service_file;
 
 /// How long a stopped recording waits for the service to finish the close handshake.
 const CLOSE_GRACE: Duration = Duration::from_secs(5);

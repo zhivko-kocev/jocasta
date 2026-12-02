@@ -15,8 +15,8 @@ use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::lib::args::REPO_ROOT;
+use jocasta::kernel::ledger::RequestFields;
 use jocasta::shared::errors::{Error, Result};
-use jocasta::shared::ledger::RequestFields;
 
 fn prices_dir() -> PathBuf {
 	REPO_ROOT.join("bench").join("prices")

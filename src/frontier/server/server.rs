@@ -15,9 +15,7 @@ use serde_json::Value;
 
 use crate::frontier::brief::BriefLinks;
 use crate::frontier::protocol::{ClientMessage, PluginAction, PopupView, ServerMessage};
-use crate::frontier::server::allow::{Answer, CONFIRM_WAIT_MS, Confirm, Confirmation};
 use crate::frontier::server::asker::{Ask, Show, asker};
-use crate::frontier::server::bridge::{Bridge, BridgeService, Secrets};
 use crate::frontier::server::close::{CloseFlow, CloseHow, CloseOutcome, CloseParts, CloseService, close_flow};
 use crate::frontier::server::day::{DayOptions, SharedCatalog};
 use crate::frontier::server::events::Toast;
@@ -31,17 +29,19 @@ use crate::frontier::server::service::{Changed, Heal, JocastaService, ServiceOpt
 use crate::frontier::server::stop_sequence::{
 	StopBounds, StopParts, StopRun, StopService, StopStep, StopWhen, Stopper, stop_steps, stopper, undo_start,
 };
-use crate::frontier::server::surface::Surface;
 use crate::frontier::server::thread_keys::{ActionService, KeyParts, ThreadKeys};
 #[cfg(not(test))]
 use crate::frontier::view::BriefWindows;
+use crate::kernel::allow::{Answer, CONFIRM_WAIT_MS, Confirm, Confirmation};
+use crate::kernel::bridge::{Bridge, BridgeService, Secrets};
+use crate::kernel::process::AbortSignal;
+use crate::kernel::service_file::{ServiceFile, remove_service_file, write_service_file};
+use crate::kernel::surface::Surface;
 use crate::shared::credentials::{calendar_secret, gmail_secret, jira_secret, take_calendar_env, take_source_envs};
 use crate::shared::errors::Result;
 use crate::shared::log::{LogLevel, log};
 use crate::shared::paths::data_dir;
-use crate::shared::process::AbortSignal;
 use crate::shared::schema::open_catalog;
-use crate::shared::service_file::{ServiceFile, remove_service_file, write_service_file};
 use crate::shared::settings::{ServiceKey, read_ntfy, read_settings, service_setting};
 
 /// `service.port`'s default (0358).

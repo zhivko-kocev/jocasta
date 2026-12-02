@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::shared::git::git;
+use crate::kernel::git::git;
 use crate::shared::pathkey::real_path;
 use crate::shared::paths::projects_file;
 use crate::shared::testing::temp_jocasta;

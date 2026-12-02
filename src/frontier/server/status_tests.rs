@@ -16,10 +16,10 @@ use crate::frontier::server::day::{AlertDetails, Day, DayHooks, DayOptions, Shar
 use crate::frontier::server::report::{Outcome, ThreadReport};
 use crate::frontier::server::service::ServiceOptions;
 use crate::frontier::server::sessions::TestsResult;
-use crate::frontier::server::surface::fake_surface::FakeSurface;
 use crate::frontier::server::task_file::{NewTask, TaskReport, TaskReview, new_task, task_dir};
-use crate::frontier::server::thread::{Phase, PlanProposed, ReviewResult, ThreadPlan, ThreadReview};
 use crate::frontier::server::worklog::WorklogSession;
+use crate::kernel::surface::fake_surface::FakeSurface;
+use crate::kernel::thread::{Phase, PlanProposed, ReviewResult, ThreadPlan, ThreadReview};
 use crate::shared::pathkey::{path_key, real_path};
 use crate::shared::paths::projects_file;
 use crate::shared::schema::open_catalog;
@@ -131,7 +131,7 @@ fn thread(w: &World, pane: &str, title: &str) -> ThreadRef {
 	let mut t = Thread::new(pane, "w-1", demo(w), title, format!("feature/{slug}"));
 	t.path = path;
 	t.state = AgentState::Idle;
-	let t = crate::frontier::server::context::Shared::new(t);
+	let t = crate::kernel::context::Shared::new(t);
 	w.ctx.threads.add(t.clone());
 	t
 }
@@ -525,7 +525,7 @@ async fn a_pane_that_is_no_thread_gets_no_tokens_and_a_forgotten_thread_s_tokens
 	w.herdr
 		.state()
 		.pane_list
-		.push(crate::frontier::server::surface::PaneInfo { pane_id: "shell-1".to_owned(), ..Default::default() });
+		.push(crate::kernel::surface::PaneInfo { pane_id: "shell-1".to_owned(), ..Default::default() });
 	let t = thread(&w, "1-1", "Readme line");
 	w.ctx.status.report().await.unwrap();
 	assert!(pane_reports(&w).iter().all(|call| call[0] != json!("shell-1")));
@@ -662,9 +662,9 @@ async fn spend_passed_says_nothing_before_the_sessions_were_read() {
 }
 
 impl World {
-	fn with_boss_idle(&self) -> crate::frontier::server::context::BossRef {
+	fn with_boss_idle(&self) -> crate::kernel::context::BossRef {
 		use crate::frontier::server::events::BossPane;
-		let boss = crate::frontier::server::context::Shared::new(BossPane {
+		let boss = crate::kernel::context::Shared::new(BossPane {
 			pane_id: "boss-1".to_owned(),
 			workspace_id: "w-boss".to_owned(),
 			state: AgentState::Idle,
@@ -964,7 +964,7 @@ fn thread_in(w: &World, project: &Project, pane: &str, title: &str) -> (ThreadRe
 	let mut t = Thread::new(pane, "w-1", project.clone(), title, format!("feature/{slug}"));
 	t.path = path.clone();
 	t.state = AgentState::Idle;
-	let t = crate::frontier::server::context::Shared::new(t);
+	let t = crate::kernel::context::Shared::new(t);
 	w.ctx.threads.add(t.clone());
 	(t, path)
 }

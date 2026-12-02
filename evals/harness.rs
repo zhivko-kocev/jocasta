@@ -9,10 +9,10 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use jocasta::frontier::protocol::js_number;
+use jocasta::kernel::process::{RunOptions, run_program_sync};
 use jocasta::shared::errors::{Error, Result};
 use jocasta::shared::fsx::remove_tree;
 use jocasta::shared::jsonl::json_lines;
-use jocasta::shared::process::{RunOptions, run_program_sync};
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

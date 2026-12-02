@@ -25,6 +25,7 @@ use regex::Regex;
 use serde_json::{Map, Value, json};
 
 use crate::frontier::tui::TOKYO_NIGHT;
+use crate::kernel::process::on_path;
 use crate::setup::markers::{Marker, Undo, read_marker, recorded_undo, write_marker};
 use crate::shared::credentials::{
 	CALENDAR_CREDENTIAL, CALENDAR_ENV, GMAIL_CREDENTIAL, JIRA_CREDENTIAL, gmail_secret, jira_secret, read_credential,
@@ -37,7 +38,6 @@ use crate::shared::log::{LogLevel, log};
 use crate::shared::pathkey::{path_key, same_path};
 use crate::shared::paths::{config_dir, data_dir, omp_agent_dir};
 use crate::shared::pollers::settings::{GmailSettings, JiraSettings, read_poller};
-use crate::shared::process::on_path;
 use crate::shared::settings::read_settings;
 
 #[path = "setup_migrations.rs"]

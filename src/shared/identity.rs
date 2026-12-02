@@ -6,8 +6,8 @@ use std::sync::LazyLock;
 use regex::Regex;
 use sha2::{Digest, Sha256};
 
+use crate::kernel::git::{GitOptions, git_async};
 use crate::shared::errors::{Error, Result};
-use crate::shared::git::{GitOptions, git_async};
 use crate::shared::pathkey::path_key;
 
 const AZURE: &str = "dev.azure.com";

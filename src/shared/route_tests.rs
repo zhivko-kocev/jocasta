@@ -1,7 +1,7 @@
 use clap::error::ErrorKind;
 
 use super::*;
-use crate::shared::push_hook::PUSH_HOOK_ROLE;
+use crate::kernel::push_hook::PUSH_HOOK_ROLE;
 
 fn words(args: &[&str]) -> Vec<String> {
 	args.iter().map(|word| (*word).to_owned()).collect()

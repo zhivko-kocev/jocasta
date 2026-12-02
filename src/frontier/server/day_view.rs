@@ -12,8 +12,8 @@ use crate::frontier::protocol::{
 	Activity, ActivityEvent, ActivitySummary, CalendarEntry, Dashboard, LandedItem, NeedsYou, NeedsYouKind, NextItem,
 	PrivateRow, PrivateSection, RailItem, ServerMessage, ThreadState, Today, wait_label,
 };
-use crate::frontier::server::fences::exposed_line;
 use crate::frontier::server::worklog::{WorklogWritten, commits_async, project_day, project_day_line, write_worklog};
+use crate::kernel::fences::exposed_line;
 use crate::shared::day::{DayRef, day_label, day_start, hhmm, local_day, midnight_of};
 use crate::shared::errors::{Error, Result};
 use crate::shared::events::inbox::{InboxItem, InboxWhere};

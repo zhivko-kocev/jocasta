@@ -9,8 +9,8 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::frontier::server::change_surface::Surface;
+use crate::kernel::git::{GitOptions, git_async};
 use crate::shared::errors::Result;
-use crate::shared::git::{GitOptions, git_async};
 
 #[cfg(test)]
 #[path = "review_proof_tests.rs"]

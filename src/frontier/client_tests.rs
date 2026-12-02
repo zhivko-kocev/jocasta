@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use super::*;
+use crate::kernel::service_file::{ServiceFile, write_service_file};
 use crate::shared::fsx::free_port;
-use crate::shared::service_file::{ServiceFile, write_service_file};
 use crate::shared::testing::temp_jocasta;
 
 const TOKEN: &str = "t0ken";
@@ -35,7 +35,7 @@ async fn a_service_file_naming_a_live_process_with_nothing_listening_on_its_port
 fn fake_bridge(port: u16) -> tokio::task::JoinHandle<()> {
 	use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-	let address = crate::shared::bridge_wire::bridge_address(port);
+	let address = crate::kernel::bridge_wire::bridge_address(port);
 	std::fs::create_dir_all(std::path::Path::new(&address).parent().unwrap()).unwrap();
 	let _ = std::fs::remove_file(&address);
 	let listener = tokio::net::UnixListener::bind(&address).unwrap();
@@ -57,7 +57,7 @@ fn fake_bridge(port: u16) -> tokio::task::JoinHandle<()> {
 #[cfg(unix)]
 #[tokio::test]
 async fn in_a_fenced_pane_where_the_services_pid_isnt_visible_the_bridge_decides_whether_jocasta_runs() {
-	use crate::shared::service_file::running_service_where;
+	use crate::kernel::service_file::running_service_where;
 
 	let _j = temp_jocasta();
 	let port = free_port().unwrap();

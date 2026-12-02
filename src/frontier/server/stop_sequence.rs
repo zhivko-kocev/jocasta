@@ -11,10 +11,10 @@ use tokio::sync::watch;
 
 use crate::frontier::protocol::ServerMessage;
 use crate::frontier::server::popups::Popups;
-use crate::frontier::server::surface::Surface;
+use crate::kernel::service_file::remove_service_file;
+use crate::kernel::surface::Surface;
 use crate::shared::errors::{Error, Result};
 use crate::shared::log::{LogLevel, log};
-use crate::shared::service_file::remove_service_file;
 
 /// `promise`, or an error ("no answer in N s", the TypeScript's `StepTimeout`) after `ms`. The timer never outlives the
 /// future.

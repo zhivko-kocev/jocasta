@@ -24,11 +24,11 @@ use serde_json::{Map, Value, json};
 use crate::lib::args::{ArgSpec, BenchArgs, BenchUsageError, flag, number_list_flag, parse_bench_args, run_script};
 use crate::lib::output::{append_row, claim_rows, conditions, print_plan, write_json};
 use crate::lib::temp::mkdtemp;
+use jocasta::kernel::process::{RunOptions, RunResult, run_program_sync};
 use jocasta::shared::env;
 use jocasta::shared::errors::Result;
 use jocasta::shared::fsx::{normalize, remove_tree};
 use jocasta::shared::pathkey::resolve;
-use jocasta::shared::process::{RunOptions, RunResult, run_program_sync};
 
 pub const DEFAULT_LOCATIONS: [(&str, &str); 3] = [
 	("jocasta", "<parent>/<name>.wt/<slug>"),

@@ -14,8 +14,8 @@ use crate::evals::harness::copy_tree;
 use crate::evals::runner::{Check, EvalCase, to_fixed};
 use crate::lib::git::git;
 use crate::lib::output::iso_now;
+use jocasta::kernel::process::{RunOptions, run_program};
 use jocasta::shared::errors::{Error, Result};
-use jocasta::shared::process::{RunOptions, run_program};
 
 /// The grading limit (0574): the end-state checks, and the hidden grading's setup and checks together, each get this
 /// long; a command still running then is ended with its process tree and its check grades 0.

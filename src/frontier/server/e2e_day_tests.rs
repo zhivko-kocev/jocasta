@@ -19,8 +19,8 @@ use crate::frontier::server::helpers::{
 	write_settings,
 };
 use crate::frontier::server::server::ServerOptions;
-use crate::frontier::server::surface::AgentState;
-use crate::frontier::server::tools::{Caller, ToolReply};
+use crate::kernel::surface::AgentState;
+use crate::kernel::tools::{Caller, ToolReply};
 use crate::shared::events::queue::{EventPriority, EventSource, NewEvent};
 use crate::shared::paths::{config_dir, data_dir, projects_file};
 use crate::shared::pollers::calendar::Fetched;

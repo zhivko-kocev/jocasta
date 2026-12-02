@@ -3,10 +3,10 @@
 //! Shift) and says each problem once as a notification; `today`'s header keeps saying it for the rest of the run.
 
 use crate::frontier::protocol::{ToastLevel, ToastReason};
-use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::events::Toast;
+use crate::kernel::context::ServiceContext;
+use crate::kernel::process::{RunOptions, on_path, run_program};
 use crate::setup::setup::git_too_old;
-use crate::shared::process::{RunOptions, on_path, run_program};
 
 /// What the checks found; a check this OS skips is `None`.
 #[derive(Debug, Clone, PartialEq, Eq)]

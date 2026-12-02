@@ -9,7 +9,7 @@
 //!   `history_search` (0604), which has no past sessions to search in a trial and answers as for an empty history;
 //! - the check runner on the trial's checkout, the project's own mise check as the product decides it.
 //!
-//! The ledger is the bench's own, from the trial's saved sessions (`src/shared/ledger.rs`). The layer's data (checks,
+//! The ledger is the bench's own, from the trial's saved sessions (`src/kernel/ledger.rs`). The layer's data (checks,
 //! the bridge's name) lives in a per-trial folder under the OS temp folder and goes on [`LayerSetup::close`].
 //!
 //! The types are here, not in `evals/layer.rs` as the TypeScript had them: the library can't import from the bench's
@@ -24,23 +24,23 @@ use futures_util::future::BoxFuture;
 use serde_json::{Map, Value, json};
 
 use crate::frontier::server::boss::PANE_KEY_ENV;
-use crate::frontier::server::bridge::{Bridge, BridgeService, PaneAgent, PaneEvent, Resolved, Role};
-use crate::frontier::server::checks::{CheckRunner, CheckRunnerOptions, CheckSpec, checks_dir, gate_reply, short_tree};
 use crate::frontier::server::history::{HISTORY_SEARCH, history_answer};
 use crate::frontier::server::mise::{Env, Mise, MiseCheck, MiseCheckTask, mise_check, skipped_said};
 use crate::frontier::server::report::{REPORT_RESULT, parse_report, report_line};
 use crate::frontier::server::task_file::{PromptFields, task_prompt};
-use crate::frontier::server::tool_specs::{ToolSpec, tools_for};
-use crate::frontier::server::tools::{Caller, ToolReply};
 use crate::frontier::server::wording::brief_title;
-use crate::shared::bridge_wire::{BRIDGE_ENV, BRIDGE_EXTENSION};
+use crate::kernel::bridge::{Bridge, BridgeService, PaneAgent, PaneEvent, Resolved, Role};
+use crate::kernel::bridge_wire::{BRIDGE_ENV, BRIDGE_EXTENSION};
+use crate::kernel::checks::{CheckRunner, CheckRunnerOptions, CheckSpec, checks_dir, gate_reply, short_tree};
+use crate::kernel::process::AbortSignal;
+use crate::kernel::push_hook::{PushAnswer, PushRequest};
+use crate::kernel::tool_specs::{ToolSpec, tools_for};
+use crate::kernel::tools::{Caller, ToolReply};
 use crate::shared::clock::now_ms;
 use crate::shared::errors::{Context, Error, Result};
 use crate::shared::fsx::{free_port, remove_tree};
 use crate::shared::install::shipped_config_dir;
 use crate::shared::jsonl::append_jsonl;
-use crate::shared::process::AbortSignal;
-use crate::shared::push_hook::{PushAnswer, PushRequest};
 
 /// The project id the layer's parts know every trial by.
 const PROJECT_ID: &str = "bench";

@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use super::*;
-use crate::shared::git::git;
+use crate::kernel::git::git;
 use crate::shared::identity::project_id_for;
 use crate::shared::schema::open_catalog;
 use crate::shared::testing::{TempJocasta, temp_jocasta};

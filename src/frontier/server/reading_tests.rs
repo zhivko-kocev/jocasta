@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 use std::fs;
 
 use super::*;
-use crate::frontier::server::turns::tests::world;
+use crate::kernel::turns::tests::world;
 
 fn set(files: &[&str]) -> BTreeSet<String> {
 	files.iter().map(|file| (*file).to_owned()).collect()
@@ -52,7 +52,7 @@ async fn the_reading_of_a_branch_is_over_its_change_against_trunk() {
 	for (name, text) in [("a.txt", "1\n2\n"), ("b.txt", "x\n")] {
 		fs::write(w.path.join(name), text).unwrap();
 	}
-	let sh = |args: &[&str]| crate::shared::git::git(&w.path, args).unwrap();
+	let sh = |args: &[&str]| crate::kernel::git::git(&w.path, args).unwrap();
 	sh(&["add", "."]);
 	sh(&["-c", "user.name=T", "-c", "user.email=t@e.c", "commit", "-q", "-m", "two files"]);
 	note_opened(&w.thread.get(), "a.txt").unwrap();

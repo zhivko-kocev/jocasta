@@ -12,10 +12,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::{Value, json};
 
-use crate::frontier::server::bridge::Deliver;
-use crate::frontier::server::context::ServiceContext;
-use crate::frontier::server::thread::ThreadRef;
 use crate::frontier::server::wording::fence_external;
+use crate::kernel::bridge::Deliver;
+use crate::kernel::context::ServiceContext;
+use crate::kernel::thread::ThreadRef;
 use crate::shared::log::{LogLevel, log};
 use crate::shared::pathkey::same_dir;
 

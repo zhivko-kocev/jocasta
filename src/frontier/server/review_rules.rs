@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 use globset::{Glob, GlobBuilder, GlobMatcher};
 use regex::Regex;
 
-use crate::shared::git::{GitOptions, git_async};
+use crate::kernel::git::{GitOptions, git_async};
 
 #[cfg(test)]
 #[path = "review_rules_tests.rs"]

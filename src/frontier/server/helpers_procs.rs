@@ -12,13 +12,13 @@ use futures_util::future::BoxFuture;
 
 use crate::frontier::server::helpers::{TestServer, start_test_server_with};
 use crate::frontier::server::server::ServerOptions;
-use crate::frontier::server::surface::fake_surface::FakeSurface;
-use crate::frontier::server::surface::{
+use crate::kernel::proctree::tests::settles;
+use crate::kernel::proctree::{kill_tree, pid_alive};
+use crate::kernel::surface::fake_surface::FakeSurface;
+use crate::kernel::surface::{
 	Env, Note, NotificationResult, OnChange, PaneIds, PaneInfo, PaneMetadata, RespawnOptions, StopWatch, Surface,
 	SurfaceResult, SurfaceSnapshot, TabPane, TabSpec, Tokens, WorkspaceInfo, WorktreeCreated, WorktreeOptions,
 };
-use crate::shared::proctree::tests::settles;
-use crate::shared::proctree::{kill_tree, pid_alive};
 
 /// `with_server` on the herdr the test made, so a test can restart the service on the same panes and watch what the
 /// service's herdr is asked. The server is always stopped, and a panic of `run` raised again once it stopped.
@@ -163,7 +163,7 @@ impl Surface for Hooked {
 }
 
 /// The test function the shim stand-ins run (`proctree_tests.rs`' `shim_main`), and the variable that makes it act.
-const SHIM_TEST: &str = "shared::proctree::tests::shim_main";
+const SHIM_TEST: &str = "kernel::proctree::tests::shim_main";
 const SHIM_VAR: &str = "JOCASTA_TEST_SHIM";
 
 fn pid_files(dir: &Path, prefix: &str) -> Vec<u32> {

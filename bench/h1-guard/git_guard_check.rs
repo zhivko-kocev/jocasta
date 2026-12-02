@@ -40,10 +40,10 @@ use crate::lib::args::{ArgSpec, BenchArgs, BenchUsageError, flag, flag_or, parse
 use crate::lib::output::{append_row, claim_rows, conditions, print_plan, write_json};
 use crate::lib::sandbox::{VM_MACHINE, machine_name, require_vm};
 use crate::lib::temp::mkdtemp;
+use jocasta::kernel::process::{RunOptions, run_program_sync};
 use jocasta::shared::env;
 use jocasta::shared::errors::{Error, Result};
 use jocasta::shared::fsx::remove_tree;
-use jocasta::shared::process::{RunOptions, run_program_sync};
 
 pub const WORK_ROOT: &str = "C:\\work";
 pub const FIXTURE: &str = "C:\\work\\demo";

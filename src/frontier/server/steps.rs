@@ -10,8 +10,8 @@ use serde_json::Value;
 
 use crate::frontier::brief::model::RanProof;
 use crate::frontier::server::cleanroom::{self, Ran, tail};
+use crate::kernel::process::{RunOptions, run_program};
 use crate::shared::errors::{Error, Result};
-use crate::shared::process::{RunOptions, run_program};
 use crate::shared::projects::Project;
 
 #[cfg(test)]

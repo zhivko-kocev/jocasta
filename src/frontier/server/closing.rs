@@ -6,9 +6,9 @@
 use std::sync::Arc;
 
 use crate::frontier::protocol::ToastPriority;
-use crate::frontier::server::context::ServiceContext;
-use crate::frontier::server::pending::{When, after_closing};
 use crate::frontier::server::task_file::{TaskRecord, Tomorrow};
+use crate::kernel::context::ServiceContext;
+use crate::kernel::pending::{When, after_closing};
 use crate::shared::day::local_day;
 use crate::shared::errors::Result;
 use crate::shared::settings::read_closing_time;

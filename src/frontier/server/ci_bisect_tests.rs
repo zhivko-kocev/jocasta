@@ -9,7 +9,7 @@ use futures_util::FutureExt;
 use serde_json::json;
 
 use super::*;
-use crate::frontier::server::checks::CheckRunnerOptions;
+use crate::kernel::checks::CheckRunnerOptions;
 use crate::shared::env;
 use crate::shared::testing::temp_dir;
 

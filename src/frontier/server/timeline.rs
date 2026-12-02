@@ -8,9 +8,9 @@ use futures_util::future::join_all;
 use serde_json::Value;
 
 use crate::frontier::brief::model::{Section, TimelineRow, TimelineTurn};
-use crate::frontier::server::journal::JOURNAL_FILE;
-use crate::frontier::server::thread::Thread;
-use crate::frontier::server::turns::{self, Change};
+use crate::kernel::journal::JOURNAL_FILE;
+use crate::kernel::thread::Thread;
+use crate::kernel::turns::{self, Change};
 use crate::shared::paths::data_dir;
 
 /// The section's heading on a thread's page.

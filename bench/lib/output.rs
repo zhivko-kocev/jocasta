@@ -17,8 +17,8 @@ use sha2::{Digest, Sha256};
 
 use crate::lib::args::BenchUsageError;
 use jocasta::frontier::protocol::js_number_text;
+use jocasta::kernel::process::{RunOptions, on_path, run_program_sync};
 use jocasta::shared::errors::{Error, Result};
-use jocasta::shared::process::{RunOptions, on_path, run_program_sync};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -183,8 +183,8 @@ pub fn conditions(tools: &[impl AsRef<str>]) -> Conditions {
 
 /// What `node:os` tells about the host.
 mod host {
+	use jocasta::kernel::process::{RunOptions, run_program_sync};
 	use jocasta::shared::pollers::machine::total_memory_bytes;
-	use jocasta::shared::process::{RunOptions, run_program_sync};
 
 	/// `os.platform()`.
 	pub(super) fn platform() -> &'static str {

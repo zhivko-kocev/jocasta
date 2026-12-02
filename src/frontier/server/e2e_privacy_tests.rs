@@ -15,7 +15,6 @@ use tokio::net::TcpListener;
 use crate::frontier::brief::model::{Brief, Card, Kind, Proof, Severity, Verdict};
 use crate::frontier::brief::{BriefLinks, store};
 use crate::frontier::protocol::ServerMessage;
-use crate::frontier::server::bridge::BridgeService;
 use crate::frontier::server::day::{DayOptions, PollerName, SourceSeams};
 use crate::frontier::server::day_briefs;
 use crate::frontier::server::helpers::{
@@ -25,7 +24,8 @@ use crate::frontier::server::pr_review::{Platform, PrTarget, rebuilt};
 use crate::frontier::server::review_notes::{ReviewNotes, review_file};
 use crate::frontier::server::server::ServerOptions;
 use crate::frontier::server::task_file::{NewTask, new_task, save_task};
-use crate::frontier::server::tools::TOOLS;
+use crate::kernel::bridge::BridgeService;
+use crate::kernel::tools::TOOLS;
 use crate::shared::credentials::{CALENDAR_ENV, GMAIL_ENV, JIRA_ENV};
 use crate::shared::events::queue::{EventPriority, EventSource, NewEvent};
 use crate::shared::log::logs_dir;
@@ -488,8 +488,8 @@ fn the_scanner_flags_a_today_text_that_holds_a_private_row_and_passes_the_counts
 fn a_tool_never_reads_a_stored_brief_so_the_morning_brief_is_for_his_eyes_only() {
 	// The tools save what `show` draws and never load, list or open a brief: the morning brief holds his private rows.
 	for (file, text) in [
-		("tools.rs", include_str!("tools.rs")),
-		("tool_specs.rs", include_str!("tool_specs.rs")),
+		("tools.rs", include_str!("../../kernel/tools.rs")),
+		("tool_specs.rs", include_str!("../../kernel/tool_specs.rs")),
 		("history.rs", include_str!("history.rs")),
 	] {
 		for forbidden in ["store::load", "store::exists", "morning", "brief::morning"] {

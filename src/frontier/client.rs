@@ -7,9 +7,9 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use crate::shared::bridge_wire::{CliPeer, unreachable};
-use crate::shared::push_hook::{PushReply, PushRequest};
-use crate::shared::service_file::{NOT_RUNNING, RunningService, running_service};
+use crate::kernel::bridge_wire::{CliPeer, unreachable};
+use crate::kernel::push_hook::{PushReply, PushRequest};
+use crate::kernel::service_file::{NOT_RUNNING, RunningService, running_service};
 
 /// Why a call to the service failed: nothing listening is the one "not running" text (0581 UX-13).
 fn failed(error: &std::io::Error) -> String {

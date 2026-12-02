@@ -23,24 +23,24 @@ use crate::frontier::server::helpers::{
 };
 use crate::frontier::server::server::{ServerOptions, start_server};
 use crate::frontier::server::service::JocastaService;
-use crate::frontier::server::surface::fake_surface::FakeSurface;
-use crate::frontier::server::surface::{AgentState, Surface, SurfaceError, TabSpec};
 use crate::frontier::server::wording::{HANDOFF_PROMPT, quoted};
 use crate::frontier::server::worklog::worklog_path;
+use crate::kernel::surface::fake_surface::FakeSurface;
+use crate::kernel::surface::{AgentState, Surface, SurfaceError, TabSpec};
 use crate::shared::paths::data_dir;
 use crate::shared::projects::Project;
 use crate::shared::testing::{temp_dir, temp_jocasta};
 
 /// The stand-in `finish_tests.rs` runs again to hold a folder until the file named by `HOLDER_VAR` exists.
-const HOLDER_TEST: &str = "frontier::server::finish::tests::holder_main";
+const HOLDER_TEST: &str = "kernel::finish::tests::holder_main";
 const HOLDER_VAR: &str = "JOCASTA_FINISH_TEST_HOLDER_RELEASE";
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 	mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn text_error(text: &str) -> crate::frontier::server::tools::ToolReply {
-	crate::frontier::server::tools::ToolReply { text: text.to_owned(), is_error: Some(true) }
+fn text_error(text: &str) -> crate::kernel::tools::ToolReply {
+	crate::kernel::tools::ToolReply { text: text.to_owned(), is_error: Some(true) }
 }
 
 fn path_text(path: &Path) -> String {
@@ -84,10 +84,7 @@ fn wait_options() -> ServerOptions {
 	ServerOptions { agent_wait_ms: Some(10_000), ..ServerOptions::default() }
 }
 
-fn ended(
-	server: &TestServer,
-	thread_args: &Value,
-) -> impl Future<Output = crate::frontier::server::tools::ToolReply> + use<> {
+fn ended(server: &TestServer, thread_args: &Value) -> impl Future<Output = crate::kernel::tools::ToolReply> + use<> {
 	let server = server.clone();
 	let args = thread_args.clone();
 	async move { call(&server, "thread_finish", &args).await }

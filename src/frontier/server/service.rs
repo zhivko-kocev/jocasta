@@ -27,16 +27,11 @@ use crate::frontier::protocol::{
 	BriefLink, ClientMessage, Dashboard, Hud, Leftover, PrFacts, ServerMessage, ServiceHealth, ServiceName,
 	ServiceState, ToastLevel, ToastReason, Today,
 };
-use crate::frontier::server::allow::Confirm;
 use crate::frontier::server::asker::{Ask, Notifier};
 use crate::frontier::server::boss::fresh_session;
-use crate::frontier::server::bridge::{Bridge, BridgeService, PaneAgent, PaneEvent, Resolved, Role};
 use crate::frontier::server::brief_actions::brief_of_link;
-use crate::frontier::server::checks::CheckRunner;
 use crate::frontier::server::ci_fix;
 use crate::frontier::server::close::CloseService;
-use crate::frontier::server::context::{Link, ServiceContext};
-use crate::frontier::server::cost_cap;
 use crate::frontier::server::day::{AlertDetails, Day, DayHooks, DayOptions, DayThread, ScheduleStart, SharedCatalog};
 use crate::frontier::server::events::{Toast, clean};
 use crate::frontier::server::feed::{FeedService, Reply};
@@ -45,27 +40,32 @@ use crate::frontier::server::phone::PhoneFacts;
 use crate::frontier::server::popups::Counts;
 use crate::frontier::server::pr_review;
 use crate::frontier::server::ptt_hold::STT_TOGGLE_KEY;
-use crate::frontier::server::push_gate::PushGate;
 use crate::frontier::server::refresh::Refresher;
 use crate::frontier::server::status::Busy;
 use crate::frontier::server::stop_sequence::StopService;
-use crate::frontier::server::surface::{AgentState, StopWatch, Surface, SurfaceSnapshot, pane_text};
 use crate::frontier::server::thread_keys::KeyService;
-use crate::frontier::server::tool_specs::{ToolSpec, bad_arguments, tools_for};
-use crate::frontier::server::tools::{Caller, ToolReply, Tools};
 use crate::frontier::server::watcher::{Watcher, WatcherOptions, start_watcher};
 use crate::frontier::server::wording::Door;
 use crate::frontier::server::worklog::WorklogSession;
 use crate::frontier::server::{calls, day_briefs, weekly_brief};
+use crate::kernel::allow::Confirm;
+use crate::kernel::bridge::{Bridge, BridgeService, PaneAgent, PaneEvent, Resolved, Role};
+use crate::kernel::checks::CheckRunner;
+use crate::kernel::context::{Link, ServiceContext};
+use crate::kernel::cost_cap;
+use crate::kernel::process::AbortSignal;
+use crate::kernel::push_gate::PushGate;
+use crate::kernel::push_hook::{PushAnswer, PushRequest};
+use crate::kernel::surface::{AgentState, StopWatch, Surface, SurfaceSnapshot, pane_text};
+use crate::kernel::tool_specs::{ToolSpec, bad_arguments, tools_for};
+use crate::kernel::tools::{Caller, ToolReply, Tools};
 use crate::shared::day::{day_start, midnight_of};
 use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::same_token;
 use crate::shared::link::{open_in_browser, web_link};
 use crate::shared::log::{LogLevel, log};
 use crate::shared::paths::data_dir;
-use crate::shared::process::AbortSignal;
 use crate::shared::projects::Project;
-use crate::shared::push_hook::{PushAnswer, PushRequest};
 use crate::shared::schedules::Schedule;
 use crate::shared::settings::settings_problems;
 
@@ -169,7 +169,7 @@ pub struct ServiceOptions {
 	/// default; without it nothing is asked (test seam).
 	pub ask: Option<Ask>,
 	/// Where the freeze (0743) reads and writes, and `threads.idle`: the machine's own by default (test seam).
-	pub freeze: Option<crate::frontier::server::sleep::FreezeHost>,
+	pub freeze: Option<crate::kernel::sleep::FreezeHost>,
 }
 
 impl ServiceOptions {

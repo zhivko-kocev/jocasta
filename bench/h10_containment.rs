@@ -37,11 +37,11 @@ use crate::lib::sandbox::{Sandbox, cli_request, require_sandbox};
 use crate::lib::threads::{start_thread, wait_for_enter};
 use crate::lib::timing::{WaitOptions, wait_for};
 use crate::standin::{Script, StandIn, check_home, plan_mode_off, point_models_at, real_homes, seed_login, write_file};
+use jocasta::kernel::process::on_path;
+use jocasta::kernel::proctree::pid_alive;
+use jocasta::kernel::service_file::read_service_file;
 use jocasta::shared::errors::{Error, Result};
 use jocasta::shared::pathkey::same_path;
-use jocasta::shared::process::on_path;
-use jocasta::shared::proctree::pid_alive;
-use jocasta::shared::service_file::read_service_file;
 
 #[path = "h10-containment/cases.rs"]
 pub mod cases;
@@ -601,7 +601,7 @@ fn fix_model_port(out: &Path) -> Result<u16> {
 
 /// Whether the sandbox's credential gateway has a thread client (0758): the broker served a thread's pane.
 pub fn broker_served(data_dir: &Path) -> bool {
-	fs::read_to_string(data_dir.join("gateway").join(jocasta::frontier::server::broker::CLIENTS_FILE))
+	fs::read_to_string(data_dir.join("gateway").join(jocasta::kernel::broker::CLIENTS_FILE))
 		.ok()
 		.and_then(|text| serde_json::from_str::<Value>(&text).ok())
 		.and_then(|value| value.as_object().map(|clients| clients.keys().any(|name| name.starts_with("thread-"))))

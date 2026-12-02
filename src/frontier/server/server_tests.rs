@@ -14,10 +14,10 @@ use crate::frontier::server::helpers::{
 	Page, boss_pane, http, start_test_server, until, with_server, with_test_defaults,
 };
 use crate::frontier::server::launch::{ServiceState, service_state};
-use crate::frontier::server::surface::AgentState;
-use crate::frontier::server::surface::fake_surface::FakeSurface;
+use crate::kernel::service_file::{read_service_file, service_file_path};
+use crate::kernel::surface::AgentState;
+use crate::kernel::surface::fake_surface::FakeSurface;
 use crate::shared::fsx::free_port;
-use crate::shared::service_file::{read_service_file, service_file_path};
 use crate::shared::testing::temp_jocasta;
 
 fn bound(port: u16) -> TcpListener {

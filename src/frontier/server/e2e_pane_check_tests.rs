@@ -9,17 +9,17 @@ use std::time::{Duration, Instant};
 
 use regex::Regex;
 
-use crate::frontier::server::bridge::BridgeService;
 use crate::frontier::server::helpers::{
 	TestServer, boss_pane, commit_in, demo_project, start_thread, until, with_server,
 };
 use crate::frontier::server::mise::tests::{captured_shim, stand_in};
 use crate::frontier::server::server::ServerOptions;
 use crate::frontier::server::wording::IDLE_CHECK_FRAME;
+use crate::kernel::bridge::BridgeService;
+use crate::kernel::process::AbortSignal;
 use crate::shared::env;
 use crate::shared::layer::LAYER_ENV;
 use crate::shared::pathkey::same_dir;
-use crate::shared::process::AbortSignal;
 use crate::shared::testing::{TempJocasta, temp_jocasta};
 
 /// A stand-in for mise in these cases: a trusted project whose `verify` task is the check. `run -c verify` counts

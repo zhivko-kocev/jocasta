@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use crate::frontier::server::checks::CHECK_TIMEOUT_MS;
+use crate::kernel::checks::CHECK_TIMEOUT_MS;
+use crate::kernel::process::{RunOptions, run_program};
 use crate::shared::log::{LogLevel, log};
-use crate::shared::process::{RunOptions, run_program};
 
 /// The folders a start clones, in this order.
 pub const WARM_DIRS: [&str; 3] = ["target", "node_modules", ".venv"];

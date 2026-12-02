@@ -22,23 +22,23 @@ use crate::frontier::protocol::{
 	Hud, Leftover, ServerMessage, ThreadState, ToastLevel, ToastPriority, ToastReason, Today, TopThread, Versioned,
 };
 use crate::frontier::server::boss::boss_home;
-use crate::frontier::server::bridge::PaneAgent;
-use crate::frontier::server::context::{Link, ServiceContext};
 use crate::frontier::server::day::DayThread;
 use crate::frontier::server::events::Toast;
 use crate::frontier::server::native::{PIN_TOKEN, PIN_VALUE};
-use crate::frontier::server::pane_launch::thread_budget;
 use crate::frontier::server::report::report_line;
 use crate::frontier::server::sessions::SessionIndex;
 use crate::frontier::server::spend::{SpendTracker, spend_settled, spend_today, spend_today_by_project, spender_of};
-use crate::frontier::server::surface::{AgentState, PaneMetadata, STOP_PING_MS, SurfaceResult, Tokens, WorkspaceInfo};
 use crate::frontier::server::task_file::{save_task, task_file};
-use crate::frontier::server::thread::{Thread, ThreadRef, subject, thread_state};
 use crate::frontier::server::wording::{Overlap, money, overlap_said, review_said, short_model};
-use crate::frontier::server::worktrees::{find_leftovers, git_out};
+use crate::kernel::bridge::PaneAgent;
+use crate::kernel::context::{Link, ServiceContext};
+use crate::kernel::ledger::{ThreadLedger, ledger_line, thread_ledger};
+use crate::kernel::pane_launch::thread_budget;
+use crate::kernel::surface::{AgentState, PaneMetadata, STOP_PING_MS, SurfaceResult, Tokens, WorkspaceInfo};
+use crate::kernel::thread::{Thread, ThreadRef, subject, thread_state};
+use crate::kernel::worktrees::{find_leftovers, git_out};
 use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
-use crate::shared::ledger::{ThreadLedger, ledger_line, thread_ledger};
 use crate::shared::projects::{Project, list_projects};
 use crate::shared::settings::read_project_budgets_usd;
 
@@ -278,7 +278,7 @@ fn rail_line(t: &Thread, brief: Option<&Brief>) -> String {
 	if t.shown != ThreadState::Done {
 		return brief.and_then(|b| b.last_line.clone()).unwrap_or_default();
 	}
-	if t.phase == crate::frontier::server::thread::Phase::Review {
+	if t.phase == crate::kernel::thread::Phase::Review {
 		return "in review".to_owned();
 	}
 	match t.review.as_ref().and_then(|review| review.result.as_ref()) {

@@ -19,11 +19,11 @@ use crate::lib::args::BenchUsageError;
 use crate::lib::git::git;
 use crate::lib::jsonl::strict_json_lines;
 use crate::lib::stats::seeded_random;
+use jocasta::kernel::git::git as git_read;
+use jocasta::kernel::ledger::TrialTotals;
 use jocasta::shared::errors::Result;
 use jocasta::shared::fsx::remove_tree;
-use jocasta::shared::git::git as git_read;
 use jocasta::shared::jsonl::read_jsonl_file;
-use jocasta::shared::ledger::TrialTotals;
 use jocasta::shared::projects::locale_compare;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

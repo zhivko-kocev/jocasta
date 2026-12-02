@@ -6,8 +6,8 @@
 use std::sync::atomic::AtomicBool;
 
 use super::*;
-use crate::frontier::server::surface::fake_surface::FakeSurface;
-use crate::shared::service_file::{ServiceFile, service_file_path, write_service_file};
+use crate::kernel::service_file::{ServiceFile, service_file_path, write_service_file};
+use crate::kernel::surface::fake_surface::FakeSurface;
 use crate::shared::testing::temp_jocasta;
 
 type Log = Arc<Mutex<Vec<String>>>;

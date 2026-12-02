@@ -11,11 +11,11 @@ use serde_json::{Value, json};
 
 use crate::frontier::brief::model::Section;
 use crate::frontier::server::ask_question::ask_question;
-use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::human_file::Human;
 use crate::frontier::server::report::ReportedDecision;
 use crate::frontier::server::task_file::task_dir;
-use crate::frontier::server::thread::ThreadRef;
+use crate::kernel::context::ServiceContext;
+use crate::kernel::thread::ThreadRef;
 use crate::shared::clock::now_ms;
 use crate::shared::day::{hhmm, local_day};
 use crate::shared::errors::Result;

@@ -11,10 +11,10 @@ use regex::Regex;
 use sha2::{Digest, Sha256};
 use tokio::sync::OnceCell;
 
+use crate::kernel::git::{GitOptions, git_async};
 use crate::shared::day::{DayRef, day_label, day_start, local_day};
 use crate::shared::errors::Result;
 use crate::shared::fsx::write_atomically;
-use crate::shared::git::{GitOptions, git_async};
 use crate::shared::paths::data_dir;
 use crate::shared::projects::Project;
 

@@ -3,8 +3,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde_json::json;
 
 use super::*;
-use crate::frontier::server::context::test_context;
-use crate::frontier::server::surface::NotificationResult;
+use crate::kernel::context::test_context;
+use crate::kernel::surface::NotificationResult;
 
 const URGENT: ToastPriority = ToastPriority::Urgent;
 const NORMAL: ToastPriority = ToastPriority::Normal;
@@ -25,7 +25,7 @@ fn a_notification_lines_class_follows_its_reason_and_whether_it_waits_on_his_app
 	);
 }
 
-fn prompts(t: &crate::frontier::server::context::TestContext) -> Vec<String> {
+fn prompts(t: &crate::kernel::context::TestContext) -> Vec<String> {
 	t.herdr.of("prompt").iter().map(|args| args[1].as_str().unwrap().to_owned()).collect()
 }
 

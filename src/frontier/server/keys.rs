@@ -7,15 +7,15 @@
 use std::sync::Arc;
 
 use crate::frontier::protocol::{ToastLevel, ToastReason};
-use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::events::Toast;
-use crate::frontier::server::finish::Finishable;
-use crate::frontier::server::journal::About;
-use crate::frontier::server::surface::AgentState;
-use crate::frontier::server::thread::{Phase, ThreadRef, subject};
-use crate::frontier::server::thread_lifecycle::Awaiting;
 use crate::frontier::server::wording::{Door, brief_title, overlap_said};
-use crate::frontier::server::worktrees::git_out;
+use crate::kernel::context::ServiceContext;
+use crate::kernel::finish::Finishable;
+use crate::kernel::journal::About;
+use crate::kernel::surface::AgentState;
+use crate::kernel::thread::{Phase, ThreadRef, subject};
+use crate::kernel::thread_lifecycle::Awaiting;
+use crate::kernel::worktrees::git_out;
 use crate::shared::errors::{Error, Result};
 
 /// A key's outcome that is only half done (0581, C11): every such text says what landed, then ", but" what didn't.
@@ -157,7 +157,7 @@ impl Keys {
 	pub async fn wheel(&self, pane_id: Option<&str>) -> Result<String> {
 		self.track(async {
 			let thread = self.thread_of_pane(pane_id, KeyAction::Wheel).await?;
-			crate::frontier::server::wheel::toggle(&self.ctx, &thread).await
+			crate::kernel::wheel::toggle(&self.ctx, &thread).await
 		})
 		.await
 	}

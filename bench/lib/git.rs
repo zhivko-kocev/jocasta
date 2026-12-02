@@ -6,8 +6,8 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use jocasta::kernel::process::{RunOptions, run_program_sync};
 use jocasta::shared::errors::{Error, Result};
-use jocasta::shared::process::{RunOptions, run_program_sync};
 
 pub fn git(cwd: &Path, args: &[impl AsRef<str>], env: Option<HashMap<String, String>>) -> Result<String> {
 	let words: Vec<&str> = args.iter().map(AsRef::as_ref).collect();

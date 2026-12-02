@@ -1,5 +1,5 @@
 // The guard every pane loads (0450, 0476, 0580), through H1's evaluator (the built `jocasta-bench h1-guard evaluate`,
-// the matcher `src/shared/guard.rs` it wraps): whitespace runs collapse, `*` is the only wildcard, the match is anchored and
+// the matcher `src/kernel/guard.rs` it wraps): whitespace runs collapse, `*` is the only wildcard, the match is anchored and
 // case-sensitive, a deny or prompt rule fires on the whole command or any one segment of a compound one, and the first
 // matching rule wins. Each case runs again through omp's own resolver wherever omp's package is installed, any version
 // (0693; last checked with omp 19.2.1), through `bench/h1-guard/omp-verdicts.ts`'s oracle run with `--any-version`

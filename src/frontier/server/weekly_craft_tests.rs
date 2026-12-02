@@ -3,8 +3,8 @@
 use serde_json::json;
 
 use super::*;
-use crate::frontier::server::context::test_context;
 use crate::frontier::server::task_file::{CloseFacts, NewTask, close_task, new_task};
+use crate::kernel::context::test_context;
 use crate::shared::paths::projects_file;
 use crate::shared::testing::{temp_dir, temp_jocasta};
 

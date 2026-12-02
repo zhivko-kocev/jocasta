@@ -9,7 +9,6 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::frontier::protocol::{ClientMessage, ServerMessage};
-use crate::frontier::server::bridge::{BridgeService, Role};
 use crate::frontier::server::helpers::{
 	Page, README_THREAD_ENV, TEST_BOSS_KEY, TestServer, ThreadOptions, boss_pane, call, call_as, commit_in,
 	demo_project, keyed, push_state, review, sh, start_test_server_with, start_thread, thread_omp, thread_pane, until,
@@ -17,12 +16,13 @@ use crate::frontier::server::helpers::{
 };
 use crate::frontier::server::helpers_procs::{ShimTree, with_server_on};
 use crate::frontier::server::server::ServerOptions;
-use crate::frontier::server::surface::fake_surface::FakeSurface;
-use crate::frontier::server::surface::{AgentState, Env, Surface, TabSpec};
-use crate::frontier::server::tools::{TOOLS, ToolReply};
 use crate::frontier::server::wording::HANDOFF_PROMPT;
-use crate::shared::proctree::pid_alive;
-use crate::shared::proctree::tests::{settles, sleeper_tree};
+use crate::kernel::bridge::{BridgeService, Role};
+use crate::kernel::proctree::pid_alive;
+use crate::kernel::proctree::tests::{settles, sleeper_tree};
+use crate::kernel::surface::fake_surface::FakeSurface;
+use crate::kernel::surface::{AgentState, Env, Surface, TabSpec};
+use crate::kernel::tools::{TOOLS, ToolReply};
 use crate::shared::testing::temp_jocasta;
 
 fn error_reply(text: &str) -> ToolReply {
@@ -117,7 +117,7 @@ async fn a_thread_closed_in_herdr_the_boss_hears_it_once_unspoken_and_its_worktr
 }
 
 /// A real process another terminal started in the worktree: it stays up until killed.
-async fn other_in(path: &Path) -> crate::shared::proctree::tests::SleeperTree {
+async fn other_in(path: &Path) -> crate::kernel::proctree::tests::SleeperTree {
 	sleeper_tree(path, false).await
 }
 
@@ -247,7 +247,7 @@ async fn herdr_restored_its_panes_as_shells_jocasta_goes_first_the_boss_project_
 		assert!(expected == thread_env, "{thread_env:?}");
 		assert!(same(&respawned[2].cwd, &main_path), "{}", respawned[2].cwd);
 		// A project pane that was asleep is the sleeper again (0676), with only its own pane key.
-		assert_eq!(respawned[2].command[0], crate::frontier::server::surface::ASLEEP);
+		assert_eq!(respawned[2].command[0], crate::kernel::surface::ASLEEP);
 		assert!(respawned[2].env.as_ref().is_some_and(|env| env.iter().any(|(name, _)| name == "JOCASTA_PANE_KEY")));
 		let keys: std::collections::HashSet<Option<String>> = respawned
 			.iter()

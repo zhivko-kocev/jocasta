@@ -7,8 +7,8 @@
 use std::sync::Arc;
 
 use crate::frontier::server::boss::{LeftPane, PANE_KEY_ENV, new_pane_key};
-use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::task_file::find_task;
+use crate::kernel::context::ServiceContext;
 use crate::shared::errors::{Error, Result};
 use crate::shared::log::{LogLevel, log};
 use crate::shared::pathkey::same_dir;

@@ -14,9 +14,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use jocasta::frontier::server::overlay::overlay_text;
+use jocasta::kernel::process::{RunOptions, run_program};
 use jocasta::shared::errors::{Error, Result};
 use jocasta::shared::paths::data_dir;
-use jocasta::shared::process::{RunOptions, run_program};
 use jocasta::shared::yaml::parse_value;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};

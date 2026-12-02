@@ -3,9 +3,9 @@
 use serde_json::Value;
 
 use super::*;
-use crate::frontier::server::context::test_context;
-use crate::frontier::server::journal::JOURNAL_FILE;
 use crate::frontier::server::task_file::{TaskPlan, TaskRecord};
+use crate::kernel::context::test_context;
+use crate::kernel::journal::JOURNAL_FILE;
 use crate::shared::paths::data_dir;
 
 #[test]

@@ -8,14 +8,14 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::frontier::server::ci_bisect::{self, Red};
-use crate::frontier::server::context::ServiceContext;
-use crate::frontier::server::fences::FIX_CI;
 use crate::frontier::server::pr_review::{
 	fetch_commit, json_of, last_line, one_line, open_event, project_of, refs, safe_ref,
 };
 use crate::frontier::server::thread_facts::facts_heading;
-use crate::frontier::server::thread_start::StartOptions;
 use crate::frontier::server::wording::{Door, cut, fence_external, quoted};
+use crate::kernel::context::ServiceContext;
+use crate::kernel::fences::FIX_CI;
+use crate::kernel::thread_start::StartOptions;
 use crate::shared::errors::{Error, Result};
 use crate::shared::events::queue::{EventRow, EventSource};
 use crate::shared::identity::{decoded, normalize_origin};

@@ -5,7 +5,7 @@ use serde_json::json;
 
 use super::*;
 use crate::lib::ledger::bench_pricing;
-use jocasta::shared::ledger::read_omp_session;
+use jocasta::kernel::ledger::read_omp_session;
 use jocasta::shared::testing::temp_dir;
 
 const SESSION_ID: &str = "01b2c3d4-0000-7000-8000-00000000beef";

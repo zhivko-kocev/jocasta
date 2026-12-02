@@ -11,7 +11,6 @@ use std::time::Duration;
 use futures_util::FutureExt;
 use serde_json::{Value, json};
 
-use crate::frontier::server::bridge::PaneAgent;
 use crate::frontier::server::helpers::{
 	BRIEF, Msg, TestServer, ThreadOptions, append_proposal, boss_idle, boss_lines, boss_pane, call, commit_in,
 	demo_project, handoff_entry, plan_mode_file, proposed_plan_file, review, session_file, sh, start_test_server_with,
@@ -19,10 +18,11 @@ use crate::frontier::server::helpers::{
 };
 use crate::frontier::server::server::ServerOptions;
 use crate::frontier::server::status::Busy;
-use crate::frontier::server::surface::AgentState;
-use crate::frontier::server::surface::fake_surface::FakeSurface;
-use crate::frontier::server::tools::ToolReply;
 use crate::frontier::server::wording::HANDOFF_PROMPT;
+use crate::kernel::bridge::PaneAgent;
+use crate::kernel::surface::AgentState;
+use crate::kernel::surface::fake_surface::FakeSurface;
+use crate::kernel::tools::ToolReply;
 use crate::shared::testing::temp_jocasta;
 
 /// Runs `run` on `server` and always stops it afterwards (the TypeScript's `try { … } finally { server.stop() }`).

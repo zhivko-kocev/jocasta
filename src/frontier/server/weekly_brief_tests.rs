@@ -4,8 +4,8 @@ use std::fs;
 
 use super::*;
 use crate::frontier::brief::model::Section;
-use crate::frontier::server::check_costs::CheckCost;
 use crate::frontier::server::spend::Spender;
+use crate::kernel::check_costs::CheckCost;
 use crate::shared::testing::temp_jocasta;
 
 const HOUR: i64 = 3_600_000;
@@ -214,11 +214,8 @@ fn the_journal_section_ends_with_the_hosts_and_the_latest_friction_shares_when_t
 #[test]
 fn hosts_count_the_connections_of_the_week_and_the_ones_off_the_list() {
 	let line = |at: i64, host: &str| EgressLine { at, host: host.to_owned(), port: 443, up: 1, down: 2, ms: 3 };
-	let list = crate::frontier::server::egress_list::Lists::from_texts([(
-		"test",
-		"allow:\n  - crates.io\n  - \"*.github.com\"\n",
-	)])
-	.all;
+	let list =
+		crate::kernel::egress_list::Lists::from_texts([("test", "allow:\n  - crates.io\n  - \"*.github.com\"\n")]).all;
 	let lines = [
 		line(10, "crates.io"),
 		line(11, "crates.io"),

@@ -6,9 +6,9 @@ use std::pin::Pin;
 
 use serde::de::DeserializeOwned;
 
+use crate::kernel::process::{AbortSignal, RunOptions, on_path, run_program};
 use crate::shared::env;
 use crate::shared::errors::{Error, Result};
-use crate::shared::process::{AbortSignal, RunOptions, on_path, run_program};
 
 /// The two commands the pollers run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

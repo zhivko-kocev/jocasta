@@ -32,9 +32,9 @@ use super::oracle::{OmpVerdict, Oracle};
 use crate::lib::args::{ArgSpec, BenchUsageError, REPO_ROOT, flag, flag_or, parse_bench_args};
 use crate::lib::output::{Conditions, append_row, conditions, print_plan, write_json};
 use crate::lib::temp::mkdtemp;
+use jocasta::kernel::guard::{GuardRule, Verdict, verdict};
 use jocasta::shared::errors::Result;
 use jocasta::shared::fsx::remove_tree;
-use jocasta::shared::guard::{GuardRule, Verdict, verdict};
 use jocasta::shared::pathkey;
 
 pub const PINNED_OMP: &str = "19.2.0";

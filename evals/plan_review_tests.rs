@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use jocasta::shared::process::{RunOptions, on_path, run_program_sync};
+use jocasta::kernel::process::{RunOptions, on_path, run_program_sync};
 use serde_json::{Value, json};
 
 use super::plan_review::{PlanReviewChoice, PlanReviewSummary, plan_review_extension, read_plan_review_log};

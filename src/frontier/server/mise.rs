@@ -16,14 +16,14 @@ use regex::Regex;
 use serde_json::Value;
 
 use crate::frontier::protocol::js_number_text;
+use crate::kernel::git::{GitOptions, git_async};
+use crate::kernel::process::{AbortSignal, RunOptions, on_path, run_program};
 use crate::setup::setup::mise_config_dir_in;
 use crate::shared::env;
 use crate::shared::errors::Error;
 use crate::shared::fsx::as_object;
-use crate::shared::git::{GitOptions, git_async};
 use crate::shared::log::{LogLevel, log};
 use crate::shared::pathkey::{is_inside, path_key, real_path};
-use crate::shared::process::{AbortSignal, RunOptions, on_path, run_program};
 
 /// How long one mise call may take before it counts as failed.
 const MISE_TIMEOUT_MS: i64 = 15_000;

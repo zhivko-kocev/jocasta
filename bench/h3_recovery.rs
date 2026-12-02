@@ -51,14 +51,14 @@ use crate::lib::pty::{Pty, shell_command};
 use crate::lib::stats::{BootstrapOptions, rate, summarize};
 use crate::lib::timing::{WaitOptions, wait_for};
 use jocasta::frontier::server::launch::ServiceState;
-use jocasta::frontier::server::surface::{AgentState, PaneInfo};
+use jocasta::kernel::git::git as git_read;
+use jocasta::kernel::proctree::{kill_tree, pid_alive};
+use jocasta::kernel::service_file::{ServiceFile, read_service_file};
+use jocasta::kernel::surface::{AgentState, PaneInfo};
 use jocasta::shared::clock::now_ms;
 use jocasta::shared::errors::{Error, Result};
-use jocasta::shared::git::git as git_read;
 use jocasta::shared::jsonl::json_lines;
 use jocasta::shared::pathkey::path_key;
-use jocasta::shared::proctree::{kill_tree, pid_alive};
-use jocasta::shared::service_file::{ServiceFile, read_service_file};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]

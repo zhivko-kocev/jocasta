@@ -12,8 +12,6 @@ use regex::Regex;
 use serde_json::{Value, json};
 
 use crate::frontier::protocol::{PluginAction, ServerMessage};
-use crate::frontier::server::allow::{Answer, Confirmation};
-use crate::frontier::server::bridge::{PaneAgent, PaneEvent};
 use crate::frontier::server::helpers::review_asked;
 use crate::frontier::server::helpers::{
 	BRIEF, Msg, Page, TestServer, boss_pane, bridge_flags, call, call_as, cli, commit_in, demo_project, guard,
@@ -25,9 +23,11 @@ use crate::frontier::server::native::NativeServer;
 use crate::frontier::server::overlay::overlay_file;
 use crate::frontier::server::popups::{AnswerTaken, Popup, PopupEnd};
 use crate::frontier::server::server::ServerOptions;
-use crate::frontier::server::surface::AgentState;
-use crate::frontier::server::tools::ToolReply;
 use crate::frontier::server::wording::{HANDOFF_PROMPT, REPORT_STEER, WHEN_YOU_FINISH};
+use crate::kernel::allow::{Answer, Confirmation};
+use crate::kernel::bridge::{PaneAgent, PaneEvent};
+use crate::kernel::surface::AgentState;
+use crate::kernel::tools::ToolReply;
 use crate::shared::pathkey::same_dir;
 use crate::shared::paths::data_dir;
 use crate::shared::schema::open_catalog;
@@ -669,7 +669,7 @@ async fn the_check_tool_answers_a_thread_with_its_checks_on_its_tree_a_turn_endi
 			.and_then(|env| env.into_iter().find(|(name, _)| name == "JOCASTA_PANE_KEY").map(|(_, key)| key))
 			.expect("the pane's key");
 		let (hold, signal) = tokio::sync::watch::channel(None::<String>);
-		assert_eq!(crate::frontier::server::bridge::BridgeService::stop(&*server.service, key, signal).await, "");
+		assert_eq!(crate::kernel::bridge::BridgeService::stop(&*server.service, key, signal).await, "");
 		drop(hold);
 		let mut block = from_pane(&server, "check", &json!({}), Some(&pane_id)).await.text;
 		for _ in 0..100 {

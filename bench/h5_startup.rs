@@ -39,11 +39,11 @@ use crate::lib::timing::{WaitOptions, wait_for};
 use jocasta::frontier::protocol::js_number_text;
 use jocasta::frontier::server::boss::BOSS_WORKSPACE;
 use jocasta::frontier::server::launch::ServiceState;
-use jocasta::frontier::server::surface::AgentState;
+use jocasta::kernel::proctree::{kill_tree, pid_alive};
+use jocasta::kernel::service_file::read_service_file;
+use jocasta::kernel::surface::AgentState;
 use jocasta::shared::errors::Result;
 use jocasta::shared::pathkey::resolve;
-use jocasta::shared::proctree::{kill_tree, pid_alive};
-use jocasta::shared::service_file::read_service_file;
 
 const TOOLS: [&str; 4] = ["jocasta", "omp", "claude", "opencode"];
 

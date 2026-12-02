@@ -1,7 +1,7 @@
 //! Process trees for H3, H6 and K11: one snapshot of every process (pid, parent, name, command line, working set and
 //! private bytes), a tree under a root, and the tree's memory, which the product's process code doesn't read. Windows
 //! reads `Win32_Process` through PowerShell's CIM; POSIX reads `ps` (RSS only; private bytes are unknown there). Ending
-//! a tree is the product's `kill_tree` (`shared::proctree`), and liveness its `pid_alive` (EVL-14).
+//! a tree is the product's `kill_tree` (`kernel::proctree`), and liveness its `pid_alive` (EVL-14).
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -11,9 +11,9 @@ use regex::Regex;
 use serde::Serialize;
 use serde_json::Value;
 
+use jocasta::kernel::process::{RunOptions, run_program_sync};
 use jocasta::shared::env;
 use jocasta::shared::errors::{Error, Result};
-use jocasta::shared::process::{RunOptions, run_program_sync};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

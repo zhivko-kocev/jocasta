@@ -10,18 +10,18 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use serde_json::{Value, json};
 
-use crate::frontier::server::allow::Confirmation;
-use crate::frontier::server::context::ServiceContext;
-use crate::frontier::server::journal::About;
-use crate::frontier::server::pending::ThreadKind;
 use crate::frontier::server::task_file::{CloseFacts, CloseHow, TaskRecord, close_task, project_tasks, save_task};
-use crate::frontier::server::thread_start::StartOptions;
-use crate::frontier::server::tools::{Args, Tools};
 use crate::frontier::server::wording::{Door, asker, brief_title};
-use crate::frontier::server::worktrees::{GIT_MS, force_remove_checkout, git_out};
+use crate::kernel::allow::Confirmation;
+use crate::kernel::context::ServiceContext;
+use crate::kernel::git::{GitOptions, git_async};
+use crate::kernel::journal::About;
+use crate::kernel::pending::ThreadKind;
+use crate::kernel::thread_start::StartOptions;
+use crate::kernel::tools::{Args, Tools};
+use crate::kernel::worktrees::{GIT_MS, force_remove_checkout, git_out};
 use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
-use crate::shared::git::{GitOptions, git_async};
 use crate::shared::projects::Project;
 use crate::shared::settings::{read_sketch_keep_days, read_sketch_max_cost_usd};
 

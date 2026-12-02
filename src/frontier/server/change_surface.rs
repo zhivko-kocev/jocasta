@@ -16,8 +16,8 @@ use serde_json::Value;
 
 use crate::frontier::brief::model::{Fact, Section};
 use crate::frontier::server::review_proof::{ReviewProof, review_proof};
+use crate::kernel::git::{GitOptions, git_async};
 use crate::shared::errors::Result;
-use crate::shared::git::{GitOptions, git_async};
 
 #[cfg(test)]
 #[path = "change_surface_tests.rs"]

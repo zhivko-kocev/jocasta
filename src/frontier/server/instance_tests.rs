@@ -2,9 +2,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::*;
+use crate::kernel::proctree::tests::sleeper_tree;
+use crate::kernel::proctree::{end_processes, pid_alive};
 use crate::shared::paths::data_dir;
-use crate::shared::proctree::tests::sleeper_tree;
-use crate::shared::proctree::{end_processes, pid_alive};
 use crate::shared::testing::{temp_dir, temp_jocasta};
 
 fn lock_file() -> PathBuf {

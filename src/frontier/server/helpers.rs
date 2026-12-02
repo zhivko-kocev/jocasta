@@ -24,26 +24,26 @@ use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 use crate::frontier::protocol::{ClientMessage, ServerMessage};
-use crate::frontier::server::allow::Answer;
-use crate::frontier::server::bridge::{PaneAgent, PaneEvent};
 use crate::frontier::server::day::DayOptions;
-use crate::frontier::server::egress::proxy_env;
 use crate::frontier::server::overlay::overlay_file;
 use crate::frontier::server::popups::PopupEnd;
 use crate::frontier::server::review_prompt::{ReviewContext, review_prompt};
 use crate::frontier::server::server::{JocastaServer, ServerOptions, start_server};
-use crate::frontier::server::surface::fake_surface::FakeSurface;
-use crate::frontier::server::surface::{AgentState, Env};
-use crate::frontier::server::tools::{Caller, ToolReply};
 use crate::frontier::server::wording::{HANDOFF_PROMPT, REVIEW_LEAD};
-use crate::shared::bridge_wire::{BRIDGE_ENV, BRIDGE_EXTENSION};
+use crate::kernel::allow::Answer;
+use crate::kernel::bridge::{PaneAgent, PaneEvent};
+use crate::kernel::bridge_wire::{BRIDGE_ENV, BRIDGE_EXTENSION};
+use crate::kernel::egress::proxy_env;
+use crate::kernel::process::{RunOptions, run_program_sync};
+use crate::kernel::push_hook::push_hook_env;
+use crate::kernel::surface::fake_surface::FakeSurface;
+use crate::kernel::surface::{AgentState, Env};
+use crate::kernel::tools::{Caller, ToolReply};
 use crate::shared::install::{self_command, shipped_config_dir};
 use crate::shared::pathkey::{path_key, real_path};
 use crate::shared::paths::{data_dir, project_dir};
 use crate::shared::poll::wait_for;
-use crate::shared::process::{RunOptions, run_program_sync};
 use crate::shared::projects::{Project, add_project};
-use crate::shared::push_hook::push_hook_env;
 use crate::shared::schema::open_catalog;
 use crate::shared::testing::sandbox;
 
@@ -553,7 +553,7 @@ pub(crate) fn bridge_flags() -> Vec<String> {
 /// A pane's omp pushes `event` over its bridge (0675): the recording bridge keeps `agent` as its state, and the service
 /// takes the event as the bridge's reader would.
 pub(crate) fn pane_reports(server: &TestServer, pane_id: &str, event: &PaneEvent, agent: PaneAgent) {
-	use crate::frontier::server::bridge::{Resolved, Role};
+	use crate::kernel::bridge::{Resolved, Role};
 	server.bridge.record(|recording| recording.agents.insert(pane_id.to_owned(), agent.clone()));
 	let who = Resolved { pane_id: pane_id.to_owned(), role: Role::Thread, caller: Caller::default() };
 	server.service.pane_event(&who, event, &agent);

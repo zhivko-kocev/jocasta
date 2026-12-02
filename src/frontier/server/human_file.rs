@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use crate::shared::git::{GitOptions, git_async};
+use crate::kernel::git::{GitOptions, git_async};
 use crate::shared::paths::config_dir;
 
 #[cfg(test)]

@@ -5,7 +5,7 @@ use std::fs;
 use serde_json::json;
 
 use super::*;
-use crate::frontier::server::turns::tests::world;
+use crate::kernel::turns::tests::world;
 
 fn line(at: i64, kind: &str, thread: &str, rest: serde_json::Value) -> String {
 	let mut value = json!({ "at": at, "kind": kind, "project": "p-demo", "thread": thread });
@@ -115,7 +115,7 @@ async fn the_section_gives_a_kept_turn_its_files_and_no_row_without_events() {
 	assert!(rows[1].text.starts_with("turn 2 \u{b7} 2 files +2 \u{2212}0"), "{}", rows[1].text);
 	// A turn the thread no longer keeps is a row without the button.
 	let id = w.id();
-	crate::frontier::server::turns::forget(&w.main, &id).await;
+	crate::kernel::turns::forget(&w.main, &id).await;
 	let Some(Section::Timeline { rows, .. }) = section(&w.thread.get()).await else { panic!("no timeline") };
 	assert!(rows.iter().all(|row| row.turn.is_none()));
 	assert_eq!(rows.len(), 2);

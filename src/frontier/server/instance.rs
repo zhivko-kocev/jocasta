@@ -13,10 +13,10 @@ use std::time::{Duration, Instant};
 use serde_json::{Number, Value, json};
 
 use crate::frontier::server::launch::ServiceState;
+use crate::kernel::proctree::{ProcessId, process_id_of};
 use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::as_object;
 use crate::shared::log::{LogLevel, log};
-use crate::shared::proctree::{ProcessId, process_id_of};
 
 /// How long a live holder may go without answering before it counts as hung (0534).
 const HUNG_MS: i64 = 15_000;

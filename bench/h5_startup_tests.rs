@@ -1,7 +1,7 @@
 //! Ported from the H5 cases of `test/bench/scripts.test.ts`.
 
 use super::*;
-use jocasta::frontier::server::surface::PaneInfo;
+use jocasta::kernel::surface::PaneInfo;
 
 fn pane(pane_id: &str, workspace_id: &str, workspace: &str, label: Option<&str>, agent: Option<&str>) -> BenchPane {
 	BenchPane {

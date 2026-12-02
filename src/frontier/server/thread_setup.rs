@@ -8,8 +8,6 @@ use std::collections::HashMap;
 
 use serde_json::json;
 
-use crate::frontier::server::checks::{CHECK_TIMEOUT_MS, checks_dir};
-use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::decisions;
 use crate::frontier::server::human_file;
 use crate::frontier::server::mise::{
@@ -18,9 +16,11 @@ use crate::frontier::server::mise::{
 };
 use crate::frontier::server::review_flow::mise_of;
 use crate::frontier::server::task_file::task_dir;
-use crate::frontier::server::thread::ThreadRef;
 use crate::frontier::server::thread_facts::{StartCard, start_facts};
 use crate::frontier::server::warm::{WARM, clone_dir};
+use crate::kernel::checks::{CHECK_TIMEOUT_MS, checks_dir};
+use crate::kernel::context::ServiceContext;
+use crate::kernel::thread::ThreadRef;
 use crate::shared::paths::data_dir;
 
 /// The tasks the card's `Checks:` line looks for.

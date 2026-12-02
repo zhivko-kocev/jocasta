@@ -40,13 +40,13 @@ use crate::lib::args::BenchUsageError;
 use crate::lib::ledger::{bench_pricing, ledger_of_dir};
 use crate::lib::output::{append_row, conditions, iso_now, json_text};
 use crate::lib::prices::{PriceTable, load_price_table};
+use jocasta::kernel::git::git as git_read;
+use jocasta::kernel::ledger::{LedgerHarness, TrialLedger};
+use jocasta::kernel::process::{RunOptions, on_path, run_program_sync};
+use jocasta::kernel::proctree::{pid_alive, process_started_at};
 use jocasta::shared::errors::Result;
 use jocasta::shared::fsx::remove_tree;
-use jocasta::shared::git::git as git_read;
 use jocasta::shared::jsonl::read_jsonl_file;
-use jocasta::shared::ledger::{LedgerHarness, TrialLedger};
-use jocasta::shared::process::{RunOptions, on_path, run_program_sync};
-use jocasta::shared::proctree::{pid_alive, process_started_at};
 
 /// One arm as the run uses it: its variant, the command that starts its harness, and that harness's version.
 #[derive(Clone)]

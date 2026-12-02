@@ -27,8 +27,8 @@ use crate::frontier::protocol::{
 use crate::frontier::server::wording::money;
 use crate::frontier::today::view::{NewsBox, Pick, RowStatus, SAID_MS, Said, TodayState, not_answering, render};
 use crate::frontier::tui::{palette, render_lines};
+use crate::kernel::service_file::NOT_RUNNING;
 use crate::shared::clock::now_ms;
-use crate::shared::service_file::NOT_RUNNING;
 
 /// What a shell call asks of its caller: messages for the service, whether to redraw, whether the dock gives the keys
 /// back, and whether the key goes on to the pane.

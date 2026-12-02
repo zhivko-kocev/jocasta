@@ -14,9 +14,10 @@
 //! Only the product's code counts: the walk follows `mod` declarations from the crate roots, so a `#[cfg(test)]` module
 //! and its files are never read, and trait impls (their signatures are the trait's) are skipped.
 //!
-//! 0740's kernel line: `omp_names` holds 0684 (the files under `src/` whose code names omp are `omp-names.txt`), and
-//! `kernel_imports` keeps the kernel's modules (`kernel-modules.txt`) from new `use`s of the windows, the pollers and
-//! the server modules outside the kernel beyond today's pairs (`kernel-imports.txt`, which only shrinks).
+//! 0740's kernel line: `omp_names` holds 0684 (the files under `src/` whose code names omp are `omp-names.txt`);
+//! `kernel_imports` keeps the kernel's modules (`kernel-modules.txt`, all under `src/kernel/`) from new `use`s of
+//! `crate::frontier` and the pollers beyond today's pairs (`kernel-imports.txt`, which only shrinks); and
+//! `kernel_lines` holds the kernel's lines under the ceiling in `kernel-lines.txt`.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -842,16 +843,10 @@ fn a_new_file_naming_omp_fails_and_a_listed_file_that_stopped_naming_it_must_lea
 	);
 }
 
-/// 0740's kernel imports: the folders a kernel module may never import, whatever the list says.
-const NOT_KERNEL: [&str; 5] = [
-	"crate::frontier::brief",
-	"crate::frontier::view",
-	"crate::frontier::today",
-	"crate::frontier::ask",
-	"crate::shared::pollers",
-];
+/// 0740's kernel imports: the pollers' folder, the one module outside `crate::frontier` the kernel may not import.
+const POLLERS: &str = "crate::shared::pollers";
 
-/// The module path of a source file under `src/`: `src/frontier/server/thread.rs` is `crate::frontier::server::thread`.
+/// The module path of a source file under `src/`: `src/kernel/thread.rs` is `crate::kernel::thread`.
 fn module_path(file: &str) -> Vec<String> {
 	let inner = file.trim_start_matches("src/").trim_end_matches(".rs");
 	let mut path = vec!["crate".to_owned()];
@@ -926,21 +921,28 @@ fn resolve(at: &[String], path: &[String]) -> Option<Vec<String>> {
 	Some(resolved)
 }
 
-/// The module outside the kernel that `path` reaches, if any: one of [`NOT_KERNEL`], or a `server` module whose file
-/// exists and is not in `kernel`. An item of the `server` module itself is not a module.
-fn outside_kernel(root: &Path, kernel: &[&str], path: &[String]) -> Option<String> {
+/// The module outside the kernel that `path` reaches, if any: [`POLLERS`], or the folder or file under
+/// `crate::frontier` that exists, and within the service its module (`crate::frontier::brief::model::Section` reaches
+/// `crate::frontier::brief`, `crate::frontier::server::day::Day` reaches `crate::frontier::server::day`, an item of
+/// `crate::frontier::server` itself reaches `crate::frontier::server`).
+fn outside_kernel(root: &Path, path: &[String]) -> Option<String> {
 	let joined = path.join("::");
-	if let Some(folder) =
-		NOT_KERNEL.iter().find(|folder| joined == **folder || joined.starts_with(&format!("{folder}::")))
-	{
-		return Some((*folder).to_owned());
+	if joined == POLLERS || joined.starts_with(&format!("{POLLERS}::")) {
+		return Some(POLLERS.to_owned());
 	}
-	let ["crate", "frontier", "server", module, ..] = path.iter().map(String::as_str).collect::<Vec<_>>()[..] else {
+	if path.get(..2)? != ["crate", "frontier"] {
 		return None;
-	};
-	let file = format!("src/frontier/server/{module}.rs");
-	let exists = root.join(&file).is_file() || root.join("src/frontier/server").join(module).is_dir();
-	(exists && !kernel.contains(&file.as_str())).then(|| format!("crate::frontier::server::{module}"))
+	}
+	let exists = |folder: &Path, name: &str| folder.join(name).is_dir() || folder.join(format!("{name}.rs")).is_file();
+	let frontier = root.join("src").join("frontier");
+	let mut reached = 2;
+	if let Some(top) = path.get(2).filter(|top| exists(&frontier, top)) {
+		reached = 3;
+		if top == "server" && path.get(3).is_some_and(|module| exists(&frontier.join("server"), module)) {
+			reached = 4;
+		}
+	}
+	Some(path[..reached].join("::"))
 }
 
 /// Every `<kernel file> <module>` pair where a kernel module's `use` reaches a module outside the kernel, sorted.
@@ -955,7 +957,7 @@ fn kernel_import_pairs(root: &Path, kernel: &[&str]) -> Vec<String> {
 		let at = module_path(file);
 		for path in uses.paths {
 			let Some(resolved) = resolve(&at, &path) else { continue };
-			if let Some(module) = outside_kernel(root, kernel, &resolved) {
+			if let Some(module) = outside_kernel(root, &resolved) {
 				pairs.insert(format!("{file} {module}"));
 			}
 		}
@@ -963,18 +965,19 @@ fn kernel_import_pairs(root: &Path, kernel: &[&str]) -> Vec<String> {
 	pairs.into_iter().collect()
 }
 
-/// What differs between the kernel's imports and today's allowed violations: a new import, or a listed pair that no
-/// longer occurs (the list may only shrink).
+/// What differs between the kernel and its rules: a listed file outside `src/kernel/`, a new import, or a listed pair
+/// that no longer occurs (the list may only shrink).
 fn kernel_import_problems(root: &Path, kernel: &[&str], allowed: &[&str]) -> Vec<String> {
 	let found = kernel_import_pairs(root, kernel);
-	let mut problems: Vec<String> = found
+	let mut problems: Vec<String> = kernel
 		.iter()
-		.filter(|pair| !allowed.contains(&pair.as_str()))
-		.map(|pair| {
-			let (file, module) = pair.split_once(' ').expect("a pair");
-			format!("{file} imports {module}, which is outside the kernel (0740)")
-		})
+		.filter(|file| !file.starts_with("src/kernel/"))
+		.map(|file| format!("{file} is in tests/kernel-modules.txt but not under src/kernel/ (0740)"))
 		.collect();
+	problems.extend(found.iter().filter(|pair| !allowed.contains(&pair.as_str())).map(|pair| {
+		let (file, module) = pair.split_once(' ').expect("a pair");
+		format!("{file} imports {module}, which is outside the kernel (0740)")
+	}));
 	problems.extend(
 		allowed
 			.iter()
@@ -996,7 +999,7 @@ fn kernel_imports() {
 }
 
 #[test]
-fn a_kernel_module_importing_a_window_a_poller_or_a_server_module_off_the_list_fails_and_a_gone_pair_must_leave() {
+fn a_kernel_module_importing_the_frontier_or_a_poller_off_the_list_fails_and_a_gone_pair_must_leave() {
 	let temp = jocasta::shared::testing::temp_dir("kernel-imports");
 	let write = |file: &str, text: &str| {
 		let path = temp.path().join(file);
@@ -1004,25 +1007,71 @@ fn a_kernel_module_importing_a_window_a_poller_or_a_server_module_off_the_list_f
 		fs::write(path, text).unwrap();
 	};
 	write(
-		"src/frontier/server/thread.rs",
-		"use super::{day::Day, pending, State};\nuse crate::frontier::brief::Brief;\nuse crate::frontier::protocol::Msg;\n\
-		 use std::fs;\n#[cfg(test)]\nmod tests {\n\tuse crate::frontier::view::View;\n}\n",
+		"src/kernel/thread.rs",
+		"use crate::frontier::server::{day::Day, State};\nuse crate::frontier::brief::Brief;\nuse super::pending;\n\
+		 use crate::shared::env;\nuse std::fs;\n#[cfg(test)]\nmod tests {\n\tuse crate::frontier::view::View;\n}\n",
 	);
-	write("src/frontier/server/pending.rs", "use super::super::today::Today;\nuse super::thread;\n");
+	write("src/kernel/pending.rs", "use super::super::frontier::today::Today;\nuse super::thread;\n");
+	write("src/kernel/git.rs", "use crate::shared::pollers::gmail;\nuse super::process;\n");
+	write("src/shared/old.rs", "");
 	write("src/frontier/server/day.rs", "");
-	write("src/shared/git.rs", "use crate::shared::pollers::gmail;\nuse super::process;\n");
-	let kernel = ["src/frontier/server/thread.rs", "src/frontier/server/pending.rs", "src/shared/git.rs"];
+	for folder in ["brief", "today", "view"] {
+		write(&format!("src/frontier/{folder}/mod.rs"), "");
+	}
+	let kernel = ["src/kernel/thread.rs", "src/kernel/pending.rs", "src/kernel/git.rs", "src/shared/old.rs"];
 	assert_eq!(
 		kernel_import_problems(
 			temp.path(),
 			&kernel,
-			&["src/shared/git.rs crate::shared::pollers", "src/shared/git.rs crate::frontier::ask"]
+			&["src/kernel/git.rs crate::shared::pollers", "src/kernel/git.rs crate::frontier::ask"]
 		),
 		[
-			"src/frontier/server/pending.rs imports crate::frontier::today, which is outside the kernel (0740)",
-			"src/frontier/server/thread.rs imports crate::frontier::brief, which is outside the kernel (0740)",
-			"src/frontier/server/thread.rs imports crate::frontier::server::day, which is outside the kernel (0740)",
-			"remove `src/shared/git.rs crate::frontier::ask` from tests/kernel-imports.txt",
+			"src/shared/old.rs is in tests/kernel-modules.txt but not under src/kernel/ (0740)",
+			"src/kernel/pending.rs imports crate::frontier::today, which is outside the kernel (0740)",
+			"src/kernel/thread.rs imports crate::frontier::brief, which is outside the kernel (0740)",
+			"src/kernel/thread.rs imports crate::frontier::server, which is outside the kernel (0740)",
+			"src/kernel/thread.rs imports crate::frontier::server::day, which is outside the kernel (0740)",
+			"remove `src/kernel/git.rs crate::frontier::ask` from tests/kernel-imports.txt",
 		]
+	);
+}
+
+/// The kernel's lines as `mise run kernel-lines` counts them: every line of the files of `kernel-modules.txt`.
+fn kernel_line_count(root: &Path, kernel: &[&str]) -> usize {
+	kernel
+		.iter()
+		.map(|file| fs::read_to_string(root.join(file)).unwrap_or_else(|_| panic!("reading {file}")).lines().count())
+		.sum()
+}
+
+/// The ceiling problem, if the kernel is over it.
+fn kernel_lines_problem(lines: usize, ceiling: usize) -> Option<String> {
+	(lines > ceiling).then(|| {
+		format!(
+			"the kernel has {lines} lines, over the ceiling of {ceiling} in tests/kernel-lines.txt (0740); shrink it, \
+			 or raise the ceiling in a commit that says why"
+		)
+	})
+}
+
+#[test]
+fn kernel_lines() {
+	let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+	let kernel =
+		fs::read_to_string(root.join("tests").join("kernel-modules.txt")).expect("reading tests/kernel-modules.txt");
+	let ceiling =
+		fs::read_to_string(root.join("tests").join("kernel-lines.txt")).expect("reading tests/kernel-lines.txt");
+	let ceiling: usize =
+		listed(&ceiling).first().and_then(|line| line.parse().ok()).expect("tests/kernel-lines.txt holds one number");
+	let problem = kernel_lines_problem(kernel_line_count(root, &listed(&kernel)), ceiling);
+	assert!(problem.is_none(), "{}", problem.unwrap_or_default());
+}
+
+#[test]
+fn the_kernel_may_reach_its_ceiling_but_not_pass_it() {
+	assert_eq!(kernel_lines_problem(100, 100), None);
+	assert!(
+		kernel_lines_problem(101, 100)
+			.is_some_and(|problem| problem.contains("has 101 lines, over the ceiling of 100"))
 	);
 }

@@ -12,9 +12,9 @@ use globset::{GlobBuilder, GlobMatcher};
 use regex::Regex;
 use rusqlite::{Connection, OptionalExtension, params};
 
+use crate::kernel::git::{GitOptions, git_async};
 use crate::shared::db::now_iso;
 use crate::shared::errors::{Error, Result};
-use crate::shared::git::{GitOptions, git_async};
 use crate::shared::identity::{default_project_name, identity_key, project_id_for};
 use crate::shared::log::{LogLevel, log};
 use crate::shared::pathkey::{path_key, real_path};

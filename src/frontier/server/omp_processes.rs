@@ -9,15 +9,15 @@ use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use crate::frontier::server::context::{Link, ServiceContext};
-use crate::frontier::server::surface::{AgentState, PaneInfo};
-use crate::frontier::server::thread::{ThreadOmp, ThreadRef, settled, subject};
-use crate::frontier::server::thread_lifecycle::StateSource;
-use crate::shared::errors::Result;
-use crate::shared::log::{LogLevel, log};
-use crate::shared::proctree::{
+use crate::kernel::context::{Link, ServiceContext};
+use crate::kernel::proctree::{
 	OmpProcesses, ProcessId, end_omp_leftovers, end_processes, merge_omp, omp_processes, process_id_of,
 };
+use crate::kernel::surface::{AgentState, PaneInfo};
+use crate::kernel::thread::{ThreadOmp, ThreadRef, settled, subject};
+use crate::kernel::thread_lifecycle::StateSource;
+use crate::shared::errors::Result;
+use crate::shared::log::{LogLevel, log};
 
 /// How long the end of a thread pane's omp is waited for before its leftovers end (0490).
 const LEFTOVER_WAIT_MS: i64 = 10_000;

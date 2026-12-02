@@ -1,0 +1,46 @@
+//! The kernel (0740): the modules that run threads (start, queue, bridge, checks and doors, fences, sleep, journal,
+//! limits, finish) and the shared code they stand on, one folder that imports no window (`tests/kernel-modules.txt`).
+
+pub mod allow;
+pub mod bridge;
+pub mod bridge_wire;
+pub mod broker;
+pub mod check_costs;
+pub mod checks;
+pub mod context;
+pub mod contract;
+pub mod cost_cap;
+pub mod doors;
+pub mod egress;
+pub mod egress_fence;
+pub mod egress_list;
+pub mod fence;
+pub mod fence_bridge;
+pub mod fences;
+pub mod finish;
+pub mod git;
+pub mod guard;
+pub mod inventory;
+pub mod journal;
+pub mod ledger;
+pub mod line_rpc;
+pub mod own_surface;
+pub mod pane_launch;
+pub mod pending;
+pub mod process;
+pub mod proctree;
+pub mod push_gate;
+pub mod push_hook;
+pub mod service_file;
+pub mod sleep;
+pub mod surface;
+pub mod thread;
+pub mod thread_lifecycle;
+pub mod thread_start;
+pub mod tool_specs;
+pub mod tools;
+pub mod train;
+pub mod turns;
+pub mod wheel;
+pub mod why;
+pub mod worktrees;

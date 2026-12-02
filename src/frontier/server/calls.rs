@@ -7,8 +7,8 @@ use std::sync::Arc;
 use serde_json::json;
 
 use crate::frontier::protocol::{CallAnswer, CallAsk, CallOffer};
-use crate::frontier::server::context::ServiceContext;
-use crate::frontier::server::thread::{Thread, ThreadCall};
+use crate::kernel::context::ServiceContext;
+use crate::kernel::thread::{Thread, ThreadCall};
 use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
 

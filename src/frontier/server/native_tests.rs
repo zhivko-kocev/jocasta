@@ -6,8 +6,8 @@ use std::time::Duration;
 use super::*;
 use crate::frontier::protocol::{PopupAnswer, PopupView};
 use crate::frontier::server::popups::{Popups, allow_question};
-use crate::frontier::server::surface::fake_surface::FakeSurface;
-use crate::frontier::server::surface::{AgentState, Surface};
+use crate::kernel::surface::fake_surface::FakeSurface;
+use crate::kernel::surface::{AgentState, Surface};
 use crate::shared::testing::temp_jocasta;
 
 /// One message the shell host was asked to send.

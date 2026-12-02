@@ -166,7 +166,7 @@ The interface file (2026-12-01, record 0739): `docs/abi.md` lists every command,
 
 The kernel line (2026-12-01, record 0740): `tests/tree_checks.rs` holds 0684 by test: the files under `src/` that name omp are listed in `tests/omp-names.txt` (53 today, so 0684's "two files" is amended), the kernel's modules in `tests/kernel-modules.txt`, and the kernel's imports of the rest only shrink (`tests/kernel-imports.txt`); `mise run kernel-lines` gives the kernel 38 files, 17,826 lines, 23.5 % of the product.
 
-Command-line words (2026-12-01, record 0741): `jocasta today`, `ps`, `top`, `log`, `why` (reads, never ask) and `note`, `remind`, `inbox done`, `worklog`, `review big-picture`, `lesson` (each asks your Allow); every boss tool has a word but `history_search` (the `parity` test). `why` lives in the kernel (`server/why.rs`); `board::phase` moved to `thread.rs` so the kernel imports nothing new. The wait reasons of quota, freeze and pause come with their steps.
+Command-line words (2026-12-01, record 0741): `jocasta today`, `ps`, `top`, `log`, `why` (reads, never ask) and `note`, `remind`, `inbox done`, `worklog`, `review big-picture`, `lesson` (each asks your Allow); every boss tool has a word but `history_search` (the `parity` test). `why` lives in the kernel (`kernel/why.rs`); `board::phase` moved to `thread.rs` so the kernel imports nothing new. The wait reasons of quota, freeze and pause come with their steps.
 
 The bench (2026-12-01, under 0738): the shared stand-in `bench/standin.rs` reports token usage per case; `JOCASTA_BENCH_FENCE=off` starts a sandbox service without the fence; `jocasta-bench h11-duties` runs the nine kernel-duty cases (dry run checked; the real runs are lane M's).
 

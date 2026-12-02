@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 use tokio::io::AsyncWriteExt;
 
 use super::*;
-use crate::shared::bridge_wire::{MAX_LINE, Stream, VERSION, bridge_address, cli_hello, line_of};
-use crate::shared::line_rpc::LineReader;
+use crate::kernel::bridge_wire::{MAX_LINE, Stream, VERSION, bridge_address, cli_hello, line_of};
+use crate::kernel::line_rpc::LineReader;
 
 fn words(list: &[&str]) -> Vec<String> {
 	list.iter().map(|word| (*word).to_owned()).collect()

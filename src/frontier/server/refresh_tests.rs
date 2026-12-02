@@ -13,12 +13,12 @@ use serde_json::Value;
 
 use super::*;
 use crate::frontier::protocol::ServerMessage;
-use crate::frontier::server::bridge::PaneAgent;
-use crate::frontier::server::context::{TestContext, test_context};
 use crate::frontier::server::service::ServiceOptions;
-use crate::frontier::server::surface::AgentState::{Idle, Unknown, Working};
-use crate::frontier::server::surface::WorkspaceInfo;
-use crate::shared::git::git;
+use crate::kernel::bridge::PaneAgent;
+use crate::kernel::context::{TestContext, test_context};
+use crate::kernel::git::git;
+use crate::kernel::surface::AgentState::{Idle, Unknown, Working};
+use crate::kernel::surface::WorkspaceInfo;
 use crate::shared::pathkey::real_path;
 use crate::shared::paths::projects_file;
 use crate::shared::testing::{TempDir, temp_dir};
@@ -453,7 +453,7 @@ async fn discover_shows_a_working_pane_as_working_and_a_blocked_one_as_blocked()
 	w.r.discover(&w.snapshot().await).await.unwrap();
 	assert_eq!(w.t.ctx.threads.get("p-thread").unwrap().with(|t| t.shown), ThreadState::Working);
 	w.t.ctx.threads.drop_pane("p-thread");
-	w.t.herdr.set_state("p-thread", crate::frontier::server::surface::AgentState::Blocked, None, false);
+	w.t.herdr.set_state("p-thread", crate::kernel::surface::AgentState::Blocked, None, false);
 	w.r.rediscover();
 	w.r.discover(&w.snapshot().await).await.unwrap();
 	assert_eq!(w.t.ctx.threads.get("p-thread").unwrap().with(|t| t.shown), ThreadState::Blocked);
@@ -667,9 +667,7 @@ impl World {
 		self.respawned()
 			.into_iter()
 			.map(|(pane, call)| (pane, command_of(&call)))
-			.filter(|(_, command)| {
-				command.first().map(String::as_str) == Some(crate::frontier::server::surface::ASLEEP)
-			})
+			.filter(|(_, command)| command.first().map(String::as_str) == Some(crate::kernel::surface::ASLEEP))
 			.collect()
 	}
 
@@ -711,7 +709,7 @@ async fn an_idle_project_pane_sleeps_after_the_idle_minutes_and_a_key_brings_the
 	let command = command_of(&woken.1);
 	let at = command.iter().position(|word| word == "--restore").expect("omp restores the session");
 	assert_eq!(command[at + 1], "session-a.jsonl");
-	assert_ne!(command.first().map(String::as_str), Some(crate::frontier::server::surface::ASLEEP));
+	assert_ne!(command.first().map(String::as_str), Some(crate::kernel::surface::ASLEEP));
 	let omp_pane = w.pane_in(&w.main);
 	assert!(!w.t.ctx.launched.asleep(&omp_pane));
 	// Asked again, it is awake: nothing happens.
@@ -843,8 +841,8 @@ async fn under_the_memory_reserve_one_idle_pane_sleeps_per_tick_the_longest_idle
 
 #[tokio::test]
 async fn under_the_memory_reserve_a_whenever_thread_sleeps_before_a_longer_idle_pane_0744() {
-	use crate::frontier::server::pending::Priority;
 	use crate::frontier::server::task_file::TaskRecord;
+	use crate::kernel::pending::Priority;
 	let w = world_with(|options| {
 		options.pane_idle_minutes = Some(0.0);
 		options.available_memory = Some(Arc::new(|| Some(0)));
@@ -929,8 +927,8 @@ async fn a_thread_that_reported_sleeps_at_once_and_wakes_before_he_sends_it_some
 
 #[tokio::test]
 async fn nothing_sleeps_while_one_of_jocastas_own_questions_waits_for_his_answer_0676() {
-	use crate::frontier::server::allow::{Confirm, Confirmation};
 	use crate::frontier::server::wording::Door;
+	use crate::kernel::allow::{Confirm, Confirmation};
 	// An Allow box that nobody answers.
 	let waiting: Confirm = Arc::new(|_, _| Box::pin(std::future::pending()));
 	let w = world_with(|options| {
@@ -966,7 +964,7 @@ const SCOPE: &str = "/user.slice/jocasta-task-1.scope";
 /// A world that freezes where the sleep rule would put a thread to sleep: `threads.idle: freeze`, a fake cgroup tree
 /// with the thread's scope, swap in a fake `/proc` unless `swap` is false, and `max_minutes` frozen at most.
 async fn freezing(max_minutes: f64, swap: bool) -> (World, TempDir) {
-	use crate::frontier::server::sleep::FreezeHost;
+	use crate::kernel::sleep::FreezeHost;
 	use crate::shared::settings::ThreadIdle;
 	let host = temp_dir("freeze");
 	let scope = host.path().join("cgroup").join(SCOPE.trim_start_matches('/'));
@@ -994,7 +992,7 @@ async fn freezing(max_minutes: f64, swap: bool) -> (World, TempDir) {
 
 impl World {
 	/// The world's thread, with task `task-1`, after it reported: due for sleep at once.
-	fn reported(&self) -> crate::frontier::server::thread::ThreadRef {
+	fn reported(&self) -> crate::kernel::thread::ThreadRef {
 		let thread = self.t.ctx.threads.all().remove(0);
 		thread.with(|t| {
 			t.task =
@@ -1057,8 +1055,8 @@ async fn a_reported_thread_with_a_scope_and_swap_is_frozen_in_place_and_a_key_th
 
 #[tokio::test]
 async fn a_message_to_a_frozen_thread_thaws_it_before_the_prompt_reaches_it_0743() {
-	use crate::frontier::server::tools::Tools;
 	use crate::frontier::server::wording::Door;
+	use crate::kernel::tools::Tools;
 	let (w, host) = freezing(240.0, true).await;
 	w.up();
 	w.tick().await;

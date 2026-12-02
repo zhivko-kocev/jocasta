@@ -18,14 +18,14 @@ use tokio::runtime::Handle;
 use super::events::Toast;
 use super::feed::Reply;
 use super::popups::{ALLOW, AnswerTaken, Popup, PopupEnd};
-use super::surface::{NoteUntil, SurfaceSnapshot};
 use crate::frontier::protocol::{
 	AnswerReply, ClientMessage, PLUGIN_ACTIONS, PluginAction, SHELL_ACTION, SHELL_ANSWER, SHELL_ANSWERED, SHELL_BOSS,
 	SHELL_FEED, SHELL_GONE, SHELL_QUESTION, ServerMessage, ShellAction, ShellAnswer, ShellAnswered, ShellQuestion,
 	ToastLevel, ToastReason,
 };
+use crate::kernel::proctree::descends_from;
+use crate::kernel::surface::{NoteUntil, SurfaceSnapshot};
 use crate::shared::log::{LogLevel, log};
-use crate::shared::proctree::descends_from;
 /// Where a message to the shell goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {

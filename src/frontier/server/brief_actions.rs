@@ -7,14 +7,14 @@ use std::sync::Arc;
 use serde_json::Value;
 
 use crate::frontier::brief::store;
-use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::reading;
-use crate::frontier::server::thread::ThreadRef;
 use crate::frontier::server::thread_brief::{BriefExtras, refresh};
-use crate::frontier::server::tools::Tools;
-use crate::frontier::server::turns;
 use crate::frontier::server::wording::Door;
 use crate::frontier::server::{pr_actions, pr_review, weekly_craft};
+use crate::kernel::context::ServiceContext;
+use crate::kernel::thread::ThreadRef;
+use crate::kernel::tools::Tools;
+use crate::kernel::turns;
 use crate::shared::errors::{Error, Result};
 
 /// The open thread whose brief is `thread-<task id>`.

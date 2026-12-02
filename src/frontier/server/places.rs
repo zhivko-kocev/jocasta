@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::frontier::server::day::SharedCatalog;
-use crate::frontier::server::worktrees::git_out;
+use crate::kernel::git::git;
+use crate::kernel::worktrees::git_out;
 use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
-use crate::shared::git::git;
 use crate::shared::pathkey::{path_key, real_path, resolve, same_dir};
 use crate::shared::projects::{Project, known_paths, list_projects, plan_sync, write_sync};
 use crate::shared::projects_file::read_projects_file;

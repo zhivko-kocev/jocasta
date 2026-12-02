@@ -4,7 +4,7 @@ use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde_json::json;
 
 use super::*;
-use crate::frontier::server::surface::AgentState;
+use crate::kernel::surface::AgentState;
 
 fn row(pane_id: &str, label: &str, text: &str) -> Row {
 	Row {

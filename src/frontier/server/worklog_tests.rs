@@ -4,8 +4,8 @@ use std::fs;
 use std::path::Path;
 
 use super::*;
+use crate::kernel::git::git;
 use crate::shared::day::day_start;
-use crate::shared::git::git;
 use crate::shared::testing::{temp_dir, temp_jocasta};
 
 /// Runs git in `dir` with a throwaway identity; fails the test on a non-zero exit.

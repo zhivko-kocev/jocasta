@@ -6,14 +6,14 @@ use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::frontier::server::allow::{Answer, Confirm, Confirmation};
-use crate::frontier::server::bridge::BridgeService;
 use crate::frontier::server::helpers::{TestServer, commit_in, demo_project, sh, with_server};
 use crate::frontier::server::popups::PopupEnd;
 use crate::frontier::server::server::ServerOptions;
+use crate::kernel::allow::{Answer, Confirm, Confirmation};
+use crate::kernel::bridge::BridgeService;
+use crate::kernel::push_hook::{PushAnswer, PushRequest, PushedRef};
 use crate::shared::paths::projects_file;
 use crate::shared::projects_file::{PushWay, read_projects_file, set_push_way};
-use crate::shared::push_hook::{PushAnswer, PushRequest, PushedRef};
 use crate::shared::testing::temp_jocasta;
 
 const NONE: &str = "0000000000000000000000000000000000000000";

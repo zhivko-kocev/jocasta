@@ -28,12 +28,12 @@ use crate::lib::sandbox::{Sandbox, cli_request, require_sandbox};
 use crate::lib::threads::wait_for_enter;
 use crate::lib::timing::{WaitOptions, wait_for};
 use crate::standin::{Script, Served, StandIn, check_home, plan_mode_off, point_models_at, real_homes, write_file};
+use jocasta::kernel::fence::{scope_active, scope_control_group, scopes_work};
+use jocasta::kernel::ledger::{OMP_PRICING, thread_session_records};
+use jocasta::kernel::proctree::pid_alive;
+use jocasta::kernel::service_file::read_service_file;
 use jocasta::shared::clock::now_ms;
 use jocasta::shared::errors::{Error, Result};
-use jocasta::shared::fence::{scope_active, scope_control_group, scopes_work};
-use jocasta::shared::ledger::{OMP_PRICING, thread_session_records};
-use jocasta::shared::proctree::pid_alive;
-use jocasta::shared::service_file::read_service_file;
 
 #[path = "h11-duties/cases.rs"]
 pub mod cases;

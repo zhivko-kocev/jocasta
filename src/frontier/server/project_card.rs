@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
-use crate::frontier::server::worktrees::git_out;
+use crate::kernel::worktrees::git_out;
 
 /// How many commits the history parts look at.
 const COMMITS: usize = 200;

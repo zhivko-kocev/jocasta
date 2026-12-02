@@ -10,8 +10,8 @@ use serde_json::json;
 
 use super::*;
 use crate::frontier::protocol::ToastPriority;
-use crate::frontier::server::surface::WorkspaceInfo;
-use crate::frontier::server::surface::fake_surface::FakeSurface;
+use crate::kernel::surface::WorkspaceInfo;
+use crate::kernel::surface::fake_surface::FakeSurface;
 use crate::shared::schema::open_catalog;
 use crate::shared::testing::{TempJocasta, temp_jocasta};
 

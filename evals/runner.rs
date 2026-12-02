@@ -38,11 +38,11 @@ use crate::evals::terminal::{TerminalRunner, TerminalTurn, pty_terminal};
 use crate::evals::variants::{Harness, Variant, deep_merge, default_variant, variant_args};
 use crate::lib::output::{iso_now, json_text, read_version};
 use jocasta::frontier::protocol::js_number;
+use jocasta::kernel::proctree::{end_processes, process_id_of, processes_in};
 use jocasta::shared::env;
 use jocasta::shared::errors::Result;
 use jocasta::shared::fsx::remove_tree;
 use jocasta::shared::jsonl::append_jsonl;
-use jocasta::shared::proctree::{end_processes, process_id_of, processes_in};
 use jocasta::shared::prompt::without_leading_comment;
 
 /// The overlay every trial starts from: eval sessions never enter his memory. A variant's settings layer over it.
@@ -830,13 +830,13 @@ async fn run_harness(
 	let started = Instant::now();
 	let mut argv = vec![command.to_owned()];
 	argv.extend(args.iter().cloned());
-	let options = jocasta::shared::process::RunOptions {
+	let options = jocasta::kernel::process::RunOptions {
 		cwd: Some(cwd.to_path_buf()),
 		env: Some(env.clone()),
 		timeout_ms: timeout_ms.map(|limit| limit as i64),
 		..Default::default()
 	};
-	let run = jocasta::shared::process::run_program(&argv, options).await;
+	let run = jocasta::kernel::process::run_program(&argv, options).await;
 	let wall_ms = (started.elapsed().as_secs_f64() * 1000.0).round() as u64;
 	match run {
 		Ok(run) => HarnessOutput {
