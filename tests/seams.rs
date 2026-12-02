@@ -43,6 +43,7 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	("command:jocasta worklog", "live", ""),
 	("command:jocasta review", "live", ""),
 	("command:jocasta lesson", "live", ""),
+	("command:jocasta try", "live", ""),
 	("command:jocasta-bench", "live", ""),
 	("command:jocasta-bench h1-guard", "live", ""),
 	("command:jocasta-bench tokscale-parity", "live", ""),
@@ -92,6 +93,27 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	("flag:--from", "live", ""),
 	("flag:--set", "live", ""),
 	("flag:--md", "live", ""),
+	("flag:--n", "live", ""),
+	(
+		"setting:sketch.maxCostUsd",
+		"presence",
+		"read by the running service when a sketch's omp starts; its effect needs a real sketch and spend; the binary carries the name",
+	),
+	(
+		"setting:sketch.keepDays",
+		"presence",
+		"read by the running service's refresh tick; its effect needs a sketch days old; the binary carries the name",
+	),
+	(
+		"setting:attention.maxPullsPerHour",
+		"presence",
+		"read by the running service when it raises a notification; its effect needs a window to notify; the binary carries the name",
+	),
+	(
+		"setting:day.closingTime",
+		"presence",
+		"read by the running service's queue and refresh tick; its effect needs the clock past it; the binary carries the name",
+	),
 	(
 		"setting:threads.quotaHoldAt",
 		"presence",
@@ -950,6 +972,7 @@ fn assert_word_flag(sandbox: &Sandbox, id: &str, flag: &str) {
 			without.extend([flag, ""]);
 			(with, without)
 		}
+		"--n" => (vec!["try", "acme", "What if?", "--n", "2"], vec!["try", "acme", "What if?", "--n", "4"]),
 		other => panic!("{id}: no assertion for {other}"),
 	};
 	let out = sandbox.jocasta(&with);

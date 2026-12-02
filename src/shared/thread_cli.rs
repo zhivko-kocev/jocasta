@@ -28,7 +28,7 @@ pub const EXIT: Exit = Exit { done: 0, refused: 1, usage: 2, not_running: 3 };
 const STATUS_WAIT: Duration = Duration::from_secs(2);
 
 pub const THREAD_USAGE: &str = concat!(
-	"usage: jocasta thread new <project> \"<brief>\" [--title <t>] [--done-when \"<cmd>\"]... [--heavy] [--whenever] [--path <glob>]... [--mine <name>]...\n",
+	"usage: jocasta thread new <project> \"<brief>\" [--title <t>] [--done-when \"<cmd>\"]... [--heavy] [--whenever] [--when away] [--path <glob>]... [--mine <name>]...\n",
 	"       jocasta thread new <project> --from <unit> [--set <name>=<value>]... [\"<brief>\"] [the flags above]\n",
 	"       jocasta thread units <project>\n",
 	"       jocasta thread list [<project>]\n",
@@ -80,8 +80,9 @@ fn request(command: &str, args: Value, asks: bool) -> CliRequest {
 	CliRequest { command: command.to_owned(), args, asks }
 }
 
-/// `thread new <project> <brief> [--title t] [--done-when c]… [--heavy] [--whenever] [--path g]… [--mine n]…`, or
-/// `thread new <project> --from <unit> [--set name=value]… [<brief>] …` (0755), as a request; bad usage is `usage_error`.
+/// `thread new <project> <brief> [--title t] [--done-when c]… [--heavy] [--whenever] [--when away] [--path g]…
+/// [--mine n]…`, or `thread new <project> --from <unit> [--set name=value]… [<brief>] …` (0755), as a request; bad
+/// usage is `usage_error`.
 fn new_thread_request(rest: &[String]) -> Result<CliRequest> {
 	let usage = || usage_error(CliWord::Thread);
 	let mut positional: Vec<&str> = Vec::new();
@@ -92,6 +93,7 @@ fn new_thread_request(rest: &[String]) -> Result<CliRequest> {
 	let mut set = Map::new();
 	let mut heavy = false;
 	let mut whenever = false;
+	let mut away = false;
 	let mut words = rest.iter().map(String::as_str);
 	while let Some(arg) = words.next() {
 		// `--heavy` (0590) and `--whenever` (0744) take no value: the thread runs on his slow role, or waits behind
@@ -114,6 +116,12 @@ fn new_thread_request(rest: &[String]) -> Result<CliRequest> {
 					return Err(usage());
 				}
 			}
+		} else if arg == "--when" {
+			// `--when away` (0757): the night shift; `away` is its one value.
+			if away || words.next() != Some("away") {
+				return Err(usage());
+			}
+			away = true;
 		} else if ["--title", "--done-when", "--path", "--mine"].contains(&arg) {
 			let value = words.next().filter(|value| !blank(value)).ok_or_else(usage)?;
 			match arg {
@@ -164,6 +172,9 @@ fn new_thread_request(rest: &[String]) -> Result<CliRequest> {
 	}
 	if whenever {
 		args.insert("priority".to_owned(), json!("whenever"));
+	}
+	if away {
+		args.insert("when".to_owned(), json!("away"));
 	}
 	Ok(CliRequest { command: "thread new".to_owned(), args, asks: false })
 }

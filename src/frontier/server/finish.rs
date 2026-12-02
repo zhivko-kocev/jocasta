@@ -14,6 +14,7 @@ use crate::frontier::server::context::{Finishing, Link};
 use crate::frontier::server::day::Landing;
 use crate::frontier::server::doors::{Cleared, Crossing, Leaving, Refusal, UNTESTED_NOTE, refuse_secret, unattended};
 use crate::frontier::server::journal::{About, WaitedFor, about_thread};
+use crate::frontier::server::pending::ThreadKind;
 use crate::frontier::server::pending::door_name;
 use crate::frontier::server::reading::reading;
 use crate::frontier::server::review_flow::{TestState, Tested};
@@ -24,7 +25,7 @@ use crate::frontier::server::thread::{Phase, Thread, ThreadRef, set_phase, subje
 use crate::frontier::server::thread_lifecycle::Awaiting;
 use crate::frontier::server::turns;
 use crate::frontier::server::wording::{Door, Overlap, asker, overlap_said, person, pr_request};
-use crate::frontier::server::worktrees::{GIT_MS, git_out, remove_checkout};
+use crate::frontier::server::worktrees::{GIT_MS, force_remove_checkout, git_out, remove_checkout};
 use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
 use crate::shared::git::{GitOptions, git_async};
@@ -43,6 +44,16 @@ const GH_TIMEOUT_MS: i64 = 60_000;
 const PUSH_TIMEOUT_MS: i64 = 120_000;
 /// How many lines of a failing command's stderr the finish error carries (0677).
 const FAIL_TAIL_LINES: usize = 20;
+/// What removing a thread's worktree does with uncommitted changes in it: refuses (a finish), or removes them (a sketch
+/// past its days, 0756).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Changes {
+	Refuse,
+	Discard,
+}
+
+/// Finish's refusal of a sketch (0756), at every door.
+pub const SKETCH_FINISH: &str = "Finish: a sketch is never merged; graduate it first.";
 
 /// What Finish says about a thread before it asks (`finishable`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -358,6 +369,9 @@ impl Finisher {
 	/// (PERF-5); the texts are worded for the door (0581).
 	pub async fn finishable(&self, thread: &ThreadRef, door: Door) -> Result<Finishable> {
 		let c = self.link.ctx();
+		if thread.with(|t| t.task.as_ref().is_some_and(|task| task.kind == Some(ThreadKind::Sketch))) {
+			return Err(Error::user(SKETCH_FINISH));
+		}
 		let name = thread.with(|t| subject(t));
 		let waits = c.lifecycle.awaiting_him(thread).await?;
 		let t = thread.get();
@@ -611,6 +625,29 @@ impl Finisher {
 	/// removes the checkout once the panes' processes are gone, trying again for a while. While it runs, the refresh tick
 	/// neither finds the thread again nor reports its workspace closed (CR-11).
 	async fn remove_thread(&self, thread: &ThreadRef, how: CloseHow, commit: Option<String>) -> Result<Option<String>> {
+		self.remove_with(thread, how, commit, Changes::Refuse).await
+	}
+
+	/// A sketch past `sketch.keepDays` (0756): its workspace closed, its worktree removed whatever it holds and its
+	/// branch deleted, its record closed as removed; what stays and why when something couldn't go.
+	pub async fn remove_sketch(&self, thread: &ThreadRef) -> Result<Option<String>> {
+		let (main, branch) = thread.with(|t| (t.project.main_path.clone(), t.branch.clone()));
+		if let Some(stays) = self.remove_with(thread, CloseHow::Removed, None, Changes::Discard).await? {
+			return Ok(Some(stays));
+		}
+		let deleted = git_async(&main, &["branch", "-D", &branch], GIT_MS, GitOptions::default()).await?;
+		Ok((deleted.code != Some(0))
+			.then(|| format!("its branch {branch} couldn't be deleted ({})", deleted.stderr.trim())))
+	}
+
+	/// [`Finisher::remove_thread`]; `changes` says what a worktree with changes in it does: refuse, or go (a sketch's, 0756).
+	async fn remove_with(
+		&self,
+		thread: &ThreadRef,
+		how: CloseHow,
+		commit: Option<String>,
+		changes: Changes,
+	) -> Result<Option<String>> {
 		let c = self.link.ctx();
 		let t = thread.get();
 		c.threads.drop_pane(&t.pane_id);
@@ -645,7 +682,12 @@ impl Finisher {
 		for failure in failures {
 			c.warn(failure);
 		}
-		if let Some(failed) = remove_checkout(&t.project.main_path, &t.path, None).await {
+		let failed = if changes == Changes::Discard {
+			force_remove_checkout(&t.project.main_path, &t.path).await
+		} else {
+			remove_checkout(&t.project.main_path, &t.path, None).await
+		};
+		if let Some(failed) = failed {
 			return Ok(Some(format!(
 				"its workspace is closed, but its worktree folder {} couldn't be removed ({failed}); the folder and branch stay",
 				t.path.display()

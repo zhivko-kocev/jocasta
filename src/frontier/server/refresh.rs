@@ -23,6 +23,7 @@ use crate::frontier::server::surface::{AgentState, PaneInfo, SurfaceSnapshot};
 use crate::frontier::server::task_file::find_task;
 use crate::frontier::server::thread::{Phase, ReviewResult, Thread, ThreadPlan, ThreadRef, ThreadReview, is_idle};
 use crate::frontier::server::worktrees::git_out;
+use crate::frontier::server::{closing, sketches};
 use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
 use crate::shared::pathkey::same_dir;
@@ -299,6 +300,15 @@ impl Inner {
 			})
 			.await;
 			self.step("morning brief", day_briefs::morning_if_due(c)).await;
+			// Closing time's line and each thread's `## Tomorrow` (0757), sketches past their days (0756), and what the
+			// attention budget held and may go now (0757).
+			self.step("closing time", closing::tick(c)).await;
+			self.step("old sketches", sketches::tick(c)).await;
+			self.step("held notifications", async {
+				c.events.release_held().await;
+				Ok::<_, Error>(())
+			})
+			.await;
 			// A pushed branch's CI result goes to its thread (0734).
 			self.step("CI watch", async {
 				c.ci_watch.tick(c).await;

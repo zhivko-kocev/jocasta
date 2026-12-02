@@ -183,6 +183,10 @@ fn the_weeks_numbers_come_from_the_journal_lines_inside_the_window_only() {
 			top_cause: Some(("sent back", 2)),
 			waited_median_ms: None,
 			questions: 3,
+			waited_total_ms: 0.0,
+			pulls: 0,
+			active_hours: 1,
+			reached_median_ms: None,
 		}
 	);
 	let rows = numbers.rows();
@@ -246,4 +250,29 @@ fn waited_on_you_is_the_median_of_the_weeks_waited_lines() {
 	assert!(short.contains(&("Waited on you, median".to_owned(), "30 s".to_owned())));
 	let empty = weekly_numbers(Vec::<String>::new(), from, NOW).rows();
 	assert!(empty.contains(&("Waited on you, median".to_owned(), "none".to_owned())));
+}
+
+#[test]
+fn pulls_count_per_hour_he_worked_and_the_reach_and_the_time_threads_waited_on_him_are_told_0757() {
+	let from = NOW - 7 * 24 * HOUR;
+	let class = |class: &str| serde_json::json!({ "class": class });
+	let lines = vec![
+		line(from + HOUR, "pull", "t-1", class("question")),
+		line(from + HOUR + 60_000, "reached", "t-1", serde_json::json!({ "ms": 60_000, "class": "question" })),
+		line(from + HOUR + 120_000, "pull", "t-2", class("approve")),
+		line(from + 3 * HOUR, "pull", "t-3", class("approve")),
+		line(from + 3 * HOUR, "reached", "t-3", serde_json::json!({ "ms": 180_000, "class": "approve" })),
+		line(from + 5 * HOUR, "waited", "t-1", serde_json::json!({ "ms": 3_600_000, "for": "plan" })),
+		line(from + 5 * HOUR, "waited", "t-2", serde_json::json!({ "ms": 1_800_000, "for": "question" })),
+	];
+	let numbers = weekly_numbers(&lines, from, NOW);
+	assert_eq!((numbers.pulls, numbers.active_hours), (3, 3));
+	let rows = numbers.rows();
+	let said = |label: &str| rows.iter().find(|(name, _)| name == label).map(|(_, value)| value.clone()).unwrap();
+	assert_eq!(said("Pulls per hour"), "1 (3 in 3 hours)");
+	assert_eq!(said("Raise to reach, median"), "2 min");
+	assert_eq!(said("Thread time waiting on you"), "1 h 30 min");
+	let empty = weekly_numbers(Vec::<String>::new(), from, NOW).rows();
+	let none = |label: &str| empty.iter().find(|(name, _)| name == label).map(|(_, value)| value.clone()).unwrap();
+	assert_eq!((none("Pulls per hour"), none("Raise to reach, median")), ("none".to_owned(), "none".to_owned()));
 }

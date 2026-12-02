@@ -17,6 +17,8 @@ fn input<'a>(today: &'a Today, dashboard: &'a Dashboard) -> MorningInput<'a> {
 		accounts: &[],
 		capacity: &[],
 		work: (vec![], vec![]),
+		left_off: Vec::new(),
+		night_shift: Vec::new(),
 	}
 }
 
@@ -51,6 +53,24 @@ fn the_morning_brief_has_the_planned_sections_in_order_and_lays_out() {
 	);
 	let types: Vec<&str> = brief.sections.iter().map(Section::type_name).collect();
 	assert_eq!(types, ["flow", "list", "list", "text", "list", "facts", "list"]);
+}
+
+#[test]
+fn where_you_left_off_and_the_night_shift_follow_needs_you_only_when_they_have_rows_0757() {
+	let (today, dashboard) = (today(), dashboard());
+	let row = |text: &str| ListRow { text: text.to_owned(), url: None, note: None };
+	let brief = build(&MorningInput {
+		left_off: vec![row("acme/Retry: The retries back off now; next is the jitter.")],
+		night_shift: vec![row("acme/Migrate")],
+		..input(&today, &dashboard)
+	});
+	let headings: Vec<&str> = brief.sections.iter().map(heading_of).take(5).collect();
+	assert_eq!(
+		headings,
+		["Calendar", "Needs you", "Where you left off", "Night shift", "Pull requests awaiting your review"]
+	);
+	let night = build(&MorningInput { night_shift: vec![row("acme/Migrate")], ..input(&today, &dashboard) });
+	assert_eq!(heading_of(&night.sections[2]), "Night shift");
 }
 
 #[test]

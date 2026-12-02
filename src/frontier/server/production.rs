@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::frontier::server::task_file::{CloseHow, TaskRecord};
 
 const WEEK_MS: i64 = 7 * 24 * 3_600_000;
+const HOUR_MS: i64 = 3_600_000;
 
 /// The middle value of `values` (the mean of the two middle ones for an even count); `values` is not empty.
 fn median(values: &[f64]) -> f64 {
@@ -136,6 +137,13 @@ pub struct WeeklyNumbers {
 	pub waited_median_ms: Option<f64>,
 	/// `decision` lines (0746): the questions he answered for threads whose decisions are his.
 	pub questions: usize,
+	/// The sum of the `waited` lines' `ms`: thread time spent waiting on him (0757).
+	pub waited_total_ms: f64,
+	/// `pull` lines (0757), and the hours of the week that had any journal line.
+	pub pulls: usize,
+	pub active_hours: usize,
+	/// Median of the `reached` lines' `ms`: from a pull to his focus on its pane (0757).
+	pub reached_median_ms: Option<f64>,
 }
 
 /// `numerator` of `denominator` as `3 of 12 (25%)`, `none` for no denominator.
@@ -154,6 +162,15 @@ fn per_thread(questions: usize, threads: usize) -> String {
 	}
 	let each = (questions as f64 / threads as f64 * 10.0).round() / 10.0;
 	format!("{each} ({questions} questions, {threads} threads reviewed)")
+}
+
+/// `pulls` over `hours` as `1.5 (12 in 8 hours)`, `none` without a pull.
+fn pulls_said(pulls: usize, hours: usize) -> String {
+	if pulls == 0 || hours == 0 {
+		return "none".to_owned();
+	}
+	let per_hour = (pulls as f64 / hours as f64 * 10.0).round() / 10.0;
+	format!("{per_hour} ({pulls} in {hours} hours)")
 }
 
 impl WeeklyNumbers {
@@ -190,6 +207,9 @@ impl WeeklyNumbers {
 			),
 			("Waited on you, median".to_owned(), self.waited_median_ms.map_or_else(|| "none".to_owned(), wait_said)),
 			("Questions per thread".to_owned(), per_thread(self.questions, self.reviewed)),
+			("Pulls per hour".to_owned(), pulls_said(self.pulls, self.active_hours)),
+			("Raise to reach, median".to_owned(), self.reached_median_ms.map_or_else(|| "none".to_owned(), wait_said)),
+			("Thread time waiting on you".to_owned(), duration(self.waited_total_ms)),
 		]
 	}
 }
@@ -204,12 +224,13 @@ pub fn weekly_numbers<S: AsRef<str>>(lines: impl IntoIterator<Item = S>, from_ms
 	let (mut sent_back, mut reviewed): (HashSet<String>, HashSet<String>) = (HashSet::new(), HashSet::new());
 	let mut merged_costs: Vec<f64> = Vec::new();
 	let (mut sent_back_lines, mut waits): (usize, Vec<f64>) = (0, Vec::new());
+	let (mut reaches, mut hours): (Vec<f64>, HashSet<i64>) = (Vec::new(), HashSet::new());
 	for line in lines {
 		let Ok(value) = serde_json::from_str::<Value>(line.as_ref()) else { continue };
-		let in_week = value.get("at").and_then(Value::as_i64).is_some_and(|at| (from_ms..to_ms).contains(&at));
-		if !in_week {
-			continue;
-		}
+		let at = value.get("at").and_then(Value::as_i64);
+		let Some(at) = at.filter(|at| (from_ms..to_ms).contains(at)) else { continue };
+		// An hour with any line is one he worked with Jocasta (0757's pulls per hour).
+		hours.insert(at / HOUR_MS);
 		let text = |key: &str| value.get(key).and_then(Value::as_str).unwrap_or_default();
 		let thread = format!("{}/{}", text("project"), text("thread"));
 		match text("kind") {
@@ -247,6 +268,8 @@ pub fn weekly_numbers<S: AsRef<str>>(lines: impl IntoIterator<Item = S>, from_ms
 			"plan_rejected" => numbers.plan_rejected += 1,
 			"waited" => waits.extend(value.get("ms").and_then(Value::as_f64)),
 			"decision" => numbers.questions += 1,
+			"pull" => numbers.pulls += 1,
+			"reached" => reaches.extend(value.get("ms").and_then(Value::as_f64)),
 			_ => {}
 		}
 	}
@@ -274,7 +297,12 @@ pub fn weekly_numbers<S: AsRef<str>>(lines: impl IntoIterator<Item = S>, from_ms
 	});
 	if !waits.is_empty() {
 		numbers.waited_median_ms = Some(median(&waits));
+		numbers.waited_total_ms = waits.iter().sum();
 	}
+	if !reaches.is_empty() {
+		numbers.reached_median_ms = Some(median(&reaches));
+	}
+	numbers.active_hours = hours.len();
 	numbers
 }
 

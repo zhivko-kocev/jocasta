@@ -330,6 +330,111 @@ async fn a_budget_is_recorded_on_the_task_and_is_the_threads_max_cost_0686() {
 	);
 }
 
+/// The record of the thread in `pane`.
+fn record_of(w: &World, pane: &str) -> crate::frontier::server::task_file::TaskRecord {
+	w.t.ctx.threads.get(pane).expect("a thread").with(|t| t.task.clone().expect("its task"))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sketch_starts_on_sketch_slug_with_sketch_yml_and_a_2_dollar_cap_has_no_review_and_finish_refuses_it_0756() {
+	let w = world();
+	w.project("demo");
+	let options = StartOptions { kind: Some(ThreadKind::Sketch), ..StartOptions::new(Door::Cli) };
+	let reply = w.t.ctx.starts.start_with("demo", "Backoff", "What if retries backed off?", options).await.unwrap();
+	assert_eq!(
+		reply.text,
+		"Started demo/Backoff on sketch/backoff: a sketch builds at once on your smol role, up to $2; it is never reviewed or merged (jocasta try graduate makes it a thread)."
+	);
+	let made = &w.worktrees()[0];
+	assert_eq!(made["branch"], "sketch/backoff");
+	let sketch_yml = shipped("sketch.yml");
+	assert_eq!(
+		made["command"],
+		json!(w.thread_command("demo", "Backoff", &["--config", &sketch_yml, "--max-cost", "2"]))
+	);
+	let pane = w.t.herdr.state().pane_list.last().cloned().unwrap().pane_id;
+	assert_eq!(record_of(&w, &pane).kind, Some(ThreadKind::Sketch));
+	let (_, brief) = w.prompts().into_iter().find(|(to, _)| *to == pane).expect("its brief");
+	assert!(brief.starts_with(&format!("What if retries backed off?\n\n{SKETCH_LINE}\n\n")), "{brief}");
+	// Its task's end has no review (0756).
+	let thread = w.t.ctx.threads.get(&pane).unwrap();
+	w.t.ctx.review.task_ended(&thread, "1 new commit", None).await.unwrap();
+	assert!(thread.with(|t| t.review.is_none() && t.phase != crate::frontier::server::thread::Phase::Review));
+	// Finish refuses it at every door.
+	for door in [Door::Cli, Door::Boss, Door::Key] {
+		let refused = w.t.ctx.finisher.finish(&thread, "merge", door).await.unwrap_err().to_string();
+		assert_eq!(refused, crate::frontier::server::finish::SKETCH_FINISH);
+	}
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn jocasta_try_asks_first_starts_n_sketches_and_graduate_starts_a_thread_from_one_that_plans_0756() {
+	let w = world();
+	w.project("demo");
+	let tools = crate::frontier::server::tools::Tools::new(Arc::clone(&w.t.ctx));
+	let args = json!({ "project": "demo", "what_if": "What if retries backed off?", "n": 2 });
+	let said = tools.cli("sketch start", args.as_object().unwrap()).await.unwrap();
+	let title = crate::frontier::server::wording::brief_title("What if retries backed off?");
+	assert_eq!(w.asked.lock().unwrap()[0].message, format!("Start 2 sketches of \"{title}\" in demo?"));
+	assert_eq!(said.lines().count(), 2, "{said}");
+	let branches: Vec<String> = w.worktrees().iter().map(|made| made["branch"].as_str().unwrap().to_owned()).collect();
+	assert!(branches.len() == 2 && branches.iter().all(|branch| branch.starts_with("sketch/")), "{branches:?}");
+	// Denied, nothing starts.
+	w.allow.store(false, Ordering::SeqCst);
+	assert!(tools.cli("sketch start", args.as_object().unwrap()).await.is_err());
+	assert_eq!(w.worktrees().len(), 2);
+	// Graduate asks nothing: the thread plans first.
+	let first = format!("{title} (1 of 2)");
+	let graduated = tools.cli("sketch graduate", json!({ "thread": first }).as_object().unwrap()).await.unwrap();
+	assert!(graduated.starts_with(&format!("Graduated {first}. Started demo/{title} on feature/")), "{graduated}");
+	let made = w.worktrees().last().cloned().unwrap();
+	assert_eq!(made["title"], json!(title));
+	let pane = w.t.herdr.state().pane_list.last().cloned().unwrap().pane_id;
+	let (_, brief) = w.prompts().into_iter().find(|(to, _)| *to == pane).expect("its brief");
+	assert!(
+		brief.starts_with(&format!(
+			"What if retries backed off?\n\nStart from sketch {}: read its diff and build it properly.",
+			branches[0]
+		)),
+		"{brief}"
+	);
+	assert!(record_of(&w, &pane).kind.is_none());
+	let sketch_pane = w.t.ctx.threads.find(&first).unwrap().with(|t| t.pane_id.clone());
+	assert!(record_of(&w, &sketch_pane).graduated_at.is_some());
+	// Only a sketch graduates.
+	let refused = tools.cli("sketch graduate", json!({ "thread": title }).as_object().unwrap()).await.unwrap_err();
+	assert_eq!(refused.to_string(), format!("jocasta try graduate: {title} isn't a sketch; only a sketch graduates."));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sketch_past_its_days_loses_its_workspace_worktree_and_branch_once_0756() {
+	let w = world();
+	let main = w.project("demo");
+	let options = StartOptions { kind: Some(ThreadKind::Sketch), ..StartOptions::new(Door::Cli) };
+	w.t.ctx.starts.start_with("demo", "Backoff", "What if?", options).await.unwrap();
+	let pane = w.t.herdr.state().pane_list.last().cloned().unwrap();
+	let path = pane.cwd.clone().unwrap();
+	fs::write(path.join("scratch.txt"), "uncommitted").unwrap();
+	crate::frontier::server::sketches::remove_old(&w.t.ctx).await.unwrap();
+	assert!(path.exists(), "not yet: it is new");
+	let mut record = record_of(&w, &pane.pane_id);
+	record.created_at -= 8 * 86_400_000;
+	crate::frontier::server::task_file::save_task(&record).unwrap();
+	crate::frontier::server::sketches::remove_old(&w.t.ctx).await.unwrap();
+	assert!(!path.exists(), "its worktree is gone, changes and all");
+	assert!(
+		git(&main, &["rev-parse", "--verify", "-q", "refs/heads/sketch/backoff"])
+			.unwrap()
+			.is_none_or(|out| out.is_empty())
+	);
+	assert!(w.t.ctx.threads.get(&pane.pane_id).is_none());
+	let journal = fs::read_to_string(crate::shared::paths::data_dir().join("journal.jsonl")).unwrap();
+	assert_eq!(journal.matches("\"sketch_removed\"").count(), 1);
+	crate::frontier::server::sketches::remove_old(&w.t.ctx).await.unwrap();
+	let journal = fs::read_to_string(crate::shared::paths::data_dir().join("journal.jsonl")).unwrap();
+	assert_eq!(journal.matches("\"sketch_removed\"").count(), 1, "once");
+}
+
 #[test]
 fn a_budget_is_a_number_of_dollars_of_at_least_one_at_both_doors_0686() {
 	assert_eq!(budget_of(None, Door::Boss).unwrap(), None);
@@ -340,6 +445,14 @@ fn a_budget_is_a_number_of_dollars_of_at_least_one_at_both_doors_0686() {
 	assert_eq!(refused(json!(0.5), Door::Boss), "thread_start: budget is a number of dollars, 1 or more.");
 	assert_eq!(refused(json!("5"), Door::Cli), "jocasta thread new: budget is a number of dollars, 1 or more.");
 	assert_eq!(refused(json!(-3), Door::Key), "New thread: budget is a number of dollars, 1 or more.");
+}
+
+#[test]
+fn when_is_away_or_left_out_at_both_doors_0757() {
+	assert_eq!(when_of(None, Door::Boss).unwrap(), None);
+	assert_eq!(when_of(Some(&json!("away")), Door::Cli).unwrap(), Some(When::Away));
+	let refused = when_of(Some(&json!("tonight")), Door::Boss).unwrap_err().to_string();
+	assert_eq!(refused, "thread_start: when is away (the night shift), or left out.");
 }
 
 #[test]

@@ -8,12 +8,14 @@ use std::sync::Arc;
 use chrono::{Datelike, NaiveDate, Timelike};
 
 use crate::frontier::brief::layout::lay_out;
-use crate::frontier::brief::model::{FlowEdge, FlowNode, NodeState};
+use crate::frontier::brief::model::{FlowEdge, FlowNode, ListRow, NodeState};
 use crate::frontier::brief::morning::{self, MorningInput};
 use crate::frontier::brief::store;
 use crate::frontier::protocol::{BriefLink, PrCi, ThreadState, Today};
+use crate::frontier::server::closing;
 use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::day::local;
+use crate::frontier::server::task_file::project_tasks;
 use crate::shared::errors::{Error, Result};
 
 /// The morning brief is built from this hour (local) on.
@@ -73,6 +75,7 @@ pub async fn build_morning(c: &Arc<ServiceContext>) -> Result<String> {
 	let dashboard = c.day.dashboard();
 	let (accounts, capacity) = c.day.quota_accounts();
 	let work = work_graph(c, &today);
+	let (left_off, night_shift) = evening_rows(c, now);
 	let mut brief = morning::build(&MorningInput {
 		date: &date,
 		now,
@@ -81,6 +84,8 @@ pub async fn build_morning(c: &Arc<ServiceContext>) -> Result<String> {
 		accounts: &accounts,
 		capacity: &capacity,
 		work,
+		left_off,
+		night_shift,
 	});
 	lay_out(&mut brief).map_err(Error::other)?;
 	store::save(&brief)?;
@@ -186,6 +191,24 @@ fn work_graph(c: &Arc<ServiceContext>, today: &Today) -> (Vec<FlowNode>, Vec<Flo
 		graph.pr_chain(&id, &format!("landed-{index}"), Some(facts.number), Some(facts.ci));
 	}
 	(graph.nodes, graph.edges)
+}
+
+/// The morning's `Where you left off` and `Night shift` rows (0757): each open thread with a `## Tomorrow` written in
+/// the day before, with its line, and each thread the night shift started in the day before, with its state.
+fn evening_rows(c: &Arc<ServiceContext>, now: i64) -> (Vec<ListRow>, Vec<ListRow>) {
+	let (mut left_off, mut night_shift) = (Vec::new(), Vec::new());
+	for project in c.places.listed() {
+		for record in project_tasks(&project.id) {
+			let text = format!("{}/{}", project.name, record.title);
+			if let Some(line) = closing::left_off(&record, now) {
+				left_off.push(ListRow { text: text.clone(), url: None, note: Some(line.to_owned()) });
+			}
+			if closing::night_shift(&record, now) {
+				night_shift.push(ListRow { text, url: None, note: Some(record.state.clone()) });
+			}
+		}
+	}
+	(left_off, night_shift)
 }
 
 #[cfg(test)]

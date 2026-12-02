@@ -678,9 +678,39 @@
 									"type": "object",
 									"additionalProperties": { "type": "string" },
 									"description": "With from: the value of each {{place}} in the unit, by its name; every place needs one"
+								},
+								"when": {
+									"type": "string",
+									"enum": ["away"],
+									"description": "away: a night-shift start, made only while his platform says he is away and the quota is under its hold; it waits in the queue until then. Leave it out to start when there is room"
 								}
 							},
 							"required": ["project"],
+							"additionalProperties": false
+						}
+					},
+					{
+						"name": "sketch_start",
+						"description": "Start a sketch: a quick, rough try of an idea, never merged.\nA thread of kind sketch on branch sketch/<slug>, with no plan mode and no review, on his smol role, capped at sketch.maxCostUsd ($2 by default); it is fenced and counted by the running limit as threads are. With n of 2 or 3, that many sketches try the same idea, each its own way. Finish refuses a sketch; he graduates a good one into a thread with jocasta try graduate. A sketch's worktree and branch are removed after sketch.keepDays. In a project other than the one of the last pane he focused: Jocasta asks him first (Allow / Deny); Deny, or no answer within 2 minutes, refuses it and the reply says so.",
+						"inputSchema": {
+							"type": "object",
+							"properties": {
+								"project": {
+									"type": "string",
+									"description": "Project name or id"
+								},
+								"what_if": {
+									"type": "string",
+									"description": "The idea to try, in his words: what if …"
+								},
+								"n": {
+									"type": "integer",
+									"minimum": 1,
+									"maximum": 3,
+									"description": "How many sketches try it, 1 to 3; 1 when left out"
+								}
+							},
+							"required": ["project", "what_if"],
 							"additionalProperties": false
 						}
 					},

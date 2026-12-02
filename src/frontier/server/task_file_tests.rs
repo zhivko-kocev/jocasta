@@ -35,6 +35,10 @@ fn thread(how: Option<CloseHow>, hours: i64, ago: i64) -> TaskRecord {
 		pr: None,
 		priority: None,
 		contract: None,
+		kind: None,
+		graduated_at: None,
+		when: None,
+		tomorrow: None,
 		id: "t-0000".to_owned(),
 		close: how.map(|how| TaskClose {
 			at,
@@ -321,4 +325,16 @@ fn an_unknown_key_survives_a_save_and_an_older_record_without_closed_is_listed()
 	fs::create_dir_all(&bad).unwrap();
 	fs::write(bad.join("thread.json"), "[1]").unwrap();
 	assert_eq!(project_tasks("p-1").len(), 1);
+}
+
+#[test]
+fn where_he_left_it_at_closing_time_ends_the_task_file_and_a_sketch_and_a_night_shift_start_keep_their_kind_0757() {
+	let mut record =
+		new_task(NewTask { kind: Some(ThreadKind::Sketch), when: Some(When::Away), ..fields("p-1") }, Some(NOW));
+	assert!(!task_markdown(&record).contains("## Tomorrow"));
+	record.tomorrow = Some(Tomorrow { at: NOW, line: "The retries back off now.".to_owned() });
+	assert!(task_markdown(&record).ends_with("\n\n## Tomorrow\nThe retries back off now.\n"));
+	let json = record_json(&record).unwrap();
+	assert!(json.contains("\"kind\": \"sketch\"") && json.contains("\"when\": \"away\""), "{json}");
+	assert!(json.contains("\"tomorrow\": {"), "{json}");
 }

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use serde_json::{Value, json};
 
-use crate::frontier::protocol::ThreadState;
+use crate::frontier::protocol::{ThreadState, js_number_text};
 use crate::frontier::server::allow::Confirmation;
 use crate::frontier::server::boss::{PANE_KEY_ENV, new_pane_key};
 use crate::frontier::server::bridge::Deliver;
@@ -17,7 +17,7 @@ use crate::frontier::server::day::ScheduleStart;
 use crate::frontier::server::fences::{Spot, outside_by_kind};
 use crate::frontier::server::overlay::ensure_overlay;
 use crate::frontier::server::pane_launch::{THREAD_FLAGS, after_overlay, pane_tail, thread_budget};
-use crate::frontier::server::pending::{After, PendingArgs, Priority, door_name, heavy_hold, running_threads};
+use crate::frontier::server::pending::{After, PendingArgs, Priority, ThreadKind, When, door_name, running_threads};
 use crate::frontier::server::pr_review::{self, PrTarget};
 use crate::frontier::server::surface::{AgentState, Env, PaneInfo, Prepare, WorktreeOptions};
 use crate::frontier::server::task_file::{NewTask, TaskRecord, new_task, task_dir};
@@ -46,6 +46,8 @@ const AGENT_WAIT_MS: i64 = 20_000;
 const POLL_MS: i64 = 250;
 /// How long taking back a failed start waits for its checkout's processes to let go (SVC-7).
 const UNDO_REMOVE_MS: i64 = 5_000;
+/// What a sketch's first prompt adds to its idea (0756).
+const SKETCH_LINE: &str = "This is a sketch on its own branch: try the idea quickly and roughly, commit what you have, then report. Nobody reviews or merges it; if it is worth it, he graduates it into a proper thread.";
 
 /// `String.prototype.trim`: white space and the byte order mark.
 fn js_trim(text: &str) -> &str {
@@ -129,6 +131,15 @@ pub fn mine_of(value: Option<&Value>, door: Door) -> Result<Vec<String>> {
 	Ok(names)
 }
 
+/// `when` as given (0757): absent or `away` (the night shift); anything else is a refusal named by the door.
+pub fn when_of(value: Option<&Value>, door: Door) -> Result<Option<When>> {
+	let Some(value) = value.filter(|value| !value.is_null()) else { return Ok(None) };
+	match value.as_str() {
+		Some("away") => Ok(Some(When::Away)),
+		_ => Err(Error::user(format!("{}: when is away (the night shift), or left out.", start_prefix(door)))),
+	}
+}
+
 /// The shipped guard's rules (0450, 0580), read once: every `done_when` is checked against them before it's stored.
 fn shipped_guard() -> Result<&'static [GuardRule]> {
 	static RULES: OnceLock<Vec<GuardRule>> = OnceLock::new();
@@ -163,8 +174,8 @@ pub struct Started {
 
 /// What a start is given beyond its project, title and brief: the door it came through (the boss's by default), the
 /// commands that must pass (0540), whether the thread is heavy (0590), its cost cap in dollars (0686), the threads and
-/// waiting starts it comes after (0687), whether it is the queue's own start of one that waited, and its priority
-/// (0744).
+/// waiting starts it comes after (0687), whether it is the queue's own start of one that waited, its priority (0744),
+/// whether it waits for the night shift (0757) and its kind (0756).
 #[derive(Debug, Clone)]
 pub struct StartOptions {
 	pub door: Door,
@@ -183,6 +194,10 @@ pub struct StartOptions {
 	pub paths: Vec<String>,
 	/// The parts that are his, reserved work (0746).
 	pub mine: Vec<String>,
+	/// `away`: it waits for the night shift (0757).
+	pub when: Option<When>,
+	/// `sketch` for a sketch (0756).
+	pub kind: Option<ThreadKind>,
 }
 
 impl StartOptions {
@@ -200,6 +215,8 @@ impl StartOptions {
 			priority: Priority::Now,
 			paths: Vec::new(),
 			mine: Vec::new(),
+			when: None,
+			kind: None,
 		}
 	}
 }
@@ -298,10 +315,12 @@ impl ThreadStarts {
 	}
 
 	/// Remembers the project of the pane herdr has focused when it belongs to one (0484, 0492); the boss's pane and any
-	/// other pane in no project leave it as it was. `thread_start` compares it.
+	/// other pane in no project leave it as it was. `thread_start` compares it. A pull on the focused pane was reached
+	/// (0757).
 	pub fn note_focus(&self, panes: &[PaneInfo]) -> Result<()> {
 		let c = self.link.ctx();
 		let Some(pane) = panes.iter().find(|p| p.focused) else { return Ok(()) };
+		c.events.reached(&pane.pane_id);
 		if c.boss().is_some_and(|boss| boss.with(|boss| boss.pane_id == pane.pane_id)) {
 			return Ok(());
 		}
@@ -430,20 +449,7 @@ impl ThreadStarts {
 		let slot = match admitted {
 			Admission::Go(slot) => slot,
 			Admission::Wait(running) => {
-				let args = PendingArgs {
-					project: project.name.clone(),
-					title: js_trim(title).to_owned(),
-					brief: brief.to_owned(),
-					done_when: request.checks.clone(),
-					heavy: request.heavy,
-					budget: request.budget,
-					door: door_name(request.door).to_owned(),
-					start_at: options.start_at.clone(),
-					pr: options.pr.clone(),
-					priority: options.priority,
-					paths: options.paths.clone(),
-					mine: options.mine.clone(),
-				};
+				let args = pending_args(&project.name, title, brief, &request, &options);
 				let text = c.pending.enqueue(&project.id, args, after, running)?;
 				return Ok(Started { text, done: true, task_id: None });
 			}
@@ -481,6 +487,8 @@ impl ThreadStarts {
 				pr: options.pr.clone(),
 				priority: (!options.priority.is_now()).then_some(options.priority),
 				contract: Some(contract),
+				kind: options.kind,
+				when: options.when,
 				..NewTask::default()
 			},
 			None,
@@ -530,14 +538,16 @@ impl ThreadStarts {
 		self.finished_start(&thread, &request, &created, &key).await
 	}
 
-	/// The running limit's and the holds' say on a start (0687, 0744, 0750): it waits when it has `after`, when a hold
-	/// keeps it (today's or its project's budget is spent; a heavy start while every account's 5h window is at
-	/// `threads.quotaHoldAt`), or `threads.maxRunning` threads run already (open and not asleep, with the starts under
-	/// way).
+	/// The running limit's and the holds' say on a start (0687, 0744, 0750, 0757): it waits when it has `after`, when it
+	/// is for the night shift (the queue starts it once he is away), when a hold keeps it (closing time; today's or its
+	/// project's budget is spent; a heavy start while every account's 5h window is at `threads.quotaHoldAt`), or
+	/// `threads.maxRunning` threads run already (open and not asleep, with the starts under way).
 	fn admit(&self, project: &str, after: &[After], options: &StartOptions) -> Admission<'_> {
 		let c = self.link.ctx();
 		let held = after.is_empty()
-			&& (c.pending.budget_hold(&c, project).is_some() || (options.heavy && heavy_hold(&c).is_some()));
+			&& (options.when.is_some()
+				|| c.pending.budget_hold(&c, project).is_some()
+				|| c.pending.moment().hold(options.heavy, None).is_some());
 		let limit = read_max_running();
 		let mut st = self.st();
 		let running = running_threads(&c) + st.starting;
@@ -673,7 +683,8 @@ impl ThreadStarts {
 			}
 		};
 		// The branch and folder are picked here, after the project's earlier starts made theirs.
-		let picked = thread_place(&project.main_path, &branch_slug(launch.title))?;
+		let prefix = if launch.task.kind == Some(ThreadKind::Sketch) { "sketch" } else { "feature" };
+		let picked = thread_place(&project.main_path, prefix, &branch_slug(launch.title))?;
 		*place = Some(picked.clone());
 		// Its HEAD is read before omp starts in the pane, so no state omp reports comes before the thread is known.
 		let head = Arc::new(Mutex::new(None::<String>));
@@ -757,8 +768,15 @@ impl ThreadStarts {
 		c.omps.remember(thread, None).await;
 		let budget = thread.with(|t| t.task.as_ref().and_then(thread_budget));
 		thread.with(|t| c.journal.thread("thread_started", t, json!({ "heavy": request.heavy, "budget": budget })));
-		let (label, branch, heavy) = thread
-			.with(|t| (subject(t), t.branch.clone(), t.task.as_ref().is_some_and(|task| task.heavy == Some(true))));
+		let (label, branch, heavy, sketch) = thread.with(|t| {
+			let task = t.task.as_ref();
+			(
+				subject(t),
+				t.branch.clone(),
+				task.is_some_and(|task| task.heavy == Some(true)),
+				task.is_some_and(|task| task.kind == Some(ThreadKind::Sketch)),
+			)
+		});
 		let started = if request.door == Door::Boss {
 			format!("Started {label} on branch {branch}")
 		} else {
@@ -790,7 +808,9 @@ impl ThreadStarts {
 			let commit = if c.layer { String::new() } else { format!("\n{COMMIT_LINE}") };
 			// What code already knows, so the thread doesn't spend turns on git for it (0685).
 			let facts = ready_facts(&c, thread, request.brief).await;
-			format!("{}\n\n{LESSONS_LINE}{commit}\n\n{facts}", request.brief.trim_end())
+			// A sketch is told what it is (0756): quick, rough, unreviewed, and never merged.
+			let sketch_line = if sketch { format!("\n\n{SKETCH_LINE}") } else { String::new() };
+			format!("{}{sketch_line}\n\n{LESSONS_LINE}{commit}\n\n{facts}", request.brief.trim_end())
 		};
 		if !self.agent_up(&created.pane_id).await? {
 			let wait = ((self.agent_wait_ms() as f64) / 1000.0 + 0.5).floor() as i64;
@@ -816,6 +836,12 @@ impl ThreadStarts {
 		};
 		let text = if let Some(pr) = &pr {
 			format!("{started}: reviewing {}; its notes become a brief when the review is done.{slow}", pr.url)
+		} else if sketch {
+			let whose = if request.door == Door::Boss { "his" } else { "your" };
+			let cap = budget.map(|budget| format!(", up to ${}", js_number_text(budget))).unwrap_or_default();
+			format!(
+				"{started}: a sketch builds at once on {whose} smol role{cap}; it is never reviewed or merged (jocasta try graduate makes it a thread)."
+			)
 		} else if request.door == Door::Boss {
 			format!("{started}. It opens in plan mode and waits for his approval of its plan in its pane.{slow}")
 		} else {
@@ -895,6 +921,26 @@ impl ThreadStarts {
 			POLL_MS,
 		)
 		.await
+	}
+}
+
+/// A start's arguments as the queue keeps them while it waits (0687).
+fn pending_args(project: &str, title: &str, brief: &str, request: &Request<'_>, options: &StartOptions) -> PendingArgs {
+	PendingArgs {
+		project: project.to_owned(),
+		title: js_trim(title).to_owned(),
+		brief: brief.to_owned(),
+		done_when: request.checks.clone(),
+		heavy: request.heavy,
+		budget: request.budget,
+		door: door_name(request.door).to_owned(),
+		start_at: options.start_at.clone(),
+		pr: options.pr.clone(),
+		priority: options.priority,
+		paths: options.paths.clone(),
+		mine: options.mine.clone(),
+		when: options.when,
+		kind: options.kind,
 	}
 }
 

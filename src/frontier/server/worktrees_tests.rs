@@ -69,15 +69,15 @@ fn reviewed_commits_are_kept_per_worktree_and_forgotten_by_none_0394() {
 fn a_new_thread_takes_the_first_branch_and_folder_free_for_both_0455() {
 	let root = temp_dir("place");
 	let main = repo(root.path(), "app");
-	let first = thread_place(&main, "fix-it").unwrap();
+	let first = thread_place(&main, "feature", "fix-it").unwrap();
 	assert_eq!(first.branch, "feature/fix-it");
 	assert_eq!(first.path, root.path().join("app.wt").join("fix-it"));
 	// The branch alone being taken moves both on.
 	sh(&main, &["branch", "feature/fix-it"]);
-	assert_eq!(thread_place(&main, "fix-it").unwrap().branch, "feature/fix-it-2");
+	assert_eq!(thread_place(&main, "feature", "fix-it").unwrap().branch, "feature/fix-it-2");
 	fs::create_dir_all(root.path().join("app.wt").join("fix-it-2")).unwrap();
-	assert_eq!(thread_place(&main, "fix-it").unwrap().branch, "feature/fix-it-3");
-	let fallback = thread_place(&main, "").unwrap();
+	assert_eq!(thread_place(&main, "feature", "fix-it").unwrap().branch, "feature/fix-it-3");
+	let fallback = thread_place(&main, "feature", "").unwrap();
 	assert!(fallback.branch.starts_with("feature/thread-") && fallback.branch.ends_with("-1"), "{}", fallback.branch);
 }
 

@@ -519,7 +519,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0510](0510-harness-study-after-full-run.md) | An exploratory harness study after the full run: skill sets and three more arms | process | decided | program | 2026-11-01 |  |
 | [0511](0511-analysis-and-thesis-uses.md) | What the analysis adds and what the thesis takes from the research | process | decided | program | 2026-11-01 | 0527 |
 | [0512](0512-review-asks-unpiped-test-run.md) | The review asks for the test command unpiped, after the full run | product | decided | program | 2026-11-01 |  |
-| [0513](0513-after-v1-product-directions.md) | After v1, product: the review, the brief, tasks and external tools | product | after v1 | after v1 | 2026-11-01 | 0540, 0542, 0583, 0610 |
+| [0513](0513-after-v1-product-directions.md) | After v1, product: the review, the brief, tasks and external tools | product | after v1 | after v1 | 2026-11-01 | 0540, 0542, 0583, 0610, 0756 |
 | [0514](0514-after-v1-platform-directions.md) | After v1, platform: omp², herdr's split, Rust and the companion | product | decided | after v1 | 2026-11-01 |  |
 | [0515](0515-playbook-principle-with-omp2.md) | The playbook's five rules become a principle with the omp² move | process | after v1 | after v1 | 2026-11-01 | 0626 |
 | [0516](0516-agent-operates-vm-bench-steps.md) | The agent operates the VM benchmarks' manual steps, logged; H8's plans are approved unread | process | decided | program | 2026-11-01 | 0525, 0576 |
@@ -685,14 +685,14 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0677](0677-deterministic-loops.md) | Deterministic validation loops | product | v1 | lightweight program | 2026-11-24 | 0726, 0746 |
 | [0678](0678-briefs-as-html-pages.md) | Briefs: animated HTML pages served on loopback | product | v1 | lightweight program | 2026-11-24 | 0698, 0699, 0706, 0707, 0710, 0712, 0713, 0721, 0727, 0733, 0735, 0737, 0745, 0752, 0760 |
 | [0679](0679-whiteboard-and-hunk-removed.md) | Whiteboard and hunk removed; `show` draws a brief | product | v1 | lightweight program | 2026-11-24 | 0714 |
-| [0680](0680-day-flows-and-new-sources.md) | Day flows and three new read-only sources | product | v1 | lightweight program | 2026-11-24 | 0706, 0707, 0709, 0711, 0712, 0733, 0735, 0748, 0749, 0760 |
+| [0680](0680-day-flows-and-new-sources.md) | Day flows and three new read-only sources | product | v1 | lightweight program | 2026-11-24 | 0706, 0707, 0709, 0711, 0712, 0733, 0735, 0748, 0749, 0757, 0760 |
 | [0681](0681-privacy-boundary.md) | Privacy boundary: one door to the model | product | v1 | lightweight program | 2026-11-24 |  |
 | [0682](0682-validation-environment-mise-tasks.md) | Validation environment: the project's own mise tasks | process | v1 | lightweight program | 2026-11-24 |  |
 | [0683](0683-own-shell-on-alacritty-terminal.md) | Own shell on `alacritty_terminal`, gated by a spike | product | v1 | lightweight program | 2026-11-24 | 0702, 0717, 0737 |
 | [0684](0684-harness-contract-and-omp2-preparation.md) | Harness contract: omp's own screen, capabilities, no adapter layer | product | v1 | lightweight program | 2026-11-24 | 0740 |
 | [0685](0685-stage-setting-facts-and-precheck.md) | Stage setting: a facts block by code and the full check ahead of time | product | v1 | lightweight program | 2026-11-24 | 0734 |
 | [0686](0686-circuit-breakers.md) | Circuit breakers: loop cap, cost cap, pressure sleep, stop-all | product | v1 | lightweight program | 2026-11-24 || 0750 |
-| [0687](0687-thread-dependencies-and-running-limit.md) | Thread dependencies (`after`) and a running limit of 4 | product | v1 | lightweight program | 2026-11-24 | 0744, 0755 |
+| [0687](0687-thread-dependencies-and-running-limit.md) | Thread dependencies (`after`) and a running limit of 4 | product | v1 | lightweight program | 2026-11-24 | 0744, 0755, 0757 |
 | [0688](0688-the-journal.md) | The journal: one append-only file of events | product | v1 | lightweight program | 2026-11-24 | 0735, 0749 |
 | [0689](0689-sleeping-panes-in-process-and-footprint-count.md) | Sleeping panes drawn by the shell; the footprint counts Jocasta's own processes | product | v1 | lightweight program | 2026-11-25 |  |
 | [0690](0690-omp-19-2-0-pinned.md) | omp 19.2.0 is the pinned omp | product, benchmark | v1 | lightweight program | 2026-11-26 | 0693 |
@@ -743,14 +743,14 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0736](0736-instruments.md) | Instruments: friction, seam contracts and shots | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
 | [0737](0737-the-jump-box-and-the-export.md) | The jump box and the export | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 | 0760 |
 | [0738](0738-the-evaluation-by-kernel-duty.md) | The evaluation by kernel duty | benchmark, process | v1 | 0.3 program | 2026-12-01 | 0752, 0758 |
-| [0739](0739-the-interface-file.md) | The interface file | process, seam, file format | v1 | 0.3 program | 2026-12-01 |  |
+| [0739](0739-the-interface-file.md) | The interface file | process, seam, file format | v1 | 0.3 program | 2026-12-01 | 0757 |
 | [0740](0740-the-kernel-line.md) | The kernel line | process | v1 | 0.3 program | 2026-12-01 |  |
 | [0741](0741-command-line-words.md) | Command-line words: a word for every boss tool, and which ask | product, seam, security rule | v1 | 0.3 program, part three | 2026-12-01 |  |
 | [0742](0742-thread-classes.md) | Thread classes: what a thread reads, holds and reaches | product, security, file format | v1 | 0.3 program, the kernel | 2026-12-01 | 0758 |
 | [0745](0745-human-md.md) | HUMAN.md: what he wants agents to know about him | product, file format | v1 | 0.3 program, part six | 2026-12-01 | 0746 |
 | [0748](0748-the-device-file.md) | The device file | product, seam, file format, security | v1 | 0.3 program, part seven | 2026-12-01 |  |
 | [0749](0749-journal-pointers.md) | Journal pointers: the session behind a line, and the time he made a thread wait | product, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
-| [0744](0744-quota-aware-admission.md) | Quota-aware admission and a start's priority | product, seam | v1 | 0.3 program, part five | 2026-12-01 || 0750 |
+| [0744](0744-quota-aware-admission.md) | Quota-aware admission and a start's priority | product, seam | v1 | 0.3 program, part five | 2026-12-01 || 0750, 0757 |
 | [0743](0743-frozen-threads.md) | Frozen threads: a thread that would sleep is frozen in its scope where swap allows | product, seam | v1 | 0.3 program, part five | 2026-12-01 |  |
 | [0754](0754-the-bets-file.md) | The bets file: the policies that stand on a bet about today's models, and when each is due again | benchmark, file format, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0752](0752-review-by-risk.md) | Review by risk: a tier on every reviewed change, nothing skipped before M2 | product, seam, benchmark | v1 | 0.3 program, part eight | 2026-12-01 |  |
@@ -761,3 +761,5 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0750](0750-budgets-in-a-tree.md) | Budgets in a tree: a day's, a project's and a thread's wall time | product, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0755](0755-thread-units.md) | Thread units: a thread start kept as a file | product, seam, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0760](0760-the-craft-pages.md) | The craft pages: a brief in Markdown, the week's three, your craft, what is new, and your calls | product, seam, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
+| [0756](0756-sketches.md) | Sketches: a quick, rough try of an idea, never merged | product, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
+| [0757](0757-presence-and-attention.md) | Presence and attention: the attention budget, closing time and the night shift | product, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |

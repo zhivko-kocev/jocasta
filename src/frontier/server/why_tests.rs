@@ -27,6 +27,8 @@ fn pending(blocked: bool, after: Vec<After>) -> Pending {
 			priority: Default::default(),
 			paths: Vec::new(),
 			mine: Vec::new(),
+			when: None,
+			kind: None,
 		},
 		after,
 		queued_at_ms: 0,

@@ -23,6 +23,7 @@ use crate::frontier::server::egress_list::{Allowlist, EgressLine, host_uses, rea
 use crate::frontier::server::journal::JOURNAL_FILE;
 use crate::frontier::server::production::{WeeklyNumbers, production_lines, weekly_numbers};
 use crate::frontier::server::sessions::{Clock, SessionIndex};
+use crate::frontier::server::sketches::{sketch_fact, sketch_week};
 use crate::frontier::server::spend::{Spender, spender_of};
 use crate::frontier::server::task_file::{TaskRecord, project_tasks, task_dir};
 use crate::frontier::server::weekly_craft::{Craft, Picks, THREE, candidates, craft, three_rows};
@@ -133,6 +134,8 @@ pub struct WeeklyInput {
 	pub three: Vec<ListRow>,
 	/// His part of the week (0760).
 	pub craft: Craft,
+	/// The week's sketches (0756): made, graduated, their cost.
+	pub sketches: (usize, usize, f64),
 }
 
 /// The brief, its flows laid out (it has none).
@@ -153,6 +156,7 @@ pub fn build(input: &WeeklyInput) -> Brief {
 	let mut journal: Vec<Fact> =
 		input.numbers.rows().into_iter().map(|(label, value)| Fact { label, value, url: None }).collect();
 	let hosts = format!("{} ({} new)", input.hosts.contacted, input.hosts.new);
+	journal.push(Fact { label: "Sketches".to_owned(), value: sketch_fact(input.sketches), url: None });
 	journal.push(Fact { label: "Hosts contacted".to_owned(), value: hosts, url: None });
 	if let Some(friction) = &input.friction {
 		let share = |label: &str, (percent, of): (f64, u64), what: &str| Fact {
@@ -418,6 +422,7 @@ pub(crate) async fn refresh(c: &Arc<ServiceContext>, monday: &str) -> Result<()>
 		spend_by_role,
 		three: three_rows(&candidates(&all_records, from, to), &Picks::load(&iso_week)),
 		craft: craft(journal.lines(), from, to),
+		sketches: sketch_week(all_records.iter().flat_map(|(_, _, records)| records), from, to),
 	};
 	let mut brief = build(&input);
 	lay_out(&mut brief).map_err(Error::other)?;

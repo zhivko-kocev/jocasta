@@ -79,6 +79,8 @@ fn pending(blocked: bool, after: Vec<After>) -> Pending {
 			priority: Default::default(),
 			paths: Vec::new(),
 			mine: Vec::new(),
+			when: None,
+			kind: None,
 		},
 		after,
 		queued_at_ms: 0,
@@ -467,6 +469,69 @@ async fn a_spent_day_budget_holds_every_start_asks_once_to_raise_it_and_a_raise_
 	.await;
 }
 
+// ---- closing time and the night shift (0757) ----
+
+#[test]
+fn closing_time_holds_every_start_but_the_night_shift_which_waits_for_away_then_for_quota() {
+	use crate::frontier::server::pending::{Moment, When};
+	let hold_of = |heavy, when, quota, closing, seen| Moment { quota, closing, seen }.hold(heavy, when);
+	use crate::shared::platform::Presence;
+	let quota = Some(Hold::Quota { percent: 85 });
+	let away = Some(When::Away);
+	let no_platform = Hold::NightShift { presence: false };
+	let not_away = Hold::NightShift { presence: true };
+	assert_eq!(hold_of(false, None, None, true, None), Some(Hold::Closing));
+	assert_eq!(hold_of(false, away, None, true, Some(Some(Presence::Away))), None, "away after closing time: it goes");
+	assert_eq!(hold_of(false, away, None, false, None), Some(no_platform.clone()));
+	assert_eq!(hold_of(false, away, None, false, Some(None)), Some(not_away.clone()), "unknown is never away");
+	assert_eq!(hold_of(false, away, None, false, Some(Some(Presence::Here))), Some(not_away.clone()));
+	assert_eq!(hold_of(false, away, None, false, Some(Some(Presence::Focus))), Some(not_away.clone()));
+	assert_eq!(hold_of(false, away, None, false, Some(Some(Presence::Away))), None);
+	assert_eq!(
+		hold_of(false, away, quota.clone(), false, Some(Some(Presence::Away))),
+		quota.clone(),
+		"a light one waits for quota too"
+	);
+	assert_eq!(hold_of(false, None, quota.clone(), false, None), None);
+	assert_eq!(hold_of(true, None, quota.clone(), false, None), quota);
+	assert_eq!(Hold::Closing.line("Late"), "Late waits: closing time");
+	assert_eq!(no_platform.why(), "waits: night shift needs a platform that reports presence");
+	assert_eq!(not_away.why(), "waits: night shift, until you're away");
+	assert_eq!((Hold::Closing.reason(), not_away.reason()), ("closing", "night"));
+}
+
+#[test]
+fn closing_time_runs_from_its_minute_to_midnight() {
+	use chrono::{Local, TimeZone};
+
+	use crate::frontier::server::pending::after_closing;
+	let at = |hour, minute| Local.with_ymd_and_hms(2026, 12, 1, hour, minute, 0).unwrap().timestamp_millis();
+	assert!(!after_closing(at(18, 29), Some((18, 30))));
+	assert!(after_closing(at(18, 30), Some((18, 30))));
+	assert!(after_closing(at(23, 59), Some((18, 30))));
+	assert!(!after_closing(at(0, 5), Some((18, 30))), "a new day");
+	assert!(!after_closing(at(23, 59), None));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn past_closing_time_a_start_waits_and_says_why() {
+	let j = temp_jocasta();
+	demo_project(j.root(), "demo").await;
+	fs::write(config_dir().join("jocasta.yaml"), "day:\n  closingTime: \"00:00\"\n").unwrap();
+	with_server(wait_options(), |server| async move {
+		let late = json!({ "project": "demo", "title": "Late", "brief": "Do more." });
+		assert_eq!(call(&server, "thread_start", &late).await.text, "Queued: Late waits: closing time.");
+		let ctx = server.service.context().clone();
+		ctx.pending.tick().await;
+		assert!(server.herdr.of("createWorktree").is_empty());
+		assert_eq!(ctx.pending.rows(), ["Late waits: closing time"]);
+		assert_eq!(journal_line("queued")["reason"], "closing");
+		let why = server.service.cli_call("thread why", json!({ "thread": "Late" }).as_object().unwrap()).await;
+		assert!(why.text.starts_with("demo/Late: queued\nwaits: closing time\nTo move it: "), "{}", why.text);
+	})
+	.await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_spent_project_budget_holds_only_that_projects_starts() {
 	let j = temp_jocasta();
@@ -487,6 +552,32 @@ async fn a_spent_project_budget_holds_only_that_projects_starts() {
 		server.herdr.state().omp_up_on_create = Some(AgentState::Idle);
 		ctx.pending.tick().await;
 		until(|| ctx.threads.find("Fix").is_ok()).await;
+	})
+	.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_night_shift_start_waits_in_the_queue_and_without_a_platform_says_it_needs_one_and_today_counts_it() {
+	let j = temp_jocasta();
+	let project = demo_project(j.root(), "demo").await;
+	with_server(wait_options(), |server| async move {
+		let night = json!({ "project": "demo", "title": "Overnight", "brief": "Do more.", "when": "away" });
+		let line = "Overnight waits: night shift needs a platform that reports presence";
+		assert_eq!(call(&server, "thread_start", &night).await.text, format!("Queued: {line}."));
+		let ctx = server.service.context().clone();
+		ctx.pending.tick().await;
+		assert!(server.herdr.of("createWorktree").is_empty());
+		assert_eq!(ctx.pending.rows(), ["tonight: 1", line]);
+		assert_eq!(journal_line("queued")["reason"], "night");
+		assert_eq!(read_json(&pending_file(&project))[0]["args"]["when"], "away");
+		let bad = json!({ "project": "demo", "title": "Odd", "brief": "Odd.", "when": "tonight" });
+		assert!(
+			call(&server, "thread_start", &bad).await.text.ends_with("when is away (the night shift), or left out.")
+		);
+		let word = json!({ "project": "demo", "brief": "Tidy the docs.", "when": "away" });
+		let queued = crate::frontier::server::helpers::cli(&server, "thread new", &word).await;
+		assert!(queued.text.starts_with("Queued: Tidy the docs waits: night shift"), "{}", queued.text);
+		assert_eq!(ctx.pending.rows()[0], "tonight: 2");
 	})
 	.await;
 }

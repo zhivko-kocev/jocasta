@@ -29,6 +29,7 @@ use crate::frontier::server::human_file;
 use crate::frontier::server::journal::{About, WaitedFor};
 use crate::frontier::server::mise::{Found, Mise, mise_env, mise_task_among, skipped_said, trust_copies};
 use crate::frontier::server::mutants;
+use crate::frontier::server::pending::ThreadKind;
 use crate::frontier::server::report::{ReportedTest, report_line};
 use crate::frontier::server::review_notes::{NoteCounts, ReviewNotes, head_of, review_file};
 use crate::frontier::server::review_prompt::{ReviewContext, review_prompt};
@@ -397,15 +398,18 @@ impl ReviewFlow {
 	/// its `verify` skill, then omp's reviewer with the approved plan, the project's rules and lessons (0453, 0459,
 	/// 0460), handing its findings in with `review_note` and ending on its test command; the task is announced once, when its review
 	/// is ready (UX-21). Without a trunk or a branch the review is skipped (and its commit counts as reviewed): the
-	/// task is announced done and the handoff follows at once (0400).
+	/// task is announced done and the handoff follows at once (0400). A sketch has no review (0756): the same.
 	pub async fn task_ended(&self, thread: &ThreadRef, commits: &str, last: Option<&str>) -> Result<()> {
 		let c = self.link.ctx();
 		let t = thread.get();
 		let (trunk, head) = tokio::try_join!(c.places.trunk(&t.project), git_out(&t.path, &["rev-parse", "HEAD"]))?;
 		let trunk = trunk.filter(|trunk| !trunk.is_empty());
-		let (Some(trunk), false) = (&trunk, t.branch.is_empty()) else {
-			let why = if trunk.is_none() { "the project has no trunk branch" } else { "the thread has no branch" };
-			c.warn(Error::other(format!("no review for {}: {why}", t.title)));
+		let sketch = t.task.as_ref().is_some_and(|task| task.kind == Some(ThreadKind::Sketch));
+		let (Some(trunk), false, false) = (&trunk, t.branch.is_empty(), sketch) else {
+			if !sketch {
+				let why = if trunk.is_none() { "the project has no trunk branch" } else { "the thread has no branch" };
+				c.warn(Error::other(format!("no review for {}: {why}", t.title)));
+			}
 			c.reviewed.mark(&t.path, head.as_deref())?;
 			self.announce_done(thread, commits).await;
 			return self.handoff(thread).await;

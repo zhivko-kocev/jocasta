@@ -188,7 +188,7 @@ Questions that need your permission appear in front of whatever you're doing, dr
 | `jocasta setup --yes` | Apply them without asking (for install scripts); the list is still printed |
 | `jocasta setup --refresh <file>` | Put `jocasta.json` or `mcp.json` back to the shipped version, keeping a backup |
 | `jocasta project list \| add <path> \| remove <name or id>` | Manage projects |
-| `jocasta thread new <project> "<brief>" [--done-when "<cmd>"] [--heavy] [--whenever] [--path <glob>] [--mine <name>]` | Start a thread from the command line (`--whenever` lets your other waiting starts go first; a heavy start waits while every account's 5-hour window is at 85% or more); `--path` keeps its changes inside the globs, `--mine` names a part you write yourself (it builds around it and waits for you) |
+| `jocasta thread new <project> "<brief>" [--done-when "<cmd>"] [--heavy] [--whenever] [--when away] [--path <glob>] [--mine <name>]` | Start a thread from the command line (`--when away` keeps it for the night shift, while your platform says you're away; `--whenever` lets your other waiting starts go first; a heavy start waits while every account's 5-hour window is at 85% or more); `--path` keeps its changes inside the globs, `--mine` names a part you write yourself (it builds around it and waits for you) |
 | `jocasta thread new <project> --from <unit> [--set <name>=<value>]...` | Start a thread from a unit you wrote: a start you reuse, kept as a YAML file with `{{name}}` places that `--set` fills; `jocasta thread units <project>` lists them |
 | `jocasta thread list \| status \| send \| stop \| finish` | Inspect and steer threads (`send`, `stop` and `finish` ask for your permission) |
 | `jocasta worktree leftover \| remove <path>` | List or remove leftover worktrees |
@@ -198,6 +198,7 @@ Questions that need your permission appear in front of whatever you're doing, dr
 | `jocasta today`, `jocasta ps`, `jocasta top` | Print today, list the threads, open the board *(0.3)* |
 | `jocasta why <thread>` | Say why a thread waits and what moves it *(0.3)* |
 | `jocasta log [-f] [--thread <id>] [--kind <kind>]` | Print the journal, one line per event, even with Jocasta closed *(0.3)* |
+| `jocasta try <project> "<what if>" [--n 1..3]`, `jocasta try graduate <sketch>` | Try an idea as a quick sketch (no plan, no review, $2 at most, never merged; asks for your permission), and turn a good one into a real thread *(0.3)* |
 | `jocasta note`, `remind`, `inbox done`, `worklog`, `review big-picture`, `lesson` | Do what the boss's tools do, without asking the boss; each asks for your permission first *(0.3)* |
 | `jocasta diagnose` | Collect state and logs, and open a read-only omp to find what's wrong |
 | `jocasta status --json` | Print whether Jocasta runs, what needs you, today's spend and the open threads as one JSON line (for status bars) |

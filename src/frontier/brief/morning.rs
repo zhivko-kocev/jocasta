@@ -28,6 +28,10 @@ pub struct MorningInput<'a> {
 	pub capacity: &'a [QuotaCapacity],
 	/// The work graph's boxes and arrows: every open thread and every waiting start, thread → PR → CI (empty: none).
 	pub work: (Vec<FlowNode>, Vec<FlowEdge>),
+	/// Where he left the open threads at closing time (0757): `<project>/<title>` with its `## Tomorrow` line.
+	pub left_off: Vec<ListRow>,
+	/// What the night shift started since the last morning (0757), with each thread's state.
+	pub night_shift: Vec<ListRow>,
 }
 
 /// The brief's id for a local day.
@@ -46,6 +50,12 @@ pub fn build(input: &MorningInput<'_>) -> Brief {
 		work(&input.work),
 		list("Red pipelines", rows_of(&pipelines, input.now), "No pipeline is red."),
 	];
+	// After NEEDS YOU, where he left off at closing time, then the night shift (0757), each only when it has rows.
+	for (heading, rows) in [("Night shift", &input.night_shift), ("Where you left off", &input.left_off)] {
+		if !rows.is_empty() {
+			sections.insert(2, list(heading, rows.clone(), ""));
+		}
+	}
 	let view = HumanView::for_his_eyes();
 	for (heading, section, nothing) in [
 		("Mail", today.mail.as_ref(), "No unread mail."),

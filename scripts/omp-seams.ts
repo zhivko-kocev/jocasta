@@ -1,6 +1,6 @@
 // `mise run omp-seams` (0693): does the omp on PATH still know every setting Jocasta writes? Reads the keys of the
 // shipped omp files (the snapshot `config/omp/config.yml`, `boss.yml`, `guard.yml`, `headless.yml`, `heavy.yml`,
-// `review.yml`) and of the project overlay (`omp-seams-overlay-keys.txt`, kept equal to `overlay_text`'s keys by
+// `review.yml`, `sketch.yml`) and of the project overlay (`omp-seams-overlay-keys.txt`, kept equal to `overlay_text`'s keys by
 // overlay.rs's tests), and looks each up in `omp config list --json`. A key under a map setting (`modelRoles.<role>`,
 // `retry.fallbackChains.<role>`) is checked at the map's level. omp runs with a scratch agent folder, so nothing of
 // the user's is read or written. Prints the omp version and the count; exits 1 naming every key omp doesn't know, or
@@ -19,6 +19,7 @@ const FILES = [
 	"config/headless.yml",
 	"config/heavy.yml",
 	"config/review.yml",
+	"config/sketch.yml",
 ];
 const OVERLAY_KEYS = "scripts/omp-seams-overlay-keys.txt";
 

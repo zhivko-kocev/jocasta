@@ -33,6 +33,9 @@ static ORG_URL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^https://[^\s"%
 static MAIL_ADDRESS: LazyLock<Regex> =
 	LazyLock::new(|| Regex::new(r"^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$").expect("a valid pattern"));
 static FEED_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new("^[a-z]+$").expect("a valid pattern"));
+/// `day.closingTime` (0757): `HH:MM`, hours 0–23.
+static CLOSING_TIME: LazyLock<Regex> =
+	LazyLock::new(|| Regex::new(r"^\s*([01]?[0-9]|2[0-3]):([0-5][0-9])\s*$").expect("a valid pattern"));
 
 /// What a bad value at a key means: the reason, and what Jocasta does instead (0584). `map` marks a mapping key.
 struct KeyRule {
@@ -65,6 +68,9 @@ const QUOTA_DEFAULT: &str = "using the default quota hold, 85%";
 const THREADS_DEFAULT: &str = "using the default cost cap and running limit";
 const WEEKLY_OFF: &str = "no project gets the weekly review";
 const REVIEW_DEFAULT: &str = "every change gets its reviewer turn";
+const SKETCH_DEFAULT: &str = "using the sketch defaults, $2 a sketch, kept 7 days";
+const PULLS_DEFAULT: &str = "using the default attention budget, 6 pulls an hour";
+const CLOSING_OFF: &str = "no closing time";
 
 fn rule(reason: &str, instead: &'static str, map: bool) -> KeyRule {
 	KeyRule { reason: reason.to_owned(), instead, map }
@@ -184,6 +190,28 @@ fn rule_of(key: &str) -> Option<KeyRule> {
 		"weekly.projects" => rule("weekly.projects must be a list of project names", WEEKLY_OFF, false),
 		"review" => rule("review must be a mapping", REVIEW_DEFAULT, true),
 		"review.skipLowRisk" => rule("review.skipLowRisk must be true or false", REVIEW_DEFAULT, false),
+		_ => return day_rule_of(key),
+	})
+}
+
+/// The keys of the day's own flow (sketches, the attention budget, closing time).
+fn day_rule_of(key: &str) -> Option<KeyRule> {
+	Some(match key {
+		"sketch" => rule("sketch must be a mapping", SKETCH_DEFAULT, true),
+		"sketch.maxCostUsd" => {
+			rule("sketch.maxCostUsd must be a number of dollars above 0", "a sketch's cap is $2", false)
+		}
+		"sketch.keepDays" => {
+			rule("sketch.keepDays must be a number of days, 1 or more", "a sketch is kept 7 days", false)
+		}
+		"attention" => rule("attention must be a mapping", PULLS_DEFAULT, true),
+		"attention.maxPullsPerHour" => rule(
+			"attention.maxPullsPerHour must be a whole number of pulls, 0 or more (0 = no budget)",
+			PULLS_DEFAULT,
+			false,
+		),
+		"day" => rule("day must be a mapping", CLOSING_OFF, true),
+		"day.closingTime" => rule("day.closingTime must be like \"18:30\"", CLOSING_OFF, false),
 		_ => return None,
 	})
 }
@@ -327,6 +355,9 @@ fn validate(settings: &Map<String, Value>) -> Vec<Fault> {
 			"budget" => check_budget(value, &mut faults),
 			"weekly" => check_weekly(value, &mut faults),
 			"review" => check_review(value, &mut faults),
+			"sketch" => check_sketch(value, &mut faults),
+			"attention" => check_attention(value, &mut faults),
+			"day" => check_day(value, &mut faults),
 			_ => faults.push(fault(&[], name, true)),
 		}
 	}
@@ -359,6 +390,49 @@ fn check_review(value: &Value, faults: &mut Vec<Fault>) {
 			"skipLowRisk" if !value.is_boolean() => faults.push(fault(&["review"], name, false)),
 			"skipLowRisk" => {}
 			_ => faults.push(fault(&["review"], name, true)),
+		}
+	}
+}
+
+/// `sketch.*` (0756): a sketch's cost cap and how many days it is kept.
+fn check_sketch(value: &Value, faults: &mut Vec<Fault>) {
+	let Some(map) = value.as_object() else { return faults.push(fault(&[], "sketch", false)) };
+	for (name, value) in map {
+		match name.as_str() {
+			"maxCostUsd" if !value.as_f64().is_some_and(|dollars| dollars > 0.0) => {
+				faults.push(fault(&["sketch"], name, false));
+			}
+			"keepDays" if !value.as_f64().is_some_and(|days| days >= 1.0) => {
+				faults.push(fault(&["sketch"], name, false))
+			}
+			"maxCostUsd" | "keepDays" => {}
+			_ => faults.push(fault(&["sketch"], name, true)),
+		}
+	}
+}
+
+/// `attention.maxPullsPerHour` (0757).
+fn check_attention(value: &Value, faults: &mut Vec<Fault>) {
+	let Some(map) = value.as_object() else { return faults.push(fault(&[], "attention", false)) };
+	for (name, value) in map {
+		match name.as_str() {
+			"maxPullsPerHour" if value.as_u64().is_none() => faults.push(fault(&["attention"], name, false)),
+			"maxPullsPerHour" => {}
+			_ => faults.push(fault(&["attention"], name, true)),
+		}
+	}
+}
+
+/// `day.closingTime` (0757).
+fn check_day(value: &Value, faults: &mut Vec<Fault>) {
+	let Some(map) = value.as_object() else { return faults.push(fault(&[], "day", false)) };
+	for (name, value) in map {
+		match name.as_str() {
+			"closingTime" if !value.as_str().is_some_and(|text| CLOSING_TIME.is_match(text)) => {
+				faults.push(fault(&["day"], name, false));
+			}
+			"closingTime" => {}
+			_ => faults.push(fault(&["day"], name, true)),
 		}
 	}
 }
@@ -815,6 +889,51 @@ pub fn read_project_budgets_usd() -> Vec<(String, f64)> {
 		return Vec::new();
 	};
 	projects.iter().filter_map(|(name, dollars)| Some((name.clone(), dollars.as_f64()?))).collect()
+}
+
+/// `sketch.maxCostUsd` (0756): a sketch's cost cap in dollars; 2 when unset or bad.
+pub fn read_sketch_max_cost_usd() -> f64 {
+	const DEFAULT: f64 = 2.0;
+	let Ok(settings) = read_settings() else { return DEFAULT };
+	if check_settings(&settings, "sketch.maxCostUsd").is_err() {
+		return DEFAULT;
+	}
+	settings.get("sketch").and_then(|sketch| sketch.get("maxCostUsd")).and_then(Value::as_f64).unwrap_or(DEFAULT)
+}
+
+/// `sketch.keepDays` (0756): how many days a sketch's worktree and branch are kept; 7 when unset or bad.
+pub fn read_sketch_keep_days() -> f64 {
+	const DEFAULT: f64 = 7.0;
+	let Ok(settings) = read_settings() else { return DEFAULT };
+	if check_settings(&settings, "sketch.keepDays").is_err() {
+		return DEFAULT;
+	}
+	settings.get("sketch").and_then(|sketch| sketch.get("keepDays")).and_then(Value::as_f64).unwrap_or(DEFAULT)
+}
+
+/// `attention.maxPullsPerHour` (0757): how many notifications that ask something of him an hour holds; 6 when unset
+/// or bad, 0 = no budget.
+pub fn read_max_pulls_per_hour() -> u64 {
+	const DEFAULT: u64 = 6;
+	let Ok(settings) = read_settings() else { return DEFAULT };
+	if check_settings(&settings, "attention.maxPullsPerHour").is_err() {
+		return DEFAULT;
+	}
+	settings
+		.get("attention")
+		.and_then(|attention| attention.get("maxPullsPerHour"))
+		.and_then(Value::as_u64)
+		.unwrap_or(DEFAULT)
+}
+
+/// `day.closingTime` (0757): the hour and minute from which, to midnight, the queue starts nothing; none when unset or
+/// bad.
+pub fn read_closing_time() -> Option<(u32, u32)> {
+	let settings = read_settings().ok()?;
+	check_settings(&settings, "day.closingTime").ok()?;
+	let text = settings.get("day")?.get("closingTime")?.as_str()?;
+	let found = CLOSING_TIME.captures(text)?;
+	Some((found[1].parse().ok()?, found[2].parse().ok()?))
 }
 
 /// `weekly.projects` (0695): the project names the weekly big-picture review runs for; none when unset or bad.
@@ -1371,5 +1490,29 @@ mod tests {
 		write_settings(&env, "budget:\n  dayUsd: 10\n  weekUsd: 50\n");
 		assert_eq!(settings_problems(), ["jocasta.yaml:3: unknown key weekUsd in budget; ignored"]);
 		assert_eq!(read_day_budget_usd(), Some(10.0));
+	}
+
+	#[test]
+	fn a_sketch_costs_at_most_2_dollars_and_is_kept_7_days_unless_set_0756() {
+		let env = temp_jocasta();
+		assert_eq!((read_sketch_max_cost_usd(), read_sketch_keep_days()), (2.0, 7.0));
+		write_settings(&env, "sketch:\n  maxCostUsd: 0.5\n  keepDays: 3\n");
+		assert_eq!(settings_problems(), Vec::<String>::new());
+		assert_eq!((read_sketch_max_cost_usd(), read_sketch_keep_days()), (0.5, 3.0));
+		write_settings(&env, "sketch:\n  maxCostUsd: 0\n  keepDays: 0.5\n  color: red\n");
+		assert_eq!(settings_problems().len(), 3);
+		assert_eq!((read_sketch_max_cost_usd(), read_sketch_keep_days()), (2.0, 7.0));
+	}
+
+	#[test]
+	fn the_attention_budget_is_6_pulls_an_hour_and_closing_time_is_off_unless_set_0757() {
+		let env = temp_jocasta();
+		assert_eq!((read_max_pulls_per_hour(), read_closing_time()), (6, None));
+		write_settings(&env, "attention:\n  maxPullsPerHour: 0\nday:\n  closingTime: \"18:30\"\n");
+		assert_eq!(settings_problems(), Vec::<String>::new());
+		assert_eq!((read_max_pulls_per_hour(), read_closing_time()), (0, Some((18, 30))));
+		write_settings(&env, "attention:\n  maxPullsPerHour: many\nday:\n  closingTime: \"6pm\"\n");
+		assert_eq!(settings_problems().len(), 2);
+		assert_eq!((read_max_pulls_per_hour(), read_closing_time()), (6, None));
 	}
 }

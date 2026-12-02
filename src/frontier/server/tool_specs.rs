@@ -263,6 +263,27 @@ fn boss_history_search() -> ToolSpec {
 	)
 }
 
+/// The boss's `sketch_start` (0756).
+fn sketch_start() -> ToolSpec {
+	tool(
+		"sketch_start",
+		format!(
+			"Start a sketch: a quick, rough try of an idea, never merged.\nA thread of kind sketch on branch sketch/<slug>, with no plan mode and no review, on his smol role, capped at sketch.maxCostUsd ($2 by default); it is fenced and counted by the running limit as threads are. With n of 2 or 3, that many sketches try the same idea, each its own way. Finish refuses a sketch; he graduates a good one into a thread with jocasta try graduate. A sketch's worktree and branch are removed after sketch.keepDays. In a project other than the one of the last pane he focused: {ASKS_HIM}"
+		),
+		schema(
+			vec![
+				("project", project()),
+				("what_if", string("The idea to try, in his words: what if …")),
+				(
+					"n",
+					json!({ "type": "integer", "minimum": 1, "maximum": 3, "description": "How many sketches try it, 1 to 3; 1 when left out" }),
+				),
+			],
+			&["project", "what_if"],
+		),
+	)
+}
+
 fn boss_thread_tools() -> Vec<ToolSpec> {
 	vec![
 		tool(
@@ -349,10 +370,19 @@ fn boss_thread_tools() -> Vec<ToolSpec> {
 							"description": "With from: the value of each {{place}} in the unit, by its name; every place needs one",
 						}),
 					),
+					(
+						"when",
+						json!({
+							"type": "string",
+							"enum": ["away"],
+							"description": "away: a night-shift start, made only while his platform says he is away and the quota is under its hold; it waits in the queue until then. Leave it out to start when there is room",
+						}),
+					),
 				],
 				&["project"],
 			),
 		),
+		sketch_start(),
 		tool(
 			"thread_status",
 			"Threads' states and each one's last answer; one thread when named.\nEach with the open threads of the same project that touch the same files.",
@@ -490,9 +520,10 @@ pub fn tools_for(role: Role, layer: bool) -> Vec<ToolSpec> {
 /// Tools that can outlast a bash call's default 5 minutes (a `check` runs up to 30, a finish runs hooks, a start builds a
 /// worktree, a lesson waits for his Allow, a review's step or a finding's proof runs like a check). omp runs a mounted
 /// tool inside its `bash` tool, whose own deadline then applies, so each says how to call it.
-const LONG_RUNNING: [&str; 9] = [
+const LONG_RUNNING: [&str; 10] = [
 	"check",
 	"thread_start",
+	"sketch_start",
 	"thread_finish",
 	"worktree_remove",
 	"lesson",

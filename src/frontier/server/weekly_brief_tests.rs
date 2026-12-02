@@ -31,6 +31,7 @@ fn input() -> WeeklyInput {
 		spend_by_role: RoleSpend::default(),
 		three: Vec::new(),
 		craft: crate::frontier::server::weekly_craft::Craft::default(),
+		sketches: (0, 0, 0.0),
 	}
 }
 

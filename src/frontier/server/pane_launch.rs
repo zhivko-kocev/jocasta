@@ -19,6 +19,7 @@ use crate::frontier::server::fences::{Spot, outside_by_kind};
 use crate::frontier::server::inventory::Scope;
 use crate::frontier::server::mise::{Mise, mise_env, trust_copies};
 use crate::frontier::server::overlay::ensure_overlay;
+use crate::frontier::server::pending::ThreadKind;
 use crate::frontier::server::service::ServiceOptions;
 use crate::frontier::server::surface::{ASLEEP, AgentState, Env, PaneInfo, RespawnOptions};
 use crate::frontier::server::task_file::{TaskRecord, launch_prompt};
@@ -41,7 +42,7 @@ use crate::shared::process::on_path;
 use crate::shared::projects::Project;
 use crate::shared::prompt::without_leading_comment;
 use crate::shared::push_hook::push_hook_env;
-use crate::shared::settings::read_max_cost_usd;
+use crate::shared::settings::{read_max_cost_usd, read_sketch_max_cost_usd};
 
 #[cfg(test)]
 #[path = "pane_launch_tests.rs"]
@@ -100,10 +101,13 @@ fn process_env() -> HashMap<String, String> {
 }
 
 /// A thread's cost cap in dollars (0686): the task's own `budget`, else `threads.maxCostUsd` (twice that for a heavy
-/// thread); `None` for no cap (the setting is 0).
+/// thread, `sketch.maxCostUsd` for a sketch, 0756); `None` for no cap (the setting is 0).
 pub fn thread_budget(task: &TaskRecord) -> Option<f64> {
 	if let Some(budget) = task.budget.filter(|budget| *budget > 0.0) {
 		return Some(budget);
+	}
+	if task.kind == Some(ThreadKind::Sketch) {
+		return Some(read_sketch_max_cost_usd());
 	}
 	let setting = read_max_cost_usd();
 	if setting <= 0.0 {
@@ -112,10 +116,11 @@ pub fn thread_budget(task: &TaskRecord) -> Option<f64> {
 	Some(if task.heavy == Some(true) { setting * 2.0 } else { setting })
 }
 
-/// What a thread's omp loads after the project's overlay (0590, 0686, 0680): `config/heavy.yml` for a heavy thread, which
-/// makes its `default` role his `slow` one, `config/review.yml` for a pull-request review (plan mode off at startup) and
-/// `--max-cost <budget>` for any thread with a cost cap. Its first launch and every relaunch take it from here; none for
-/// the boss and project panes (no task).
+/// What a thread's omp loads after the project's overlay (0590, 0686, 0680, 0756): `config/heavy.yml` for a heavy thread,
+/// which makes its `default` role his `slow` one, `config/review.yml` for a pull-request review (plan mode off at
+/// startup), `config/sketch.yml` for a sketch (plan mode off, his `smol` role) and `--max-cost <budget>` for any thread
+/// with a cost cap. Its first launch and every relaunch take it from here; none for the boss and project panes (no
+/// task).
 pub fn after_overlay(task: Option<&TaskRecord>) -> Vec<String> {
 	let Some(task) = task else { return Vec::new() };
 	let mut argv = Vec::new();
@@ -124,6 +129,9 @@ pub fn after_overlay(task: Option<&TaskRecord>) -> Vec<String> {
 	}
 	if task.pr.is_some() {
 		argv.extend(["--config".to_owned(), shipped("review.yml")]);
+	}
+	if task.kind == Some(ThreadKind::Sketch) {
+		argv.extend(["--config".to_owned(), shipped("sketch.yml")]);
 	}
 	if let Some(budget) = thread_budget(task) {
 		argv.extend(["--max-cost".to_owned(), js_number_text(budget)]);

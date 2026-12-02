@@ -24,6 +24,7 @@ use crate::frontier::server::contract::{self, part_ready_said};
 use crate::frontier::server::history::{HISTORY_SEARCH, HistoryEntry, add_history, history_answer, search_history};
 use crate::frontier::server::journal::WaitedFor;
 use crate::frontier::server::lessons::ensure_lessons_skill;
+use crate::frontier::server::pending::ThreadKind;
 use crate::frontier::server::report::{REPORT_RESULT, ReportedDecision, ThreadReport, parse_report};
 use crate::frontier::server::review_notes::{
 	MAX_OPINIONS, REVIEW_NOTE, ReviewNotes, SETTLED, checked_card, head_of, review_file, settled,
@@ -34,7 +35,7 @@ use crate::frontier::server::thread::{ThreadRef, subject};
 use crate::frontier::server::thread_brief;
 use crate::frontier::server::thread_lifecycle::Awaiting;
 use crate::frontier::server::thread_start::{
-	StartOptions, after_of, budget_of, done_when_of, heavy_of, mine_of, paths_of, priority_of,
+	StartOptions, after_of, budget_of, done_when_of, heavy_of, mine_of, paths_of, priority_of, when_of,
 };
 use crate::frontier::server::turns;
 use crate::frontier::server::why::thread_why;
@@ -83,6 +84,7 @@ pub const TOOLS: &[Tool] = &[
 	Tool { name: HISTORY_SEARCH, boss: false },
 	Tool { name: "projects", boss: true },
 	Tool { name: "thread_start", boss: true },
+	Tool { name: "sketch_start", boss: true },
 	Tool { name: "thread_status", boss: true },
 	Tool { name: "thread_send", boss: true },
 	Tool { name: "thread_finish", boss: true },
@@ -290,6 +292,7 @@ impl Tools {
 			HISTORY_SEARCH => self.history_tool(&call),
 			"projects" => c.status.projects_text().await,
 			"thread_start" => self.start_tool(args, Door::Boss).await,
+			"sketch_start" => self.sketch_tool(args, Door::Boss).await,
 			"thread_status" => c.status.thread_status(args.optional("thread").as_deref(), None).await,
 			"thread_send" => {
 				let thread = c.threads.find(&args.text("thread")?)?;
@@ -416,8 +419,19 @@ impl Tools {
 		let priority = priority_of(args.values.get("priority"), door)?;
 		let paths = paths_of(args.values.get("paths"), door)?;
 		let mine = mine_of(args.values.get("mine"), door)?;
-		let options =
-			StartOptions { door, done_when, heavy, budget, after, priority, paths, mine, ..StartOptions::new(door) };
+		let when = when_of(args.values.get("when"), door)?;
+		let options = StartOptions {
+			door,
+			done_when,
+			heavy,
+			budget,
+			after,
+			priority,
+			paths,
+			mine,
+			when,
+			..StartOptions::new(door)
+		};
 		let started = Box::pin(self.c.starts.start_with(&project, &title, &brief, options)).await?;
 		Ok(started.text)
 	}
@@ -675,6 +689,9 @@ impl Tools {
 			"diagnose tab" => self.diagnose_tab(&args).await,
 			"thread new" => self.start_tool(&args, Door::Cli).await,
 			"thread units" => self.units_text(&args),
+			// `jocasta try` (0756): his Allow first, as a sketch has no plan to wait at; `try graduate` starts a thread.
+			"sketch start" => self.sketch_word(&args).await,
+			"sketch graduate" => self.graduate_word(&args).await,
 			"thread list" => {
 				let project = args.optional("project").map(|name| c.places.find(&name)).transpose()?;
 				c.status.thread_status(None, project.as_ref()).await
@@ -994,7 +1011,12 @@ impl Tools {
 				checked.todo.join(", ")
 			));
 		}
-		Ok(format!("Report stored for {title}; its review reads it."))
+		let sketch = thread.with(|t| t.task.as_ref().is_some_and(|task| task.kind == Some(ThreadKind::Sketch)));
+		Ok(if sketch {
+			format!("Report stored for {title}; a sketch has no review, so he reads it on its page.")
+		} else {
+			format!("Report stored for {title}; its review reads it.")
+		})
 	}
 
 	/// A report's decisions into the project's history (0539, 0603); a failure is logged.

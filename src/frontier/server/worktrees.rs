@@ -46,11 +46,11 @@ pub struct ThreadPlace {
 	pub path: PathBuf,
 }
 
-/// A new thread's branch and worktree folder (0414, 0445, 0455): `feature/<slug>` in `<parent>/<project folder>.wt/<slug>`;
-/// when either is taken, the first `-2`, `-3`… free for both, so the branch matches its folder and a new thread never
-/// picks up an old thread's branch. A title with no slug (another script, 0581) takes `thread-<YYYYMMDD>-<n>`, the first
-/// `n` free.
-pub fn thread_place(main_path: &Path, slug: &str) -> Result<ThreadPlace> {
+/// A new thread's branch and worktree folder (0414, 0445, 0455): `<prefix>/<slug>` in `<parent>/<project folder>.wt/<slug>`
+/// (`feature`, or `sketch` for a sketch, 0756); when either is taken, the first `-2`, `-3`… free for both, so the branch
+/// matches its folder and a new thread never picks up an old thread's branch. A title with no slug (another script,
+/// 0581) takes `thread-<YYYYMMDD>-<n>`, the first `n` free.
+pub fn thread_place(main_path: &Path, prefix: &str, slug: &str) -> Result<ThreadPlace> {
 	let folder = main_path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
 	let root = main_path.parent().unwrap_or(Path::new("")).join(format!("{folder}.wt"));
 	let today = now_ms();
@@ -62,7 +62,7 @@ pub fn thread_place(main_path: &Path, slug: &str) -> Result<ThreadPlace> {
 		} else {
 			format!("{slug}-{n}")
 		};
-		let place = ThreadPlace { branch: format!("feature/{name}"), path: root.join(&name) };
+		let place = ThreadPlace { branch: format!("{prefix}/{name}"), path: root.join(&name) };
 		let verify = ["rev-parse", "--verify", "-q", &format!("refs/heads/{}", place.branch)];
 		if !place.path.exists() && git(main_path, &verify)?.is_none_or(|found| found.is_empty()) {
 			return Ok(place);
@@ -332,6 +332,26 @@ pub async fn remove_checkout(main: &Path, path: &Path, wait_ms: Option<i64>) -> 
 		}
 		if now_ms() >= end {
 			return Some(if reason.is_empty() { "something still holds it".to_owned() } else { reason });
+		}
+		tokio::time::sleep(Duration::from_millis(REMOVE_RETRY_MS)).await;
+	}
+}
+
+/// Removes the linked worktree at `path` of the repo at `main` whatever it holds (`git worktree remove --force --force`):
+/// a sketch past `sketch.keepDays`, whose changes were only ever its own (0756). It tries again every half second for
+/// 20 s while the closed panes' processes let go. `None` once the folder and git's record are gone, else why not.
+pub async fn force_remove_checkout(main: &Path, path: &Path) -> Option<String> {
+	let end = now_ms() + REMOVE_WAIT_MS;
+	let target = path.to_string_lossy().into_owned();
+	loop {
+		let args = ["worktree", "remove", "--force", "--force", target.as_str()];
+		let said = match git_async(main, &args, WORKTREE_REMOVE_MS, GitOptions::default()).await {
+			Ok(run) if run.code == Some(0) || !path.exists() => return None,
+			Ok(run) => run.stderr.lines().next().unwrap_or_default().to_owned(),
+			Err(error) => error.to_string(),
+		};
+		if now_ms() >= end {
+			return Some(if said.is_empty() { "something still holds it".to_owned() } else { said });
 		}
 		tokio::time::sleep(Duration::from_millis(REMOVE_RETRY_MS)).await;
 	}

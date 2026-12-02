@@ -15,6 +15,7 @@ fn sample(word: &str) -> Vec<&'static str> {
 	match word {
 		"thread list" => vec!["thread", "list"],
 		"thread new" => vec!["thread", "new", "acme", "Retry the login"],
+		"sketch start" => vec!["try", "acme", "What if retries backed off?"],
 		"thread status" => vec!["thread", "status", "Retry"],
 		"thread send" => vec!["thread", "send", "Retry", "Go on."],
 		"thread stop" => vec!["thread", "stop", "Retry"],
@@ -92,6 +93,7 @@ fn the_reads_go_at_once_and_every_change_asks_his_allow() {
 		WordCall::Worklog { project: None, date: None },
 		WordCall::BigPicture { project: "acme".into() },
 		WordCall::Lesson(lesson),
+		WordCall::Try { project: "acme".into(), what_if: "What if?".into(), n: Some(2) },
 	];
 	assert!(reads.iter().all(|call| !call.request().asks));
 	assert!(changes.iter().all(|call| call.request().asks));
@@ -103,6 +105,27 @@ fn the_reads_go_at_once_and_every_change_asks_his_allow() {
 	let remind = changes[1].request();
 	assert_eq!(serde_json::Value::Object(remind.args), json!({ "text": "x", "at": "09:30" }), "no project key");
 	assert_eq!(serde_json::Value::Object(changes[2].request().args), json!({ "id": 3 }));
+}
+
+#[test]
+fn try_asks_and_takes_n_from_1_to_3_and_try_graduate_routes_to_its_own_command_0756() {
+	let routed = |argv: &[&str]| route(&argv.iter().map(|word| (*word).to_owned()).collect::<Vec<_>>());
+	let Ok(Route::Word(call)) = routed(&["try", "acme", "What if retries backed off?", "--n", "3"]) else {
+		panic!("try doesn't route")
+	};
+	let request = call.request();
+	assert_eq!((request.command.as_str(), request.asks), ("sketch start", true));
+	assert_eq!(
+		serde_json::Value::Object(request.args),
+		json!({ "project": "acme", "what_if": "What if retries backed off?", "n": 3 })
+	);
+	let Ok(Route::Word(call)) = routed(&["try", "graduate", "Backoff"]) else { panic!("try graduate doesn't route") };
+	let request = call.request();
+	assert_eq!((request.command.as_str(), request.asks), ("sketch graduate", false));
+	assert_eq!(serde_json::Value::Object(request.args), json!({ "thread": "Backoff" }));
+	for bad in [&["try", "acme"][..], &["try", "acme", "x", "--n", "4"], &["try", "acme", "x", "--n", "0"], &["try"]] {
+		assert_eq!(routed(bad).map(|_| ()).unwrap_err().exit_code(), 2, "{bad:?}");
+	}
 }
 
 #[test]

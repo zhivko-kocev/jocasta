@@ -2,7 +2,7 @@
 //! can do himself. `today`, `ps`, `why`, `note`, `remind`, `inbox done`, `worklog`, `review big-picture` and `lesson`
 //! go to the running service over its bridge pipe as `jocasta thread` does (`thread_cli::run_cli_command`, `EXIT`);
 //! the changes ask his Allow, since a pane could run them as him. `top` is `board`; `log` reads the journal itself and
-//! needs no service.
+//! needs no service. `try` and `try graduate` (0756) are the sketches' words.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
@@ -17,6 +17,7 @@ use crate::shared::thread_cli::{CliRequest, EXIT};
 pub const BOSS_TOOL_WORDS: &[(&str, &str)] = &[
 	("projects", "thread list"),
 	("thread_start", "thread new"),
+	("sketch_start", "sketch start"),
 	("thread_status", "thread status"),
 	("thread_send", "thread send"),
 	("thread_stop", "thread stop"),
@@ -41,13 +42,39 @@ pub const BOSS_ONLY: &[(&str, &str)] =
 pub enum WordCall {
 	Today,
 	Ps,
-	Why { thread: String },
-	Note { project: String, text: String },
-	Remind { text: String, at: String, project: Option<String> },
-	InboxDone { id: u64 },
-	Worklog { project: Option<String>, date: Option<String> },
-	BigPicture { project: String },
+	Why {
+		thread: String,
+	},
+	Note {
+		project: String,
+		text: String,
+	},
+	Remind {
+		text: String,
+		at: String,
+		project: Option<String>,
+	},
+	InboxDone {
+		id: u64,
+	},
+	Worklog {
+		project: Option<String>,
+		date: Option<String>,
+	},
+	BigPicture {
+		project: String,
+	},
 	Lesson(LessonWords),
+	/// `jocasta try <project> "<what if>" [--n 1..3]` (0756): asks his Allow, as a sketch has no plan to wait at.
+	Try {
+		project: String,
+		what_if: String,
+		n: Option<u8>,
+	},
+	/// `jocasta try graduate <sketch>` (0756): a thread from a sketch; it plans first, so nothing is asked.
+	Graduate {
+		sketch: String,
+	},
 }
 
 /// `jocasta lesson`'s arguments.
@@ -98,6 +125,14 @@ impl WordCall {
 				]),
 				true,
 			),
+			Self::Try { project, what_if, n } => {
+				let mut args = object(&[("project", Some(project)), ("what_if", Some(what_if))]);
+				if let Some(n) = n {
+					args.insert("n".to_owned(), json!(n));
+				}
+				("sketch start", args, true)
+			}
+			Self::Graduate { sketch } => ("sketch graduate", object(&[("thread", Some(sketch))]), false),
 		};
 		CliRequest { command: command.to_owned(), args, asks }
 	}

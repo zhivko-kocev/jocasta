@@ -12,13 +12,15 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use regex::Regex;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use crate::frontier::protocol::{ServerMessage, ToastLevel, ToastPriority, ToastReason};
+use crate::frontier::protocol::{ServerMessage, ThreadState, ToastLevel, ToastPriority, ToastReason};
+use crate::frontier::server::attention::{Attention, Held, is_pull};
 use crate::frontier::server::bridge::Deliver;
 use crate::frontier::server::brief_actions::brief_of_link;
 use crate::frontier::server::context::{BossRef, Calls, Link};
 use crate::frontier::server::day::AlertDetails;
+use crate::frontier::server::journal::About;
 use crate::frontier::server::surface::{AgentState, Note, NoteLink, NoteUntil, NotificationResult, Sound, pane_text};
 use crate::frontier::server::thread::{ThreadRef, is_idle, settled, subject};
 use crate::frontier::server::wording::{cut, quoted};
@@ -26,6 +28,7 @@ use crate::shared::clock::now_ms;
 use crate::shared::link::web_link;
 use crate::shared::log::{LogLevel, log};
 use crate::shared::paths::data_dir;
+use crate::shared::settings::read_max_pulls_per_hour;
 
 /// herdr's notification limits (0554): a title of 80 characters, a body of 240.
 const NOTIFICATION_TITLE: usize = 80;
@@ -244,6 +247,9 @@ pub struct Events {
 	state: Mutex<State>,
 	/// Notifications and `[event]` lines sent without waiting, until herdr answered and the log line is written.
 	in_flight: Calls,
+	/// The attention budget (0757): pulls of the last hour, what it holds, the pulls not reached yet, the day closing
+	/// time was said.
+	pub attention: Attention,
 }
 
 impl Events {
@@ -253,6 +259,7 @@ impl Events {
 			broadcast,
 			state: Mutex::new(State { starting: true, ..State::default() }),
 			in_flight: Calls::default(),
+			attention: Attention::default(),
 		}
 	}
 
@@ -417,33 +424,94 @@ impl Events {
 	/// `<data>/notifications.jsonl`, for the benchmark's time to the notification (H2, 0543). One raised before any client
 	/// was attached (`no_foreground_client`: the service started before his terminal attached) is kept and sent again
 	/// once by `resend_unshown` (0584: the start's settings problems are said once). `show` false (a repeat, 0578,
-	/// SEC-NET-8) is logged, not shown again.
+	/// SEC-NET-8) is logged, not shown again. At the attention budget (0757) one that doesn't close when he answers is
+	/// held, logged as `held`, and told later by [`Events::release_held`].
 	pub async fn notify(&self, toast: &Toast, show: bool) {
+		let (title, body) = Self::note_text(toast);
+		if !show {
+			return self.after_notify(toast, "repeat", &title, &body);
+		}
+		let max = read_max_pulls_per_hour();
+		if toast.until.is_none() && self.attention.hold(toast, now_ms(), max) {
+			return self.after_notify(toast, "held", &title, &body);
+		}
+		self.raise(toast).await;
+	}
+
+	/// The notification's title and body as herdr shows them.
+	fn note_text(toast: &Toast) -> (String, String) {
 		const SEPARATOR: &str = " — ";
-		let ctx = self.link.ctx();
 		let split = toast.text.find(SEPARATOR).filter(|at| *at > 0);
 		let title = cut(split.map_or("Jocasta", |at| &toast.text[..at]), NOTIFICATION_TITLE);
 		let body = cut(split.map_or(toast.text.as_str(), |at| &toast.text[at + SEPARATOR.len()..]), NOTIFICATION_BODY);
+		(title, body)
+	}
+
+	/// Raises `toast` past the budget; a pull is counted and journalled (0757).
+	async fn raise(&self, toast: &Toast) {
+		let ctx = self.link.ctx();
+		let (title, body) = Self::note_text(toast);
 		let urgent = toast.reason == ToastReason::Blocked || toast.priority == Some(ToastPriority::Urgent);
-		let result = if show {
-			let note = Note {
-				title: title.clone(),
-				body: Some(body.clone()),
-				sound: if urgent { Sound::Request } else { Sound::None },
-				link: self.brief_link(toast),
-				until: toast.until.clone(),
-			};
-			match ctx.herdr.notify(&note).await {
-				Ok(result) => result,
-				Err(error) => {
-					ctx.warn(error);
-					return self.after_notify(toast, "error", &title, &body);
-				}
-			}
-		} else {
-			return self.after_notify(toast, "repeat", &title, &body);
+		let note = Note {
+			title: title.clone(),
+			body: Some(body.clone()),
+			sound: if urgent { Sound::Request } else { Sound::None },
+			link: self.brief_link(toast),
+			until: toast.until.clone(),
 		};
+		let result = match ctx.herdr.notify(&note).await {
+			Ok(result) => result,
+			Err(error) => {
+				ctx.warn(error);
+				return self.after_notify(toast, "error", &title, &body);
+			}
+		};
+		let class = NoteClass::of(toast);
+		if is_pull(class) {
+			self.pulled(toast, class);
+		}
 		self.after_notify(toast, result_name(result), &title, &body);
+	}
+
+	/// A pull raised (0757): counted against the budget, its pane remembered until he reaches it, and a `pull {class}`
+	/// journal line about its thread, or about no project.
+	fn pulled(&self, toast: &Toast, class: NoteClass) {
+		let ctx = self.link.ctx();
+		self.attention.pulled(class, toast.pane_id.as_deref(), now_ms());
+		let fields = json!({ "class": class });
+		match toast.pane_id.as_deref().and_then(|pane| ctx.threads.get(pane)) {
+			Some(thread) => thread.with(|t| ctx.journal.thread("pull", t, fields)),
+			None => ctx.journal.append("pull", About::project(""), fields),
+		}
+	}
+
+	/// The refresh tick's release (0757): what the budget held and may go now, as its lines (see `attention.rs`). A held
+	/// plan approval or question whose thread no longer waits on him is dropped.
+	pub async fn release_held(&self) {
+		let ctx = self.link.ctx();
+		let live = |item: &Held| {
+			let Some(thread) = item.toast.pane_id.as_deref().and_then(|pane| ctx.threads.get(pane)) else {
+				return item.toast.reason != ToastReason::Blocked;
+			};
+			match item.class {
+				NoteClass::Approve => thread.with(|t| t.plan.as_ref().is_some_and(|plan| plan.awaiting.is_some())),
+				NoteClass::Question => thread.with(|t| t.shown == ThreadState::Blocked),
+				_ => true,
+			}
+		};
+		let released = self.attention.release(now_ms(), read_max_pulls_per_hour(), live);
+		for toast in released.toasts() {
+			self.raise(&toast).await;
+		}
+	}
+
+	/// He focused `pane` (0757): when a pull waits on it, a `reached {ms, class}` journal line about its thread.
+	pub fn reached(&self, pane: &str) {
+		let ctx = self.link.ctx();
+		let Some((ms, class)) = self.attention.reached(pane, now_ms()) else { return };
+		if let Some(thread) = ctx.threads.get(pane) {
+			thread.with(|t| ctx.journal.thread("reached", t, json!({ "ms": ms, "class": class })));
+		}
 	}
 
 	/// A Done toast's brief as the notification's link (0699, #13): clicked, it opens the page with a fresh launch code,
@@ -467,7 +535,7 @@ impl Events {
 					}
 					state.unshown_since.get_or_insert_with(now_ms);
 				}
-			} else if result != "repeat" {
+			} else if result != "repeat" && result != "held" {
 				state.unshown.retain(|(text, _)| *text != toast.text);
 				if result != "error" {
 					state.starting = false;

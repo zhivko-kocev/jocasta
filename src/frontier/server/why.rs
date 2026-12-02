@@ -137,6 +137,22 @@ fn reason_and_move(wait: &Wait, thread: &str) -> (String, String) {
 			"answer the project's budget question with its raise, raise budget.projectUsd, or wait for tomorrow"
 				.to_owned(),
 		),
+		Wait::Held(hold @ Hold::Closing) => (
+			hold.why(),
+			format!(
+				"it starts after midnight; change day.closingTime to start it sooner, or jocasta thread stop {thread} drops it"
+			),
+		),
+		Wait::Held(hold @ Hold::NightShift { presence: false }) => (
+			hold.why(),
+			format!("jocasta thread stop {thread} drops it; start it again without --when away to start it now"),
+		),
+		Wait::Held(hold @ Hold::NightShift { presence: true }) => (
+			hold.why(),
+			format!(
+				"it starts once your platform says you're away; jocasta thread stop {thread} drops it, and a start without --when away goes now"
+			),
+		),
 		Wait::Asleep => ("asleep".to_owned(), format!("a key in its tab, or {send}")),
 		Wait::Frozen => ("frozen".to_owned(), format!("a key in its tab, or {send}; it is thawed first")),
 		Wait::Plan => ("awaiting your plan approval".to_owned(), "approve or reject the plan in its pane".to_owned()),
@@ -182,7 +198,8 @@ pub fn thread_why(c: &ServiceContext, wanted: &str) -> Result<String> {
 		}
 		Err(error) => {
 			let pending = c.pending.find(wanted).ok_or(error)?;
-			let wait = pending_wait(&pending, running_threads(c), read_max_running(), start_hold(c, &pending.args));
+			let hold = start_hold(c, &pending.args);
+			let wait = pending_wait(&pending, running_threads(c), read_max_running(), hold);
 			let name = format!("{}/{}", pending.args.project, pending.title);
 			Ok(why_text(&name, pending_phase(&wait), &wait, &pending.title))
 		}

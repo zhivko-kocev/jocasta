@@ -3,10 +3,13 @@
 //! [`PendingQueue::tick`] starts it through the normal start once every `after` is in trunk and there is room: no turn
 //! of the boss, and its branch is cut from trunk as it is then. A [`Hold`] keeps a start waiting beyond that (0744: a
 //! heavy start while every account's 5h window is at `threads.quotaHoldAt`; 0750: any start while today's or its
-//! project's budget is spent), and `now` starts go before `whenever` ones.
+//! project's budget is spent; 0757: anything from `day.closingTime` to midnight, and a night-shift start until the
+//! platform says he is away), and `now` starts go before `whenever` ones.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use chrono::{Local, TimeZone, Timelike};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -25,7 +28,10 @@ use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::write_atomically;
 use crate::shared::log::{LogLevel, log};
 use crate::shared::paths::{data_dir, project_dir};
-use crate::shared::settings::{read_day_budget_usd, read_max_running, read_project_budgets_usd, read_quota_hold_at};
+use crate::shared::platform::{Presence, current, presence};
+use crate::shared::settings::{
+	read_closing_time, read_day_budget_usd, read_max_running, read_project_budgets_usd, read_quota_hold_at,
+};
 
 /// The file in a project's folder.
 const PENDING_FILE: &str = "pending.json";
@@ -47,16 +53,35 @@ impl Priority {
 	}
 }
 
-/// Why a start with room, whose `after` are all met, still waits (0744, 0750). Each reason has its one line; the later
-/// holds (closing time, the night shift) join this enum.
+/// When a start may begin (0757): `away` waits for the night shift, while the platform says he is away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum When {
+	Away,
+}
+
+/// What kind of thread a start makes, when it isn't an ordinary one: a `sketch` (0756), on branch `sketch/<slug>`,
+/// with no plan mode and no review, on his `smol` role, never merged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ThreadKind {
+	Sketch,
+}
+
+/// Why a start with room, whose `after` are all met, still waits (0744, 0750, 0757). Each reason has its one line.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Hold {
-	/// Every account's 5h window is at `threads.quotaHoldAt` (as a whole percent) or more: a heavy start waits.
+	/// Every account's 5h window is at `threads.quotaHoldAt` (as a whole percent) or more: a heavy start, or a
+	/// night-shift one, waits.
 	Quota { percent: u32 },
 	/// Today's spend is at `budget.dayUsd`, with today's raise, or more: every start waits (0750).
 	DayBudget { spent: f64, budget: f64 },
 	/// Today's spend of `project`'s sessions is at its `budget.projectUsd`, with today's raise, or more (0750).
 	ProjectBudget { project: String, spent: f64, budget: f64 },
+	/// From `day.closingTime` to midnight nothing starts (0757).
+	Closing,
+	/// A night-shift start (`when: away`) while he isn't away; `presence` false when no platform reports where he is.
+	NightShift { presence: bool },
 }
 
 impl Hold {
@@ -73,6 +98,11 @@ impl Hold {
 				money(*spent),
 				js_number_text(*budget)
 			),
+			Self::Closing => "waits: closing time".to_owned(),
+			Self::NightShift { presence: false } => {
+				"waits: night shift needs a platform that reports presence".to_owned()
+			}
+			Self::NightShift { presence: true } => "waits: night shift, until you're away".to_owned(),
 		}
 	}
 
@@ -81,11 +111,14 @@ impl Hold {
 		format!("{title} {}", self.why())
 	}
 
-	/// When it lets go, as a queued start is told: `it starts when one falls under it`.
-	pub fn until(&self) -> &'static str {
+	/// When it lets go, as a queued start is told: `it starts when one falls under it`; none where its line says it.
+	pub fn until(&self) -> Option<&'static str> {
 		match self {
-			Self::Quota { .. } => "it starts when one falls under it",
-			Self::DayBudget { .. } | Self::ProjectBudget { .. } => "it starts tomorrow, or once you raise the budget",
+			Self::Quota { .. } => Some("it starts when one falls under it"),
+			Self::DayBudget { .. } | Self::ProjectBudget { .. } => {
+				Some("it starts tomorrow, or once you raise the budget")
+			}
+			Self::Closing | Self::NightShift { .. } => None,
 		}
 	}
 
@@ -95,6 +128,8 @@ impl Hold {
 			Self::Quota { .. } => "quota",
 			Self::DayBudget { .. } => "day_budget",
 			Self::ProjectBudget { .. } => "project_budget",
+			Self::Closing => "closing",
+			Self::NightShift { .. } => "night",
 		}
 	}
 
@@ -103,7 +138,7 @@ impl Hold {
 	pub fn raise_question(&self) -> Option<(String, f64)> {
 		let by = |budget: f64| ((budget * 25.0).round() / 100.0).max(1.0);
 		match self {
-			Self::Quota { .. } => None,
+			Self::Quota { .. } | Self::Closing | Self::NightShift { .. } => None,
 			Self::DayBudget { budget, .. } => {
 				let n = by(*budget);
 				Some((format!("Today's budget is spent. Raise it by ${}?", js_number_text(n)), n))
@@ -118,7 +153,7 @@ impl Hold {
 	/// The `scope` of its `over_budget` journal line: `day` or `project`; none for the quota.
 	fn scope(&self) -> Option<&'static str> {
 		match self {
-			Self::Quota { .. } => None,
+			Self::Quota { .. } | Self::Closing | Self::NightShift { .. } => None,
 			Self::DayBudget { .. } => Some("day"),
 			Self::ProjectBudget { .. } => Some("project"),
 		}
@@ -157,9 +192,56 @@ pub fn heavy_hold(c: &ServiceContext) -> Option<Hold> {
 	quota_hold(&c.day.quota_accounts().0, read_quota_hold_at())
 }
 
-/// What holds this start now: a spent budget (0750), then for a heavy one the quota (0744).
+/// What holds this start now (0744, 0750, 0757): closing time, then a spent budget, then the night shift or, for a
+/// heavy one, the quota.
 pub fn start_hold(c: &ServiceContext, args: &PendingArgs) -> Option<Hold> {
-	c.pending.budget_hold(c, &args.project).or_else(|| args.heavy.then(|| heavy_hold(c)).flatten())
+	let moment = c.pending.moment();
+	if moment.closing {
+		return Some(Hold::Closing);
+	}
+	c.pending.budget_hold(c, &args.project).or_else(|| moment.hold(args.heavy, args.when))
+}
+
+/// Whether `at` (epoch ms) is past `closing` (`HH:MM`, local) on its own day: from closing time to midnight (0757).
+pub fn after_closing(at: i64, closing: Option<(u32, u32)>) -> bool {
+	let Some((hour, minute)) = closing else { return false };
+	let Some(local) = Local.timestamp_millis_opt(at).single() else { return false };
+	(local.hour(), local.minute()) >= (hour, minute)
+}
+
+/// What the platform says of where he is (0757): `None` when it reports no presence (no device file, or none in it),
+/// else its last answer (`None` inside: unknown).
+pub type Seen = Option<Option<Presence>>;
+
+/// Whether the platform has a presence device (0748).
+fn presence_device() -> bool {
+	current().is_some_and(|platform| platform.devices.presence.is_some())
+}
+
+/// The holds of one moment (0744, 0757): the quota hold now, whether it is closing time, and the platform's presence.
+#[derive(Debug, Clone)]
+pub struct Moment {
+	pub quota: Option<Hold>,
+	pub closing: bool,
+	pub seen: Seen,
+}
+
+impl Moment {
+	/// What holds a start that is `heavy` and wants `when`: a night-shift start waits until he is away, then for quota
+	/// as a heavy one does, closing time or not (his answer of 2026-12-02); closing time holds every other start; a heavy
+	/// start waits for quota.
+	pub fn hold(&self, heavy: bool, when: Option<When>) -> Option<Hold> {
+		if self.closing && when.is_none() {
+			return Some(Hold::Closing);
+		}
+		match (when, self.seen) {
+			(Some(When::Away), None) => Some(Hold::NightShift { presence: false }),
+			(Some(When::Away), Some(Some(Presence::Away))) => self.quota.clone(),
+			(Some(When::Away), Some(_)) => Some(Hold::NightShift { presence: true }),
+			(None, _) if heavy => self.quota.clone(),
+			(None, _) => None,
+		}
+	}
 }
 
 /// One thing a pending start waits for: a thread (its task id) or another pending start (its id, until it starts).
@@ -205,6 +287,12 @@ pub struct PendingArgs {
 	/// The parts that are his (0746).
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
 	pub mine: Vec<String>,
+	/// `away` for a night-shift start (0757); absent starts when admitted.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub when: Option<When>,
+	/// `sketch` for a sketch (0756); absent for an ordinary thread.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub kind: Option<ThreadKind>,
 }
 
 /// A thread start that waits.
@@ -262,6 +350,8 @@ struct State {
 	/// Every project's pending starts, oldest first.
 	items: Vec<Pending>,
 	loaded: bool,
+	/// The presence device's last answer, read by the tick while a night-shift start waits (0757).
+	presence: Option<Presence>,
 }
 
 /// Today's raises of the day's and the projects' budgets, and the budget questions already asked today (0750): a new
@@ -359,16 +449,36 @@ impl PendingQueue {
 		self.st().items.iter().filter(|item| project_id.is_none_or(|id| item.project_id == id)).cloned().collect()
 	}
 
-	/// What `today` and the board list: each pending start's line, or its hold's when only a hold keeps it (0744, 0750).
+	/// What `today` and the board list: `tonight: <n>` while night-shift starts wait (0757), then each pending start's
+	/// line, or its hold's when only a hold keeps it (0744, 0750, 0757).
 	pub fn rows(&self) -> Vec<String> {
 		let c = self.link.ctx();
-		self.list(None)
-			.iter()
-			.map(|item| match Some(item).filter(|item| !item.blocked && item.unmet().is_empty()) {
-				Some(item) => start_hold(&c, &item.args).map_or_else(|| item.line(), |hold| hold.line(&item.title)),
+		let items = self.list(None);
+		let tonight = items.iter().filter(|item| item.args.when.is_some() && !item.blocked).count();
+		let mut rows: Vec<String> = Vec::with_capacity(items.len() + 1);
+		if tonight > 0 {
+			rows.push(format!("tonight: {tonight}"));
+		}
+		rows.extend(items.iter().map(|item| {
+			match Some(item)
+				.filter(|item| !item.blocked && item.unmet().is_empty())
+				.and_then(|item| start_hold(&c, &item.args))
+			{
+				Some(hold) => hold.line(&item.title),
 				None => item.line(),
-			})
-			.collect()
+			}
+		}));
+		rows
+	}
+
+	/// The holds of the moment: the quota, closing time and the platform's presence as the tick last read it (0757).
+	pub fn moment(&self) -> Moment {
+		let c = self.link.ctx();
+		Moment {
+			quota: heavy_hold(&c),
+			closing: after_closing(c.day.now_ms(), read_closing_time()),
+			seen: presence_device().then(|| self.st().presence),
+		}
 	}
 
 	/// The budget that holds a start in `project` now (0750): today's spend at `budget.dayUsd` or more, else the
@@ -420,7 +530,7 @@ impl PendingQueue {
 			match hold {
 				Hold::DayBudget { .. } => raises.day_usd += usd,
 				Hold::ProjectBudget { project, .. } => *raises.projects.entry(project.clone()).or_insert(0.0) += usd,
-				Hold::Quota { .. } => return,
+				Hold::Quota { .. } | Hold::Closing | Hold::NightShift { .. } => return,
 			}
 		}
 		self.tick_soon();
@@ -469,7 +579,7 @@ impl PendingQueue {
 	}
 
 	/// Stores a start that waits, and answers its words: `Waiting: …` for one with `after`, else `Queued: …` with the
-	/// hold that keeps it (0744) or the running count. Its `queued` journal line names the hold as its `reason`.
+	/// hold that keeps it (0744, 0757) or the running count. Its `queued` journal line names the hold as its `reason`.
 	pub fn enqueue(&self, project_id: &str, args: PendingArgs, after: Vec<After>, running: usize) -> Result<String> {
 		let c = self.link.ctx();
 		let hold = if after.is_empty() { start_hold(&c, &args) } else { None };
@@ -486,7 +596,10 @@ impl PendingQueue {
 			let names: Vec<&str> = after.iter().map(|a| a.name.as_str()).collect();
 			format!("Waiting: {} starts after {}.", args.title, names.join(", "))
 		} else if let Some(hold) = &hold {
-			format!("Queued: {}; {}.", hold.line(&args.title), hold.until())
+			match hold.until() {
+				Some(until) => format!("Queued: {}; {until}.", hold.line(&args.title)),
+				None => format!("Queued: {}.", hold.line(&args.title)),
+			}
 		} else {
 			format!("Queued: {} ({running} running); it starts when one finishes or sleeps.", args.title)
 		};
@@ -623,6 +736,7 @@ impl PendingQueue {
 		}
 		let Ok(_turn) = self.ticking.try_lock() else { return };
 		self.settle_prs(&c).await;
+		self.read_presence().await;
 		while !c.stopping() {
 			let Some(next) = self.next(&c) else { return };
 			let options = StartOptions {
@@ -637,15 +751,21 @@ impl PendingQueue {
 				priority: next.args.priority,
 				paths: next.args.paths.clone(),
 				mine: next.args.mine.clone(),
+				when: next.args.when,
+				kind: next.args.kind,
 			};
 			let args = &next.args;
 			match c.starts.start_with(&args.project, &args.title, &args.brief, options).await {
 				Ok(started) => {
 					self.started(&next, started.task_id.as_deref());
+					let mut fields = json!({ "waited_ms": now_ms() - next.queued_at_ms });
+					if next.args.when == Some(When::Away) {
+						fields["when"] = json!("away");
+					}
 					c.journal.append(
 						"started_from_queue",
 						About { project: &next.project_id, thread: started.task_id.as_deref() },
-						json!({ "waited_ms": now_ms() - next.queued_at_ms }),
+						fields,
 					);
 				}
 				Err(error) => {
@@ -658,21 +778,28 @@ impl PendingQueue {
 		}
 	}
 
+	/// The platform's presence, read off the runtime's threads while a night-shift start waits (0748, 0757).
+	async fn read_presence(&self) {
+		if !self.st().items.iter().any(|item| item.args.when.is_some()) || !presence_device() {
+			return;
+		}
+		let answer = tokio::task::spawn_blocking(presence).await.ok().flatten();
+		self.st().presence = answer;
+	}
+
 	/// The start that may go now, when there is room for it: the oldest `now` one, else the oldest `whenever` one, that
-	/// isn't blocked, has its `after` met and isn't held (a spent budget holds any, 0750; the quota a heavy one, 0744). A
-	/// budget that holds one is told once a day.
+	/// isn't blocked, has its `after` met and isn't held (a spent budget holds any, 0750; the quota a heavy one, 0744;
+	/// closing time any and the night shift its own, 0757). A budget that holds one is told once a day.
 	fn next(&self, c: &Arc<ServiceContext>) -> Option<Pending> {
 		let limit = read_max_running();
 		if limit > 0 && (running_threads(c) + c.starts.starting()) as u64 >= limit {
 			return None;
 		}
-		let quota = heavy_hold(c);
 		self.list(None)
 			.into_iter()
 			.filter(|item| !item.blocked && item.after.iter().all(|a| a.met))
 			.filter(|item| {
-				let hold =
-					self.budget_hold(c, &item.args.project).or_else(|| quota.clone().filter(|_| item.args.heavy));
+				let hold = start_hold(c, &item.args);
 				if let Some(hold) = &hold {
 					self.ask_once(c, hold, &item.project_id);
 				}

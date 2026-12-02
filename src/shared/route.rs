@@ -10,7 +10,7 @@ use crate::shared::words_cli::{LessonWords, LogWords, WordCall};
 /// surface, `setup [--refresh <file> | --yes]`, `uninstall`, `diagnose`, `status --json`, `project …`, `thread …`,
 /// `worktree leftover|remove <path>`, `view <brief-id>`, `brief open <spec.json | ->`, `brief export <id> [--out <file>]`,
 /// `board` (and `top`), `today`, `ps`, `log`, `why`, `note`, `remind`, `inbox done`, `worklog`, `review big-picture`,
-/// `lesson`, `--version`;
+/// `lesson`, `try [graduate]` (0756), `--version`;
 /// and, not listed in the help, `push-hook <remote> <address>`, the `pre-push` hook git runs in every Jocasta pane
 /// (0613), and `fence-bridge --socket <path> --port <n> -- <command…>`, which runs inside a fenced pane's sandbox
 /// (0730). `--help` and a word that is no command are not routes: [`route`] returns clap's error for them. The shell is
@@ -125,9 +125,10 @@ enum Word {
 	},
 	/// Threads through the running service; changes ask you first
 	///
-	/// new <project> "<brief>" [--title <t>] [--done-when "<cmd>"]... [--heavy] [--whenever] [--path <glob>]...
-	/// [--mine <name>]... | new <project> --from <unit> [--set <name>=<value>]... | units <project> | list [<project>] |
-	/// status <thread> | send <thread> "<text>" | stop <thread> | finish <thread> merge|pr
+	/// new <project> "<brief>" [--title <t>] [--done-when "<cmd>"]... [--heavy] [--whenever] [--when away]
+	/// [--path <glob>]... [--mine <name>]... | new <project> --from <unit> [--set <name>=<value>]... |
+	/// units <project> | list [<project>] | status <thread> | send <thread> "<text>" | stop <thread> |
+	/// finish <thread> merge|pr
 	#[command(disable_help_flag = true)]
 	Thread {
 		#[arg(trailing_var_arg = true, allow_hyphen_values = true, value_name = "ARGS")]
@@ -238,6 +239,32 @@ enum Word {
 		#[arg(long, value_name = "CONDITION", value_parser = clap::builder::NonEmptyStringValueParser::new())]
 		retire_when: Option<String>,
 	},
+	/// Try an idea as a quick sketch on its own branch, never merged (0756); asks you first. try graduate <sketch> makes a
+	/// thread from one
+	#[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
+	Try {
+		#[command(subcommand)]
+		word: Option<TryWord>,
+		/// Project name or id
+		#[arg(value_name = "PROJECT", required = true, value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		project: Option<String>,
+		/// The idea, in your words: "what if …"
+		#[arg(value_name = "WHAT-IF", required = true, value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		what_if: Option<String>,
+		/// How many sketches try it, each its own way (1 to 3; 1 when left out)
+		#[arg(long, value_name = "N", value_parser = clap::value_parser!(u8).range(1..=3))]
+		n: Option<u8>,
+	},
+}
+
+#[derive(Subcommand)]
+enum TryWord {
+	/// Start a thread from a sketch: its idea, told to read the sketch's diff and build it properly; it plans first
+	Graduate {
+		/// The sketch's title or branch
+		#[arg(value_name = "SKETCH", value_parser = clap::builder::NonEmptyStringValueParser::new())]
+		sketch: String,
+	},
 }
 
 #[derive(Subcommand)]
@@ -313,6 +340,12 @@ impl From<Word> for Route {
 			Word::Lesson { project, title, applies_when, rule, source, retire_when } => {
 				Self::Word(WordCall::Lesson(LessonWords { project, title, applies_when, rule, source, retire_when }))
 			}
+			Word::Try { word: Some(TryWord::Graduate { sketch }), .. } => Self::Word(WordCall::Graduate { sketch }),
+			Word::Try { word: None, project, what_if, n } => Self::Word(WordCall::Try {
+				project: project.unwrap_or_default(),
+				what_if: what_if.unwrap_or_default(),
+				n,
+			}),
 		}
 	}
 }

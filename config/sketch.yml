@@ -1,0 +1,9 @@
+# A sketch's omp (0756): Jocasta loads this file after the project's overlay, only in a sketch's pane, and the guard
+# after it. A sketch tries an idea quickly: it opens straight into work, with no plan to approve, so the overlay's plan
+# mode on startup (`plan.defaultOnStartup: true`) is turned off, and it runs on his `smol` role, his cheapest model:
+# `default` names that role here, as `heavy.yml` names `slow` (a role may name another). Its cost cap is
+# `sketch.maxCostUsd` (`--max-cost`). Jocasta names no model. `@` can't start a plain YAML scalar, hence the quotes.
+plan:
+  defaultOnStartup: false
+modelRoles:
+  default: "@smol"

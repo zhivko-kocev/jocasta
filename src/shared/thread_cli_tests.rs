@@ -78,6 +78,11 @@ fn thread_and_worktree_words_become_the_services_commands_the_changes_ask_him_05
 			false
 		)
 	);
+	// `--when away` is the night shift (0757); `away` is its one value.
+	assert_eq!(
+		request(Thread, &["new", "demo", "Tidy it", "--when", "away"]),
+		expected("thread new", json!({ "project": "demo", "brief": "Tidy it", "when": "away" }), false)
+	);
 	assert_eq!(request(Thread, &["list"]), expected("thread list", json!({}), false));
 	assert_eq!(request(Thread, &["list", "demo"]), expected("thread list", json!({ "project": "demo" }), false));
 	assert_eq!(request(Thread, &["status", "Login"]), expected("thread status", json!({ "thread": "Login" }), false));
@@ -112,6 +117,9 @@ fn thread_and_worktree_words_become_the_services_commands_the_changes_ask_him_05
 		&["new", "demo", "brief", "--whenever", "--whenever"],
 		&["new", "demo", "brief", "--path"],
 		&["new", "demo", "brief", "--mine", " "],
+		&["new", "demo", "brief", "--when"],
+		&["new", "demo", "brief", "--when", "now"],
+		&["new", "demo", "brief", "--when", "away", "--when", "away"],
 		&["list", "a", "b"],
 		&["status"],
 		&["send", "x"],

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::frontier::server::contract::{TaskContract, mine_line, paths_line};
 use crate::frontier::server::decisions::decisions_line;
-use crate::frontier::server::pending::Priority;
+use crate::frontier::server::pending::{Priority, ThreadKind, When};
 use crate::frontier::server::pr_review::PrTarget;
 use crate::frontier::server::report::{ThreadReport, report_line};
 use crate::frontier::server::review_proof::ReviewProof;
@@ -129,6 +129,13 @@ pub struct TaskReport {
 	pub value: ThreadReport,
 }
 
+/// Where he left a thread at closing time (0757): when, and the first line of its last answer then.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Tomorrow {
+	pub at: i64,
+	pub line: String,
+}
+
 /// `thread.json`: what the task file is rendered from. A key missing from an older record reads as empty (`closed`
 /// false, no plan, no reviews). Fields are in the order the TypeScript's `newTask` writes
 /// them, so a record written here reads byte for byte as one written there.
@@ -180,6 +187,18 @@ pub struct TaskRecord {
 	/// Its contract beyond `done_when` (0746): paths, parts that are his, decisions that are his. Absent: none.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub contract: Option<TaskContract>,
+	/// `sketch` for a sketch (0756). Absent: an ordinary thread.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub kind: Option<ThreadKind>,
+	/// When a sketch was graduated into a thread (0756).
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub graduated_at: Option<i64>,
+	/// `away` when it was started for the night shift (0757). Absent: it started when admitted.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub when: Option<When>,
+	/// Where he left it at closing time (0757): the task file's `## Tomorrow`.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub tomorrow: Option<Tomorrow>,
 	/// `t-` and 4 hex digits, unique in the project.
 	pub id: String,
 	/// Absent while it is open, and on a record closed before 0621.
@@ -208,6 +227,8 @@ pub struct NewTask {
 	pub pr: Option<PrTarget>,
 	pub priority: Option<Priority>,
 	pub contract: Option<TaskContract>,
+	pub kind: Option<ThreadKind>,
+	pub when: Option<When>,
 }
 
 /// `<data>/projects/<pid>/threads`.
@@ -258,6 +279,10 @@ pub fn new_task(fields: NewTask, now: Option<i64>) -> TaskRecord {
 		pr: fields.pr,
 		priority: fields.priority,
 		contract: fields.contract.filter(|contract| !contract.is_empty()),
+		kind: fields.kind,
+		graduated_at: None,
+		when: fields.when,
+		tomorrow: None,
 		id,
 		close: None,
 		extra: serde_json::Map::new(),
@@ -484,6 +509,10 @@ fn task_markdown(record: &TaskRecord) -> String {
 		}));
 		parts.push(format!("notes: {}", review.said));
 		lines.push(parts.join(" · "));
+	}
+	// Where he left it at closing time (0757).
+	if let Some(tomorrow) = &record.tomorrow {
+		lines.extend([String::new(), "## Tomorrow".to_owned(), tomorrow.line.clone()]);
 	}
 	format!("{}\n", lines.join("\n"))
 }
