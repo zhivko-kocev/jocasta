@@ -212,7 +212,9 @@ The live check, the demo and what they found (2026-12-02): ultron's window check
 
 Open for you (H11 on `main`, one run, stand-in model): six of nine cases pass; three fail because two records disagree, and nothing was changed: **log-1** (0738 wants `turn` before `report`; 0735 writes `turn` when the omp run ends, after a report handed in during it: reword 0738, journal a `turn` at the report, or have the stand-in report in a second turn); **sig-2** (0738 wants every scope empty 60 s after Stop all; 0686 and its confirm box say Stop all ends turns and threads keep their phases, so each scope keeps its idle omp); **lim-3** (0738 wants an `oom_kill`; with swap on, `MemoryMax` alone swaps the excess out and kills nothing: 5,116 limit hits, 1,024 MB peak, 1,242 MB in swap; `MemorySwapMax=0` would kill it but clashes with 0743's frozen threads pushing memory to swap). The measurements report these as registered, failing, with the conflict named.
 
-Next: the footprint and the release, then the measurements by kernel duty.
+0.3.0 (2026-12-02): released as R (commit pending tag; plan steps 34 and 35). `Cargo.toml` and `Cargo.lock` at 0.3.0 (`package.json` stays 0.1.0), `CHANGELOG.md`'s `## 0.3.0 (2026-12-02)` with its lines grouped (the program, the kernel, the human at the bench, the bench, the fixes), README's kernel table by the duties of 0738 with where each lives, `docs/map.md` naming every module added since 0.2.0, last checked with omp 19.4.1. The Linux footprint budget is rewritten from this build: binary 29.95 MB, idle memory 34.11 MB, startup 23.7 ms (0.2.0's: 27.69 MB, 26.93 MB, 16.24 ms); the Windows budget waits for the laptop. He tags `v0.3.0`.
+
+Next: the measurements by kernel duty on F and R (0738), then the kernel folder (plan step 36).
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

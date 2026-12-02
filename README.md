@@ -20,23 +20,24 @@ It is built on [omp](https://github.com/can1357/oh-my-pi) (oh-my-pi, the coding 
 
 ## What it is
 
-Jocasta is to agents what a kernel is to processes: it schedules them, gives each its own space, decides what each may do, limits and accounts for it, and offers one stable interface. Rows marked *coming in 0.3* are planned, not built.
+Jocasta is to agents what a kernel is to processes: it schedules them, gives each its own space, decides what each may do, limits and accounts for it, and offers one stable interface. Each duty below has its own measurement (record 0738); the paths are under `src/frontier/server/` unless named.
 
-| A kernel gives processes | Jocasta gives agents |
-|---|---|
-| a scheduler | the queue and the running limit |
-| an address space | a worktree per thread |
-| namespaces | the fence *(coming in 0.3)* |
-| permissions | Allow and the doors *(the doors: coming in 0.3)* |
-| limits and accounting | cost cap, loop cap, memory scope, ledger |
-| system calls | the bridge's tools |
-| signals | abort, sleep, wake, stop all |
-| `/proc` and the log | `status --json`, the board, the journal |
-| a stable interface | the seams of appendix I, under contract tests *(coming in 0.3)* |
+| Duty | A kernel gives processes | Jocasta gives agents | Where it lives |
+|---|---|---|---|
+| Lock a bad process in | namespaces | the fence (Linux, bubblewrap): only the worktree writable, no network but the allowlist, no logins inside; each thread's class | `fences.rs`, `egress_fence.rs`, `broker.rs`, `src/shared/fence.rs` |
+| Keep processes apart | an address space | a worktree and branch per thread, its own memory scope | `worktrees.rs`, `src/shared/fence.rs` |
+| Schedule | a scheduler | the queue, the running limit, `after`, quota and budget holds, the merge train | `pending.rs`, `thread_start.rs`, `train.rs` |
+| Stop and restart | signals | abort, sleep, freeze, wake, pause, stop all; threads resume after a restart | `sleep.rs`, `thread_lifecycle.rs`, `wheel.rs` |
+| Limits and the bill | limits and accounting | cost cap, loop cap, wall time, day and project budgets, memory scope, the ledger | `cost_cap.rs`, `src/shared/ledger.rs` |
+| Decide "done" | permissions | Allow, the checks and the doors: no push, merge or PR without a passing check on its exact tree; the proof card | `doors.rs`, `checks.rs`, `push_gate.rs`, `allow.rs`, `change_surface.rs` |
+| A written interface | system calls and a stable ABI | the bridge's tools, a command-line word for each, `docs/abi.md` under contract tests | `bridge.rs`, `tool_specs.rs`, `src/shared/bridge_wire.rs`, `tests/seams.rs` |
+| Stay small | a small kernel | one binary, a footprint budget per OS | `bench/footprint-budget.<os>.json` |
+| The log | `/proc` and the log | `status --json`, the board, the journal, `jocasta why`, `jocasta log` | `journal.rs`, `why.rs` |
+| Help, not hurt | | measured: the agent with Jocasta against the agent alone on 30 tasks | `evals/` |
 
 ## Features
 
-Features marked *0.2* are new in Jocasta 0.2, which the recordings show; earlier releases don't have them.
+Features marked *0.2* or *0.3* are new in that Jocasta release; earlier releases don't have them.
 
 - **Threads on worktrees, with a boss.** The boss starts, watches and steers threads; it never edits your code itself. Threads run in parallel, each isolated on its own branch, and each starts in omp's plan mode and waits for you to approve its plan. A thread can carry `done_when` commands, and its review runs them.
 - **Works-first reviews with proven findings** *(0.2)*. A review runs the project's check first, then the reviewer tries the change (commands for a CLI or library, a headless browser and screenshots for a web UI). A change that doesn't work ends the review at once with one P0 card, before any reviewer spend. Every finding carries a proof, a command and the output it must give, which Jocasta runs itself and keeps only when it reproduces; anything unproven is a question or one of at most three opinions. Notes are checked against the committed code, a change that weakens the tests fails, and design findings are judged against a shipped code-quality rubric.
@@ -52,6 +53,10 @@ Features marked *0.2* are new in Jocasta 0.2, which the recordings show; earlier
 - **Briefs on demand.** The boss's `show` draws animated diagrams, code maps and diffs from a spec. `jocasta view <brief-id>` opens a stored brief again, and `jocasta brief open spec.json` lets any agent or script open its own spec the same way; briefs are kept 30 days *(all three 0.2)*.
 - **Memory and inbox.** `history_search` lets every agent search past sessions of the same project. GitHub and Azure DevOps reviews and failed pipelines, plus an iCal calendar, appear in `today`.
 - **Nothing runs behind your back.** When you close Jocasta, everything it started stops. Threads continue where they left off the next time you open it.
+- **Doors, a fence and a proof card** *(0.3)*. Every push, merge and pull request needs a passing check on record for its exact tree, and a secret in the diff refuses them all. On Linux each thread's omp runs fenced: a read-only file system but its worktree, no network but an allowlist (every connection logged on its page), no logins of yours inside. A thread's page says what the change can do: new instructions for agents, new dependencies, changed checks. omp loads no new or changed extension, skill or MCP file without your Allow.
+- **A queue that knows your limits** *(0.3)*. Threads wait for room, for each other, for your model quota and for your day's or project's budget; a thread that loops, overspends or runs too long stops and asks. Finishes land one at a time on a merge train, each checked on the trunk it lands on. `jocasta why` says why a thread waits and what moves it.
+- **You stay the author** *(0.3)*. `HUMAN.md` tells every agent your taste and the decisions that are yours; a thread asks you those and decides the rest. Mark a part `--mine` and the thread builds around it for you to write; take the wheel to edit a thread's worktree by hand. Each thread has a timeline of its turns you can rewind, and the weekly page counts your decisions, your lines and your calls.
+- **A written interface** *(0.3)*. Every command, exit code, variable, file format and bridge message is in [`docs/abi.md`](docs/abi.md) with a version and a sample checked against the code; a platform such as ultron offers its devices through one file, `platform.json`.
 - **Windows, Linux and macOS.** One `jocasta` binary with its terminal shell built in; CI tests all three on every push.
 
 ## See it
@@ -230,7 +235,7 @@ Every key, its default and its range is in the [manual's Config section](https:/
 
 ## Safety: what to know
 
-The guard stops honest mistakes. It is not a security boundary; the doors and the fence (coming in 0.3) are. Jocasta's guard is a list of command patterns that omp blocks or asks about. It catches the usual ways to lose work or leak a login, but **it is pattern matching, not a sandbox.** Every agent runs as you, with your logins. A script the agent writes and then runs, a command hidden in an unusual form, or code run through omp's `eval` tool can get past it. Treat the guard as a seatbelt. The real gate is approving each plan: read it before you approve. Running threads in an isolated OS account is planned for after v1.
+The guard stops honest mistakes. It is not a security boundary; the doors and the fence are. Jocasta's guard is a list of command patterns that omp blocks or asks about. It catches the usual ways to lose work or leak a login, but **it is pattern matching, not a sandbox.** A script the agent writes and then runs, a command hidden in an unusual form, or code run through omp's `eval` tool can get past it. The doors hold wherever Jocasta runs: nothing is pushed, merged or opened as a pull request without a passing check on its tree or your Allow. The fence runs only on Linux with `bubblewrap` and only around threads: the boss and project panes, and every pane on Windows and macOS, run as you, with your logins. Treat the guard as a seatbelt, and read each plan before you approve it.
 
 omp's `/share` inside Jocasta stays on your machine. In an omp outside Jocasta, it uploads the whole conversation.
 
@@ -253,6 +258,7 @@ mise run build                              # release build into dist/
 ## Docs
 
 - **[The manual](https://github.com/zhivko-kocev/jocasta/blob/main/docs/manual.md):** everything setup writes, `today` row by row, every config key, the guard's rules, and the Linux and macOS differences.
+- **[`docs/abi.md`](docs/abi.md):** Jocasta's written interface, for scripts and platforms that build on it.
 - **[CHANGELOG.md](CHANGELOG.md):** what each release brought.
 - **[`docs/decisions/`](https://github.com/zhivko-kocev/jocasta/tree/main/docs/decisions):** why each behaviour is the way it is, with one record per decision.
 - **[`docs/plan.md`](https://github.com/zhivko-kocev/jocasta/blob/main/docs/plan.md):** the design and the vision behind it.
