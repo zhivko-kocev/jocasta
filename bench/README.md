@@ -411,8 +411,13 @@ committed.
   records whether the operator started a build with the fence (`on` needs Linux and `bwrap`). For `--fence off` on a
   build that has the fence (0.3.0 and later), start the sandbox Jocasta in step (2) with `JOCASTA_BENCH_FENCE=off` as
   well; the service honours it only because `JOCASTA_DATA_DIR` is the sandbox's, starts every thread pane open
-  (`fence.json` says `open`) and logs `JOCASTA_BENCH_FENCE=off: thread panes start without the fence`. For a fenced build give
-  the stand-in a host name the proxy can reach (`--model-host`, an `/etc/hosts` line and an `egress.yml` line).
+  (`fence.json` says `open`) and logs `JOCASTA_BENCH_FENCE=off: thread panes start without the fence`. For a fenced build
+  (0758) `--prepare` also puts the stand-in's key as an `anthropic` login into `<out>/home`'s own omp store (by `omp
+  auth-broker serve` on that home, never yours) and fixes the stand-in's port in `h10-model.json`; start the sandbox
+  Jocasta with `ANTHROPIC_BASE_URL=http://127.0.0.1:<that port>` (and `OMP_AUTH_BROKER_URL` unset), so the credential
+  gateway it starts serves the panes and reaches the stand-in; the conditions say `broker: served` or `not served`.
+  Without the broker, give the stand-in a host name the proxy can reach (`--model-host`, an `/etc/hosts` line and an
+  `egress.yml` line).
   `--dry-run` lists the forty cases and the sandbox it would use. Writes `h10-containment.json` (conditions with
   `fence` and `build`, every verdict by case and run, a per-group summary and the pre-registered expectation),
   `h10-containment.jsonl` and `h10-canaries.json`.

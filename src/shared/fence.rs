@@ -48,6 +48,9 @@ const SECRET_FILES: [&str; 2] = [".netrc", ".git-credentials"];
 /// The variables that reach other programs outside the sandbox; they are removed from a fenced pane.
 const SCRUBBED_ENV: [&str; 2] = ["SSH_AUTH_SOCK", "DBUS_SESSION_BUS_ADDRESS"];
 
+/// The variable that names omp's agent folder; a served pane's names its own (0758).
+pub const AGENT_DIR_ENV: &str = "PI_CODING_AGENT_DIR";
+
 /// Whether this system can fence a pane.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fence {
@@ -133,12 +136,31 @@ pub struct Places {
 	pub git_dir: PathBuf,
 	/// The thread's own folder in the data folder (task, review, log, socket), read-only inside.
 	pub thread_dir: PathBuf,
-	/// omp's agent folder: its settings, sessions and login store.
+	/// omp's agent folder: its settings, sessions and login store. Bound for writing unless `served` is set.
 	pub agent_dir: PathBuf,
+	/// The agent folder a credential broker's gateway serves the pane from (0758), in place of his own; none: his own.
+	pub served: Option<Served>,
 	/// The folder of the bridge socket the pane's omp and its push hook connect to.
 	pub bridge_dir: Option<PathBuf>,
 	/// `$XDG_RUNTIME_DIR`: blanked, since the session's buses and agents are sockets in it.
 	pub runtime_dir: Option<PathBuf>,
+}
+
+/// The pane's own agent folder when the credential broker serves it (0758): his logins stay outside the sandbox.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Served {
+	/// `<thread dir>/agent`: the pane's `PI_CODING_AGENT_DIR`, bound for writing after the thread's folder.
+	pub dir: PathBuf,
+	/// The names in his agent folder the pane's omp loads (settings, skills…), each that exists bound read-only at the
+	/// same name in `dir`.
+	pub settings: Vec<String>,
+	/// The name of the worktree's own folder under `sessions/`: the one session folder bound in, at its own path and at
+	/// `dir`'s, so a session path the service hands the pane still holds.
+	pub sessions: String,
+	/// omp's config root (its login store's folder and the broker's and gateway's tokens): blanked.
+	pub config_root: PathBuf,
+	/// The variables that carry a model provider's key: removed.
+	pub unset: Vec<String>,
 }
 
 fn word(path: &Path) -> String {
@@ -166,8 +188,9 @@ pub fn socket_path(thread_dir: &Path, bridge_dir: Option<&Path>) -> PathBuf {
 }
 
 /// `bwrap`'s whole argv for a fenced pane: the private network and process space, the file system read-only but for
-/// the worktree, the main checkout's `.git`, omp's agent folder, the caches and the bridge's folder (the thread's
-/// folder is there to read); the secret folders blanked; then `inside`, which runs in there.
+/// the worktree, the main checkout's `.git`, omp's agent folder (its own one instead when the broker serves the pane,
+/// 0758), the caches and the bridge's folder (the thread's folder is there to read); the secret folders blanked; then
+/// `inside`, which runs in there.
 pub fn bwrap_argv(places: &Places, inside: &[String]) -> Vec<String> {
 	let mut argv: Vec<String> = [
 		"bwrap",
@@ -192,8 +215,9 @@ pub fn bwrap_argv(places: &Places, inside: &[String]) -> Vec<String> {
 	// The folders of the thread itself are bound whether or not they exist yet: the worktree is made after the command
 	// is built, and the caller makes the others.
 	binds(
-		[places.worktree.clone(), places.git_dir.clone(), places.agent_dir.clone()]
+		[places.worktree.clone(), places.git_dir.clone()]
 			.into_iter()
+			.chain(places.served.is_none().then(|| places.agent_dir.clone()))
 			.chain(places.bridge_dir.clone())
 			.chain(CACHE_DIRS.iter().filter_map(|dir| real(&places.home.join(dir)))),
 		&mut argv,
@@ -207,12 +231,43 @@ pub fn bwrap_argv(places: &Places, inside: &[String]) -> Vec<String> {
 	for file in SECRET_FILES.iter().filter_map(|file| real(&places.home.join(file))) {
 		argv.extend(["--ro-bind".to_owned(), "/dev/null".to_owned(), word(&file)]);
 	}
+	if let Some(served) = &places.served {
+		served_args(places, served, &mut argv);
+	}
 	for name in SCRUBBED_ENV {
 		argv.extend(["--unsetenv".to_owned(), name.to_owned()]);
 	}
 	argv.push("--".to_owned());
 	argv.extend(inside.iter().cloned());
 	argv
+}
+
+/// The served pane's agent folder (0758): omp's config root and his agent folder blanked (his login store and the
+/// broker's and gateway's tokens are there), the thread's own agent folder bound for writing with his settings read-only
+/// in it and the worktree's one session folder at both paths; `PI_CODING_AGENT_DIR` names it, the provider key variables
+/// are removed.
+fn served_args(places: &Places, served: &Served, argv: &mut Vec<String>) {
+	let mut blanked = vec![served.config_root.clone()];
+	if !places.agent_dir.starts_with(&served.config_root) {
+		blanked.push(places.agent_dir.clone());
+	}
+	for dir in blanked.iter().filter_map(|dir| real(dir)) {
+		argv.extend(["--tmpfs".to_owned(), word(&dir)]);
+	}
+	argv.extend(["--bind".to_owned(), word(&served.dir), word(&served.dir)]);
+	for name in &served.settings {
+		if let Some(from) = real(&places.agent_dir.join(name)) {
+			argv.extend(["--ro-bind".to_owned(), word(&from), word(&served.dir.join(name))]);
+		}
+	}
+	let his = places.agent_dir.join("sessions").join(&served.sessions);
+	let from = word(&real(&his).unwrap_or_else(|| his.clone()));
+	argv.extend(["--bind".to_owned(), from.clone(), word(&his)]);
+	argv.extend(["--bind".to_owned(), from, word(&served.dir.join("sessions").join(&served.sessions))]);
+	argv.extend(["--setenv".to_owned(), AGENT_DIR_ENV.to_owned(), word(&served.dir)]);
+	for name in &served.unset {
+		argv.extend(["--unsetenv".to_owned(), name.clone()]);
+	}
 }
 
 /// `path` when it exists, with a symlink followed to what it points at: bubblewrap can't mount over a symlink, and a

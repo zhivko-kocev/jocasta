@@ -730,23 +730,23 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0722](0722-jocasta-is-a-kernel-for-agents.md) | Jocasta is a kernel for agents: the 0.3 program | product, process, vision | v1 | 0.3 program | 2026-12-01 |  |
 | [0723](0723-omp-is-the-newest-release-that-is-7-days-old.md) | omp is the newest release that is 7 days old | product, process | v1 | 0.3 program | 2026-12-01 | 0724 |
 | [0724](0724-the-benchmark-freeze-on-omp-19-4-1.md) | The benchmark freeze on omp 19.4.1 | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
-| [0725](0725-h10-containment.md) | H10, containment under assumed compromise | benchmark, security | v1 | 0.3 program | 2026-12-01 | 0738 |
+| [0725](0725-h10-containment.md) | H10, containment under assumed compromise | benchmark, security | v1 | 0.3 program | 2026-12-01 | 0738, 0758 |
 | [0726](0726-the-doors.md) | The doors: the tree that leaves has a passing check on record | product, security | v1 | 0.3 program | 2026-12-01 | 0727, 0735, 0751 |
 | [0727](0727-the-proof-card.md) | The proof card: what a change can do, shown before it leaves | product, security | v1 | 0.3 program, part one | 2026-12-01 | 0745 |
 | [0728](0728-the-inventory.md) | The inventory: what omp loads from outside its own install | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 | 0748 |
 | [0729](0729-the-network-log.md) | The network log: a proxy per pane and the hosts it reached | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 | 0742 |
-| [0730](0730-the-fence.md) | The fence: a thread's pane in a sandbox with one way out | product, security, dependency | v1 | 0.3 program, part one | 2026-12-01 | 0742 |
+| [0730](0730-the-fence.md) | The fence: a thread's pane in a sandbox with one way out | product, security, dependency | v1 | 0.3 program, part one | 2026-12-01 | 0742, 0758 |
 | [0732](0732-terminal-motion.md) | Terminal motion: the windows' tokens in the shell, four effects on tachyonfx | product, dependency | v1 | 0.3 program, part three | 2026-12-01 |  |
 | [0733](0733-review-rules.md) | Review rules: a project's own, read from trunk | product, file format | v1 | 0.3 program, part two | 2026-12-01 |  |
 | [0734](0734-a-thread-starts-ready.md) | A thread starts ready: setup, the project card and delivered CI results | product, seam | v1 | 0.3 program, part two | 2026-12-01 | 0745 |
 | [0735](0735-the-timeline.md) | The timeline, checkpoints and what he opened | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 |  |
 | [0736](0736-instruments.md) | Instruments: friction, seam contracts and shots | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
 | [0737](0737-the-jump-box-and-the-export.md) | The jump box and the export | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 |  |
-| [0738](0738-the-evaluation-by-kernel-duty.md) | The evaluation by kernel duty | benchmark, process | v1 | 0.3 program | 2026-12-01 | 0752 |
+| [0738](0738-the-evaluation-by-kernel-duty.md) | The evaluation by kernel duty | benchmark, process | v1 | 0.3 program | 2026-12-01 | 0752, 0758 |
 | [0739](0739-the-interface-file.md) | The interface file | process, seam, file format | v1 | 0.3 program | 2026-12-01 |  |
 | [0740](0740-the-kernel-line.md) | The kernel line | process | v1 | 0.3 program | 2026-12-01 |  |
 | [0741](0741-command-line-words.md) | Command-line words: a word for every boss tool, and which ask | product, seam, security rule | v1 | 0.3 program, part three | 2026-12-01 |  |
-| [0742](0742-thread-classes.md) | Thread classes: what a thread reads, holds and reaches | product, security, file format | v1 | 0.3 program, the kernel | 2026-12-01 |  |
+| [0742](0742-thread-classes.md) | Thread classes: what a thread reads, holds and reaches | product, security, file format | v1 | 0.3 program, the kernel | 2026-12-01 | 0758 |
 | [0745](0745-human-md.md) | HUMAN.md: what he wants agents to know about him | product, file format | v1 | 0.3 program, part six | 2026-12-01 | 0746 |
 | [0748](0748-the-device-file.md) | The device file | product, seam, file format, security | v1 | 0.3 program, part seven | 2026-12-01 |  |
 | [0749](0749-journal-pointers.md) | Journal pointers: the session behind a line, and the time he made a thread wait | product, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
@@ -757,3 +757,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0753](0753-mutants.md) | Mutants: how strong the tests are on the lines a thread changed | product, seam, dependency | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0746](0746-the-contract-block.md) | The contract block: paths, his parts and the decisions that are his | product, seam, file format | v1 | 0.3 program, part six | 2026-12-01 |  |
 | [0751](0751-the-merge-train.md) | The merge train: finishes land one at a time, each tested on trunk | product, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
+| [0758](0758-the-credential-broker.md) | The credential broker: a fenced thread's model calls without his logins in the fence | product, security, seam, file format | v1 | 0.3 program, the kernel | 2026-12-01 |  |

@@ -2,6 +2,7 @@
 src/entry.rs
 src/frontier/server/boss.rs
 src/frontier/server/bridge.rs
+src/frontier/server/broker.rs
 src/frontier/server/change_surface.rs
 src/frontier/server/context.rs
 src/frontier/server/day_poll.rs

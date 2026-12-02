@@ -347,12 +347,15 @@ pub(crate) async fn tunnel<C: AsyncRead + AsyncWrite + Unpin + Send>(
 	let (host, port) = match &asked {
 		Want::Tunnel { host, port } | Want::Forward { host, port, .. } => (host.clone(), *port),
 	};
-	let refused = rule.and_then(|rule| rule.judge(&Lists::load(), &host));
+	// The credential broker's gateway (0758) passes by its reserved name and port, and is reached on the loopback.
+	let to_gateway = rule.as_ref().is_some_and(|rule| rule.to_gateway(&host, port));
+	let refused = rule.filter(|_| !to_gateway).and_then(|rule| rule.judge(&Lists::load(), &host));
+	let reach = if to_gateway { "127.0.0.1" } else { host.as_str() };
 	let (mut up, mut down) = (0_u64, 0_u64);
 	if let Some(answer) = refused {
 		let _ = client.write_all(&answer).await;
 	} else {
-		match tokio::time::timeout(CONNECT_WAIT, TcpStream::connect((host.as_str(), port))).await {
+		match tokio::time::timeout(CONNECT_WAIT, TcpStream::connect((reach, port))).await {
 			Ok(Ok(mut upstream)) => (up, down) = carry(&mut client, &mut upstream, &asked, &bytes).await,
 			_ => {
 				let _ = client.write_all(BAD_GATEWAY).await;

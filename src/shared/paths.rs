@@ -70,13 +70,18 @@ pub fn default_data_dir() -> PathBuf {
 	base.join("jocasta").join("data")
 }
 
+/// omp's config root, as omp resolves it: `~/.omp`, or `~/<PI_CONFIG_DIR>`. Its login store's agent folder and the
+/// credential broker's and gateway's token files are in it (0758).
+pub fn omp_config_root() -> PathBuf {
+	let config = env::var_nonempty("PI_CONFIG_DIR").unwrap_or_else(|| ".omp".to_owned());
+	normalize(&homedir().join(config))
+}
+
 /// omp's agent dir (0387), as omp resolves it (`@oh-my-pi/pi-utils` `dirs.ts` `getAgentDir`): a named `profile`'s is
 /// `<root>/profiles/<name>/agent` whatever `PI_CODING_AGENT_DIR` says; else `PI_CODING_AGENT_DIR` (tilde-expanded),
-/// else `<root>/agent`; `<root>` is `~/.omp`, or `~/<PI_CONFIG_DIR>`. Setup writes there; the service reads its
-/// `sessions/`.
+/// else `<root>/agent`; `<root>` is [`omp_config_root`]. Setup writes there; the service reads its `sessions/`.
 pub fn omp_agent_dir(profile: Option<&str>) -> PathBuf {
-	let config = env::var_nonempty("PI_CONFIG_DIR").unwrap_or_else(|| ".omp".to_owned());
-	let root = normalize(&homedir().join(config));
+	let root = omp_config_root();
 	if let Some(profile) = profile {
 		return root.join("profiles").join(profile).join("agent");
 	}

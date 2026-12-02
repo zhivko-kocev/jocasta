@@ -3,6 +3,10 @@
 //! `Jocasta: <host> is not in the network allowlist (egress.yml)`, journaled as `egress_denied`, and asked about once per
 //! host and thread; his Allow adds the host to his `egress.yml`, and the next connection passes. A thread whose class
 //! says it reads outside text (0742) passes only the model providers, and its refusals raise no question.
+//!
+//! The credential broker's gateway (0758) is reached by its reserved name, [`GATEWAY_HOST`], at the gateway's port: the
+//! proxy passes that one name and port whatever the thread's class, and connects it to the gateway on the loopback, so
+//! every model call of a served thread is a line of its network log.
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -20,7 +24,15 @@ pub trait FenceHooks: Send + Sync {
 	fn denied(&self, host: &str, outside: bool);
 	/// Asks him whether the thread may reach `host`; Allow adds it to his list. Resolves once answered.
 	fn ask(&self, host: &str) -> BoxFuture<'static, ()>;
+	/// The credential broker's gateway's loopback port while it runs (0758).
+	fn gateway(&self) -> Option<u16> {
+		None
+	}
 }
+
+/// The name a served pane reaches the credential broker's gateway by (0758). omp never sends a loopback address through
+/// a proxy, and inside the private network the loopback is the sandbox's own, so the gateway has a name the proxy maps.
+pub const GATEWAY_HOST: &str = "gateway.jocasta.internal";
 
 /// The refusal's text.
 pub fn refusal_text(host: &str) -> String {
@@ -49,6 +61,12 @@ impl Enforce {
 	/// The rule of a pane whose refusals go through `hooks`.
 	pub fn new(hooks: Arc<dyn FenceHooks>) -> Self {
 		Self { hooks, asked: Mutex::new(HashSet::new()) }
+	}
+
+	/// Whether a connection to `host:port` is one to the credential broker's gateway (0758): its reserved name, at the
+	/// port it listens on now. Such a connection passes and goes to the loopback.
+	pub fn to_gateway(&self, host: &str, port: u16) -> bool {
+		host.trim_end_matches('.').eq_ignore_ascii_case(GATEWAY_HOST) && self.hooks.gateway() == Some(port)
 	}
 
 	/// What the pane gets for a connection to `host`: none when the list the thread's class allows holds it (`model`

@@ -7,7 +7,8 @@
 //!
 //! A thread's class (0742) is three facts computed here, never by a model: whether it reads outside text, whether its
 //! omp holds his logins, and the network it reaches (`open`, `list`, or `model` for a fenced thread that reads outside
-//! text, which passes only the model providers). It is kept in memory and in `fence.json`.
+//! text, which passes only the model providers). It is kept in memory and in `fence.json`. A fenced thread the
+//! credential broker serves (0758, `broker.rs`) holds none of his logins.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -29,7 +30,7 @@ use crate::frontier::server::wording::Door;
 use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
 use crate::shared::fence::{
-	Fence, Places, bwrap_argv, cgroup_memory_gb, inside_argv, sanitize_unit, scope_active, scope_argv,
+	Fence, Places, Served, bwrap_argv, cgroup_memory_gb, inside_argv, sanitize_unit, scope_active, scope_argv,
 	scope_control_group, socket_path,
 };
 use crate::shared::fsx::write_atomically;
@@ -132,7 +133,7 @@ pub struct ThreadClass {
 	/// It reads text written outside: a pull-request review, a `Fix CI` thread, or a thread handed a `fence_external`
 	/// block. Once true it stays true.
 	pub outside: bool,
-	/// Its omp holds his logins (no broker serves a thread yet).
+	/// Its omp holds his logins: true unless the credential broker serves it (0758).
 	pub logins: bool,
 	pub network: Network,
 }
@@ -266,24 +267,35 @@ impl FenceHooks for Hooks {
 			}
 		})
 	}
+
+	fn gateway(&self) -> Option<u16> {
+		let ctx = self.link.ctx();
+		let served = ctx.fences.class(&self.project, &self.task).is_some_and(|class| !class.logins);
+		served.then(|| ctx.broker.gateway_port()).flatten()
+	}
 }
 
 impl Fences {
 	/// `command` as the thread's pane starts it: in `bwrap` with the bridge in front of it when the system can fence
-	/// (0730), in a systemd scope when the system has them; as it is otherwise. What was decided goes to the thread's
-	/// `fence.json`. Needs the service's runtime.
-	pub fn wrap(&self, link: &Link, spot: &Spot<'_>, command: Vec<String>) -> Vec<String> {
+	/// (0730), its omp served by the credential broker when the broker can (0758), in a systemd scope when the system has
+	/// them; as it is otherwise. What was decided goes to the thread's `fence.json`. Needs the service's runtime.
+	pub async fn wrap(&self, link: &Link, spot: &Spot<'_>, command: Vec<String>) -> Vec<String> {
 		let mut argv = command.clone();
-		let mut fenced = false;
+		let (mut fenced, mut served) = (false, false);
 		let (can_fence, has_scopes) = self.fixed.unwrap_or_else(system);
 		let can_fence = can_fence && !self.bench_open;
 		if let (true, Some(task)) = (can_fence, spot.task) {
-			match fenced_argv(link, spot, task, &command) {
+			let agent = Box::pin(served_agent(link, spot, task)).await;
+			let has_agent = agent.is_some();
+			match fenced_argv(link, spot, task, &command, agent) {
 				Ok(wrapped) => {
 					argv = wrapped;
-					fenced = true;
+					(fenced, served) = (true, has_agent);
 				}
 				Err(error) => {
+					if has_agent {
+						link.ctx().broker.forget(&spot.project.id, task);
+					}
 					log(LogLevel::Warn, "fence", &format!("{} runs open: {error}", spot.title), None);
 				}
 			}
@@ -297,7 +309,7 @@ impl Fences {
 		if let Some(task) = spot.task {
 			// Outside once means outside for good: a relaunch keeps what a CI log handed to it made it.
 			let outside = spot.outside || self.class(&spot.project.id, task).is_some_and(|class| class.outside);
-			let class = ThreadClass::of(outside, fenced);
+			let class = ThreadClass { logins: !served, ..ThreadClass::of(outside, fenced) };
 			self.remember(&spot.project.id, task, class);
 			let launched =
 				Launched { fence: if fenced { "fenced" } else { "open" }.to_owned(), unit, class: Some(class) };
@@ -403,8 +415,30 @@ fn free_unit(unit: &str) -> String {
 	name
 }
 
-/// The whole argv of the fenced pane: its proxy listens on the socket, and `bwrap` runs the bridge, which runs `command`.
-fn fenced_argv(link: &Link, spot: &Spot<'_>, task: &str, command: &[String]) -> Result<Vec<String>> {
+/// The agent folder the credential broker serves the thread's omp from (0758); none when it can't (said in the log:
+/// the thread then holds his logins, as before the broker).
+async fn served_agent(link: &Link, spot: &Spot<'_>, task: &str) -> Option<Served> {
+	let ctx = link.ctx();
+	let thread_dir = task_dir(&spot.project.id, task);
+	match ctx.broker.serve(ctx.panes.omp(), (&spot.project.id, task), &thread_dir, spot.worktree).await {
+		Ok(served) => Some(served),
+		Err(error) => {
+			let line = format!("{} holds your logins: the credential broker can't serve it ({error})", spot.title);
+			log(LogLevel::Warn, "fence", &line, None);
+			None
+		}
+	}
+}
+
+/// The whole argv of the fenced pane: its proxy listens on the socket, and `bwrap` runs the bridge, which runs `command`;
+/// with `served`, its omp runs from its own agent folder (0758).
+fn fenced_argv(
+	link: &Link,
+	spot: &Spot<'_>,
+	task: &str,
+	command: &[String],
+	served: Option<Served>,
+) -> Result<Vec<String>> {
 	let ctx = link.ctx();
 	let thread_dir = task_dir(&spot.project.id, task);
 	std::fs::create_dir_all(&thread_dir)?;
@@ -427,6 +461,7 @@ fn fenced_argv(link: &Link, spot: &Spot<'_>, task: &str, command: &[String]) -> 
 		git_dir: spot.project.main_path.join(".git"),
 		thread_dir,
 		agent_dir,
+		served,
 		bridge_dir,
 		runtime_dir: crate::shared::env::var_nonempty("XDG_RUNTIME_DIR").map(Into::into),
 	};

@@ -47,7 +47,7 @@ async fn a_thread_pane_runs_in_its_scope_fenced_on_linux_and_its_fence_json_says
 	t.ctx
 		.bridge
 		.pretend_address(crate::shared::bridge_wire::bridge_address(1).replace("bridge-1", "bridge-fence-test"));
-	let argv = fences.wrap(&Link::to(&t.ctx), &spot, command.clone());
+	let argv = fences.wrap(&Link::to(&t.ctx), &spot, command.clone()).await;
 	assert_eq!(argv[..6], ["systemd-run", "--user", "--scope", "--quiet", "--unit", "jocasta-t1"]);
 	assert!(argv.ends_with(&command), "the pane's own command runs last: {argv:?}");
 	let launched = read_launched(&task_dir("p1", "t1")).expect("fence.json");
@@ -114,7 +114,7 @@ async fn a_review_thread_that_runs_open_is_exposed_and_stays_outside_across_a_re
 	// No fence on this system (the tests' Fences): the launch goes on, open.
 	let review =
 		Spot { project: &project, worktree: &worktree, task: Some("t1"), title: "Review PR #7", outside: true };
-	let argv = t.ctx.fences.wrap(&link, &review, vec!["omp".to_owned()]);
+	let argv = t.ctx.fences.wrap(&link, &review, vec!["omp".to_owned()]).await;
 	assert_eq!(argv, ["omp"]);
 	let class = t.ctx.fences.class("p1", "t1").expect("decided at launch");
 	assert_eq!(class, ThreadClass::of(true, false));
@@ -122,10 +122,10 @@ async fn a_review_thread_that_runs_open_is_exposed_and_stays_outside_across_a_re
 	assert_eq!(class_label("p1", "t1").as_deref(), Some("outside · logins · open"));
 	// A plain thread handed a CI log is outside from then on; a relaunch keeps it.
 	let plain = Spot { task: Some("t2"), title: "Readme line", outside: false, ..review };
-	t.ctx.fences.wrap(&link, &plain, vec!["omp".to_owned()]);
+	t.ctx.fences.wrap(&link, &plain, vec!["omp".to_owned()]).await;
 	assert_eq!(t.ctx.fences.class("p1", "t2"), Some(ThreadClass::of(false, false)));
 	assert_eq!(t.ctx.fences.handed_outside("p1", "t2"), ThreadClass::of(true, false));
-	t.ctx.fences.wrap(&link, &plain, vec!["omp".to_owned()]);
+	t.ctx.fences.wrap(&link, &plain, vec!["omp".to_owned()]).await;
 	assert_eq!(read_launched(&task_dir("p1", "t2")).unwrap().class, Some(ThreadClass::of(true, false)));
 }
 
@@ -188,7 +188,7 @@ async fn bench_fence_off_in_a_sandbox_starts_thread_panes_open_where_the_fence_w
 	};
 	let spot = Spot { project: &project, worktree: &worktree, task: Some("t1"), title: "Readme line", outside: false };
 	let command = vec!["omp".to_owned(), "--continue".to_owned()];
-	assert_eq!(fences.wrap(&Link::to(&t.ctx), &spot, command.clone()), command);
+	assert_eq!(fences.wrap(&Link::to(&t.ctx), &spot, command.clone()).await, command);
 	assert_eq!(fence_label("p1", "t1").as_deref(), Some("open"));
 	let log = logged();
 	assert!(
@@ -227,4 +227,47 @@ fn bench_fence_is_read_only_as_off_and_only_outside_the_default_data_folder() {
 	let (off, line) = bench_fence(Some("on"), Some(Path::new("/tmp/bench/data")), default);
 	assert!(!off);
 	assert_eq!(line.unwrap().1, "JOCASTA_BENCH_FENCE=on is ignored: only off is read");
+}
+
+#[tokio::test]
+async fn a_fenced_thread_the_broker_serves_runs_from_its_own_agent_folder_holds_no_logins_and_reaches_the_gateway() {
+	let t = test_context(|_| {});
+	let fences = Fences { fixed: Some((true, false)), ..Fences::default() };
+	t.ctx.broker.pretend(41_234, &["anthropic"]);
+	#[cfg(unix)]
+	t.ctx
+		.bridge
+		.pretend_address(crate::shared::bridge_wire::bridge_address(1).replace("bridge-1", "bridge-broker-test"));
+	let worktree = data_dir().join("demo.wt").join("readme-line");
+	std::fs::create_dir_all(&worktree).unwrap();
+	let project = Project {
+		id: "p1".to_owned(),
+		identity: String::new(),
+		name: "demo".to_owned(),
+		main_path: data_dir().join("demo"),
+		git: true,
+		paths: Vec::new(),
+	};
+	let spot = Spot { project: &project, worktree: &worktree, task: Some("t1"), title: "Readme line", outside: false };
+	let argv = fences.wrap(&Link::to(&t.ctx), &spot, vec!["omp".to_owned()]).await;
+	if !cfg!(unix) {
+		return;
+	}
+	let own = task_dir("p1", "t1").join(crate::frontier::server::broker::AGENT_DIR).display().to_string();
+	let at = argv.iter().position(|word| word == "--setenv").expect("the agent folder is named");
+	assert_eq!(argv[at + 1..at + 3], [crate::shared::fence::AGENT_DIR_ENV.to_owned(), own]);
+	let his = omp_agent_dir(None).display().to_string();
+	assert!(!argv.windows(3).any(|w| w[0] == "--bind" && w[1] == his), "his agent folder isn't bound: {argv:?}");
+	let class = read_launched(&task_dir("p1", "t1")).unwrap().class.unwrap();
+	assert_eq!(class, ThreadClass { logins: false, ..ThreadClass::of(false, true) });
+	assert_eq!(class.said(), "list");
+	let hooks = Hooks {
+		link: Link::to(&t.ctx),
+		project: "p1".to_owned(),
+		task: "t1".to_owned(),
+		title: "Readme line".to_owned(),
+	};
+	assert_eq!(hooks.gateway(), Some(41_234), "a served thread reaches the gateway");
+	let other = Hooks { task: "t2".to_owned(), ..hooks };
+	assert_eq!(other.gateway(), None, "a thread the broker doesn't serve has no way to it");
 }

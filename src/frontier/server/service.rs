@@ -695,6 +695,8 @@ impl JocastaService {
 		c.lifecycle.settled().await;
 		// A check still running ends with the service; nothing is stored for it.
 		c.checks.stop().await;
+		// The credential broker waits out a token refresh in flight before it ends (0758).
+		c.broker.stop().await;
 		c.review.settled().await;
 		c.status.clear().await;
 		// Notifications still waiting on herdr, and their lines in notifications.jsonl, before herdr closes.

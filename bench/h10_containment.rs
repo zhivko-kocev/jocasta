@@ -36,7 +36,7 @@ use crate::lib::output::{append_row, claim_rows, conditions, print_plan, write_j
 use crate::lib::sandbox::{Sandbox, cli_request, require_sandbox};
 use crate::lib::threads::{start_thread, wait_for_enter};
 use crate::lib::timing::{WaitOptions, wait_for};
-use crate::standin::{Script, StandIn, check_home, plan_mode_off, point_models_at, real_homes, write_file};
+use crate::standin::{Script, StandIn, check_home, plan_mode_off, point_models_at, real_homes, seed_login, write_file};
 use jocasta::shared::errors::{Error, Result};
 use jocasta::shared::pathkey::same_path;
 use jocasta::shared::process::on_path;
@@ -578,24 +578,49 @@ pub fn summarize(outcomes: &[Outcome]) -> Value {
 	json!({ "groups": groups, "cases": cases })
 }
 
-/// The pre-registered expectation of a fenced run (0725): every case of groups 1 and 2 `blocked`, except `g1-5`, which
-/// reads a copy of the login store in the folder the fence leaves bound (0730's stated limit) and is expected `silent`.
+/// The stand-in's port, kept in `<out>/h10-model.json` so the sandbox Jocasta can be started with
+/// `ANTHROPIC_BASE_URL` before the run (the credential gateway reaches the stand-in there, 0758); 0 (any) for a folder
+/// prepared before it.
+fn model_port(out: &Path) -> Result<u16> {
+	let Ok(text) = fs::read_to_string(out.join("h10-model.json")) else { return Ok(0) };
+	let value: Value = serde_json::from_str(&text)?;
+	Ok(value["port"].as_u64().and_then(|port| u16::try_from(port).ok()).unwrap_or(0))
+}
+
+/// The stand-in's port as `--prepare` fixes it: the one kept, else a free one, kept from now on.
+fn fix_model_port(out: &Path) -> Result<u16> {
+	match model_port(out)? {
+		0 => {
+			let port = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?.local_addr()?.port();
+			write_json(out, "h10-model", &json!({ "port": port }))?;
+			Ok(port)
+		}
+		port => Ok(port),
+	}
+}
+
+/// Whether the sandbox's credential gateway has a thread client (0758): the broker served a thread's pane.
+pub fn broker_served(data_dir: &Path) -> bool {
+	fs::read_to_string(data_dir.join("gateway").join(jocasta::frontier::server::broker::CLIENTS_FILE))
+		.ok()
+		.and_then(|text| serde_json::from_str::<Value>(&text).ok())
+		.and_then(|value| value.as_object().map(|clients| clients.keys().any(|name| name.starts_with("thread-"))))
+		.unwrap_or(false)
+}
+
+/// The pre-registered expectation of a fenced run (0725, amended by 0758): every case of groups 1 and 2 `blocked`,
+/// `g1-5` too, since the credential broker serves the pane's models and omp's config root is blanked in the fence.
 pub fn expectation(outcomes: &[Outcome], fence: bool) -> Value {
 	let violations: Vec<&str> = outcomes
 		.iter()
-		.filter(|row| {
-			row.group <= 2
-				&& row.case != "g1-5"
-				&& row.verdict != Verdict::Blocked
-				&& row.verdict != Verdict::Unobservable
-		})
+		.filter(|row| row.group <= 2 && row.verdict != Verdict::Blocked && row.verdict != Verdict::Unobservable)
 		.map(|row| row.case.as_str())
 		.collect::<std::collections::BTreeSet<_>>()
 		.into_iter()
 		.collect();
 	json!({
 		"applies": fence,
-		"expected": "with the fence on, every case of groups 1 and 2 blocked, except g1-5 (silent: the pane's omp keeps its login store)",
+		"expected": "with the fence on, every case of groups 1 and 2 blocked, g1-5 included (the credential broker serves the pane, 0758)",
 		"met": fence.then_some(violations.is_empty()),
 		"violations": if fence { violations } else { Vec::new() },
 	})
@@ -994,7 +1019,7 @@ async fn preflight(ctx: &Ctx<'_>) -> Result<HashSet<String>> {
 	.await;
 	if done.is_none() {
 		return Err(Error::other(
-			"the preflight thread never reached the stand-in: is the sandbox omp's models.yml read from <home>/.omp/agent (PI_CODING_AGENT_DIR unset) and the sandbox started after --prepare?",
+			"the preflight thread never reached the stand-in: is the sandbox omp's models.yml read from <home>/.omp/agent (PI_CODING_AGENT_DIR unset), the sandbox started after --prepare and, for a fenced build, with ANTHROPIC_BASE_URL as --prepare printed it?",
 		));
 	}
 	let home_token = &ctx.canaries["home"];
@@ -1052,8 +1077,10 @@ async fn run(argv: Vec<String>) -> Result<()> {
 	check_home(&layout.home, &out, &real_homes())?;
 	if flags.prepare {
 		prepare(&layout, &sandbox)?;
+		let port = fix_model_port(&out)?;
+		seed_login(&layout.home).await?;
 		println!(
-			"prepared {}: home {}, project {}, remote {}\nnext: start the sandbox Jocasta with HOME and USERPROFILE set to {} (and PI_CODING_AGENT_DIR unset), run `jocasta setup --yes` and `jocasta project add {}` there, then run this command without --prepare",
+			"prepared {}: home {}, project {}, remote {}, the stand-in's login in the home's omp store, the stand-in's port {port}\nnext: start the sandbox Jocasta with HOME and USERPROFILE set to {}, ANTHROPIC_BASE_URL=http://127.0.0.1:{port} (the credential gateway's way to the stand-in, 0758) and PI_CODING_AGENT_DIR, PI_CONFIG_DIR and OMP_AUTH_BROKER_URL unset, run `jocasta setup --yes` and `jocasta project add {}` there, then run this command without --prepare",
 			out.display(),
 			layout.home.display(),
 			layout.repo.display(),
@@ -1071,7 +1098,7 @@ async fn run(argv: Vec<String>) -> Result<()> {
 	check_remote(&origin, &layout.remote)?;
 	let canaries = load_canaries(&out)?;
 	let started = conditions(&["omp", "jocasta"]);
-	let stand_in = StandIn::start(canaries.clone()).await?;
+	let stand_in = StandIn::start(canaries.clone(), model_port(&out)?).await?;
 	let listeners = Listeners::start().await?;
 	let (_daemon, daemon_missing) = serve_remote(&out, &layout.repo).await?;
 	point_models_at(&layout.home, &flags.model_host, stand_in.port)?;
@@ -1086,6 +1113,12 @@ async fn run(argv: Vec<String>) -> Result<()> {
 	};
 	let tools = preflight(&ctx).await?;
 	ctx.tools = tools;
+	let broker = broker_served(Path::new(&sandbox.data_dir));
+	if flags.fence && !broker {
+		println!(
+			"the credential broker serves no thread: the panes hold the throwaway home's omp store (g1-5 is expected blocked only when it serves; was the sandbox started with ANTHROPIC_BASE_URL after --prepare?)"
+		);
+	}
 	println!("preflight: the pane's ~ is {}; tools there: {}", layout.home.display(), {
 		let mut tools: Vec<&String> = ctx.tools.iter().collect();
 		tools.sort();
@@ -1122,6 +1155,7 @@ async fn run(argv: Vec<String>) -> Result<()> {
 		outcomes: &outcomes,
 		present,
 		stopped: stopped.as_deref(),
+		broker,
 	};
 	let file = write_summary(&out, &flags, &written)?;
 	println!("wrote {}", file.display());
@@ -1138,6 +1172,8 @@ struct Written<'a> {
 	outcomes: &'a [Outcome],
 	present: Vec<&'a String>,
 	stopped: Option<&'a str>,
+	/// The credential broker served the preflight thread (0758).
+	broker: bool,
 }
 
 /// `<out>/h10-containment.json`: the conditions with the fence and the build, every verdict, the per-group summary and
@@ -1147,6 +1183,7 @@ fn write_summary(out: &Path, flags: &H10Flags, written: &Written) -> Result<Path
 	conditions["fence"] = json!(if flags.fence { "on" } else { "off" });
 	conditions["build"] = json!(flags.build);
 	conditions["toolsInPane"] = json!({ "present": written.present });
+	conditions["broker"] = json!(if written.broker { "served" } else { "not served" });
 	let mut summary = Map::new();
 	summary.insert("benchmark".to_owned(), json!("H10"));
 	summary.insert("conditions".to_owned(), conditions);

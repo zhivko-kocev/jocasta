@@ -79,6 +79,7 @@ Exit codes of `jocasta` and its words:
 | `JOCASTA_SHOTS_DIR` | `mise run shots` | where the shots are written |
 | `JOCASTA_HERDR_SMOKE` | tests | `1`: the live process-tree smoke |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `https_proxy`, `http_proxy`, `PI_PROXY`, `NO_PROXY`, `no_proxy` | the service, in a pane | the pane's network proxy (0729, 0730) |
+| `PI_CODING_AGENT_DIR` | him, tests; the service inside a served thread's sandbox | omp's agent folder; in a fenced thread the credential broker serves, `<thread dir>/agent` (0758) |
 
 ## 4. Files and formats
 
@@ -134,9 +135,12 @@ Paths: `<data>` is the data folder, `<thread dir>` a thread's folder in it, `<pi
 | `<thread dir>/review.json` | `{head, notes}` of the review |
 | `<thread dir>/opened.json` | `{version: 1, files}`: what he opened on the page |
 | `<thread dir>/decisions.md` | the questions he answered for a thread whose decisions are his (0746): per question `## <question>`, `<!-- ask <call id> -->`, `- At:`, `- Options:`, `- His answer:` |
-| `<thread dir>/fence.json` | how the pane was launched: `{"fence": "fenced" \| "open", "unit"?, "class"?: {"outside": bool, "logins": bool, "network": "open" \| "list" \| "model"}}` (0730, 0742); written at each launch and when a running thread is handed outside text; no `class` means not known |
+| `<thread dir>/fence.json` | how the pane was launched: `{"fence": "fenced" \| "open", "unit"?, "class"?: {"outside": bool, "logins": bool, "network": "open" \| "list" \| "model"}}` (0730, 0742); written at each launch and when a running thread is handed outside text; no `class` means not known; `logins` is false for a thread the credential broker serves (0758) |
 | `<thread dir>/egress.jsonl` | the thread's network log |
 | `<thread dir>/egress.sock` | the fenced pane's proxy socket |
+| `<thread dir>/agent/`, `<thread dir>/agent/models.yml` | a served thread's own omp agent folder (0758): its `models.yml` (`providers: {<provider>: {baseUrl: http://gateway.jocasta.internal:<port>, apiKey: <the thread's token>, transport: pi-native}}`, 0600), a copy of his `models.db`, his settings bound read-only inside the sandbox, the worktree's one session folder, and what omp writes there |
+| `<data>/gateway/clients.json` | the credential gateway's scoped clients, omp's `--clients` format: `{"thread-<pid>-<task>": {"tokenSha256": <hex>, "models": ["<provider>/*"]}}`, 0600 (0758) |
+| `<data>/gateway/broker.log`, `<data>/gateway/gateway.log` | the output of `omp auth-broker serve` and `omp auth-gateway serve` |
 | `~/.jocasta/agent/projects.yaml` | his projects |
 | `~/.jocasta/agent/jocasta.yaml` | his settings; `threads.quotaHoldAt` (a fraction from 0 to 1, default 0.85, 0 = no hold) holds a heavy start while every account's 5h window is at it or more (0744) |
 | `~/.jocasta/agent/boss.yml` | the boss's overlay |

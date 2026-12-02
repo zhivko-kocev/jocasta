@@ -433,6 +433,21 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"presence",
 		"written by the running service at each launch of a thread's omp (0730); the binary carries the name",
 	),
+	(
+		"file:<data>/gateway/clients.json",
+		"presence",
+		"written by the running service when the credential broker serves a fenced thread (0758); the binary carries the name",
+	),
+	(
+		"file:<thread dir>/agent/models.yml",
+		"presence",
+		"written by the running service for a fenced thread the credential broker serves (0758); the binary carries the name",
+	),
+	(
+		"env:PI_CODING_AGENT_DIR",
+		"presence",
+		"omp's agent folder: his or a test's; set by the service only inside a served thread's sandbox (0758); the binary carries the name",
+	),
 	("file:<data>/jocasta-service.json", "live", ""),
 	("file:~/.jocasta/agent/projects.yaml", "live", ""),
 	(

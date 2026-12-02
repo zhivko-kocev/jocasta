@@ -192,7 +192,9 @@ The contract block (2026-12-02, record 0746): `thread_start` takes `paths` and `
 
 The merge train (2026-12-02, record 0751): a finish by merge joins its project's train (`<data>/projects/<pid>/train.json`, journal `train {pos}`, board `landing (<n> in line)`) after its door, clean room and one Allow; one car lands at a time, trunk merged into the branch and the door's checks run on the merged tree without asking; a failure leaves the train with today's `not merged` line. Builder's reading, for him to confirm: the train's checks on the merged tree replace 0454's second review turn after trunk moved.
 
-Next: budgets and units (0750, 0755), sketches and attention (0756, 0757), the credential broker (0758), take the wheel (0759), the craft pages (0760), then the live check, the demo, the footprint and the release.
+The credential broker (2026-12-02, record 0758; the check in `docs/research/credential-broker.md`): the first fenced launch starts `omp auth-broker serve` and `omp auth-gateway serve` outside every fence; each fenced thread gets a scoped gateway token, its own agent folder `<thread dir>/agent/` as `PI_CODING_AGENT_DIR` with a generated `models.yml`, his settings read-only and only its own session folder bound, no provider key variables, and reaches the gateway only through its proxy (every model call in the network log); its class says `logins` false. When the broker can't serve, the thread launches as before with `logins` true. H10's fenced expectation for g1-5 is now `blocked`; `h10-containment --prepare` seeds a stand-in login in the throwaway home so the broker serves the bench. Not yet seen end to end: a whole fenced thread of the service through the gateway (lane M's H10 run shows it).
+
+Next: budgets and units (0750, 0755), sketches and attention (0756, 0757), take the wheel (0759), the craft pages (0760), then the live check, the demo, the footprint and the release.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

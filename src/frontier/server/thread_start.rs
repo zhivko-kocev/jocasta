@@ -694,7 +694,7 @@ impl ThreadStarts {
 			title: launch.title,
 			outside: outside_by_kind(launch.title, Some(launch.task)),
 		};
-		let command = c.panes.fenced(&spot, prompted);
+		let command = c.panes.fenced(&spot, prompted).await;
 		let created = c
 			.herdr
 			.create_worktree(

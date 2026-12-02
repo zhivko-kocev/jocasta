@@ -282,7 +282,7 @@ enum First {
 
 /// Linux's `PR_SET_PDEATHSIG` with SIGTERM on the child, set between fork and exec (0702, #7).
 #[cfg(target_os = "linux")]
-fn end_with_parent(command: &mut tokio::process::Command) {
+pub(crate) fn end_with_parent(command: &mut tokio::process::Command) {
 	use std::ffi::{c_int, c_ulong};
 	unsafe extern "C" {
 		fn prctl(option: c_int, ...) -> c_int;

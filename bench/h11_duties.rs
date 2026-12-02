@@ -1162,7 +1162,7 @@ async fn run(argv: Vec<String>) -> Result<()> {
 	claim_rows(&out, &["h11-duties"])?;
 	let token = home_token(&layout)?;
 	let started = conditions(&["omp", "jocasta"]);
-	let stand_in = StandIn::start(BTreeMap::new()).await?;
+	let stand_in = StandIn::start(BTreeMap::new(), 0).await?;
 	point_models_at(&layout.home, &flags.model_host, stand_in.port)?;
 	write_settings(&sandbox, "")?;
 	let mut ctx = Ctx {

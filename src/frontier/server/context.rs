@@ -17,6 +17,7 @@ use crate::frontier::server::allow::AllowGate;
 use crate::frontier::server::board::PhaseLines;
 use crate::frontier::server::boss::LaunchedPanes;
 use crate::frontier::server::bridge::Bridge;
+use crate::frontier::server::broker::Broker;
 use crate::frontier::server::checks::{Admission, CheckRunner, CheckRunnerOptions, checks_dir};
 use crate::frontier::server::ci_watch::CiWatch;
 use crate::frontier::server::day::{Day, SharedCatalog};
@@ -250,6 +251,8 @@ pub struct ServiceContext {
 	pub egress: Egress,
 	/// How a thread's omp is fenced, and what its scope uses (0730).
 	pub fences: Fences,
+	/// The credential broker and gateway that serve fenced threads' model calls without his logins (0758).
+	pub broker: Broker,
 	/// Each open thread's phase as the refresh tick last saw it, for the board's phase lines (0718).
 	pub phase_lines: PhaseLines,
 }
@@ -313,6 +316,7 @@ impl ServiceContext {
 			doors: Doors::default(),
 			egress: Egress::default(),
 			fences: Fences::default(),
+			broker: Broker::default(),
 			phase_lines: PhaseLines::default(),
 			catalog,
 			options,

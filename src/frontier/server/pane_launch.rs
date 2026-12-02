@@ -435,7 +435,8 @@ impl PaneLauncher {
 				let (project, title) = thread.with(|t| (t.project.clone(), t.title.clone()));
 				let task_id = task.as_ref().map(|task| task.id.as_str());
 				let outside = outside_by_kind(&title, task.as_ref());
-				self.fenced(&Spot { project: &project, worktree: cwd, task: task_id, title: &title, outside }, started)
+				let spot = Spot { project: &project, worktree: cwd, task: task_id, title: &title, outside };
+				self.fenced(&spot, started).await
 			}
 			None => started,
 		};
@@ -459,9 +460,10 @@ impl PaneLauncher {
 	}
 
 	/// A thread pane's command as it starts: in the fence's sandbox and a systemd scope where the system has them
-	/// (0730), as it is otherwise.
-	pub fn fenced(&self, spot: &Spot<'_>, command: Vec<String>) -> Vec<String> {
-		self.link.ctx().fences.wrap(&self.link, spot, command)
+	/// (0730), its omp served by the credential broker where it can be (0758), as it is otherwise.
+	pub async fn fenced(&self, spot: &Spot<'_>, command: Vec<String>) -> Vec<String> {
+		// Boxed: the broker's start would otherwise sit in every launch's future, on the stack of the thread start.
+		Box::pin(self.link.ctx().fences.wrap(&self.link, spot, command)).await
 	}
 
 	/// A sleeping pane's argv (0676, 0689): the shell draws it, showing `text`.

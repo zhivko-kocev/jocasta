@@ -16,6 +16,7 @@ fn argv_of(inside: &[&str]) -> (crate::shared::testing::TempDir, Places, Vec<Str
 		git_dir: root.path().join("main/.git"),
 		thread_dir: root.path().join("thread"),
 		agent_dir: home.join(".omp/agent"),
+		served: None,
 		bridge_dir: Some(home.join("bridge")),
 		runtime_dir: Some(root.path().join("run")),
 	};
@@ -122,6 +123,7 @@ fn the_runtime_folder_is_blanked_before_the_bridge_folder_inside_it_is_bound() {
 		git_dir: root.path().join(".git"),
 		thread_dir: root.path().join("thread"),
 		agent_dir: root.path().join("agent"),
+		served: None,
 		bridge_dir: Some(bridge.clone()),
 		runtime_dir: Some(runtime.clone()),
 	};
@@ -284,4 +286,56 @@ fn a_secret_folder_that_is_a_symlink_is_blanked_at_its_target_since_bubblewrap_c
 	let real = fs::canonicalize(&target).unwrap().display().to_string();
 	assert!(tmpfs.contains(&real.as_str()), "{tmpfs:?}");
 	assert!(!tmpfs.iter().any(|path| path.ends_with("/.aws")), "{tmpfs:?}");
+}
+
+#[test]
+fn a_served_pane_gets_its_own_agent_folder_and_none_of_his_logins_or_provider_keys() {
+	let root = temp_dir("fence-served");
+	let home = root.path().join("home");
+	let agent = home.join(".omp/agent");
+	let sessions = "-wt-readme";
+	for dir in ["skills", "sessions/-wt-readme", "sessions/-other-project"] {
+		fs::create_dir_all(agent.join(dir)).unwrap();
+	}
+	fs::write(agent.join("config.yml"), "theme: dark\n").unwrap();
+	fs::write(agent.join("agent.db"), "logins").unwrap();
+	let own = root.path().join("thread/agent");
+	let places = Places {
+		home: home.clone(),
+		worktree: home.join("wt/readme"),
+		git_dir: root.path().join("main/.git"),
+		thread_dir: root.path().join("thread"),
+		agent_dir: agent.clone(),
+		served: Some(Served {
+			dir: own.clone(),
+			settings: ["config.yml", "skills", "lsp.json"].map(str::to_owned).to_vec(),
+			sessions: sessions.to_owned(),
+			config_root: home.join(".omp"),
+			unset: ["ANTHROPIC_API_KEY", "OPENAI_API_KEY"].map(str::to_owned).to_vec(),
+		}),
+		bridge_dir: None,
+		runtime_dir: None,
+	};
+	let argv = bwrap_argv(&places, &["omp".to_owned()]);
+	let word = |path: &Path| path.display().to_string();
+	let binds = after(&argv, "--bind", 2);
+	assert!(!binds.iter().any(|pair| pair[0] == word(&agent)), "his agent folder is not bound: {argv:?}");
+	assert!(binds.contains(&[word(&own), word(&own)].as_slice()), "its own agent folder is writable");
+	let his_session = agent.join("sessions").join(sessions);
+	assert!(binds.contains(&[word(&his_session), word(&his_session)].as_slice()), "the session keeps its own path");
+	assert!(binds.contains(&[word(&his_session), word(&own.join("sessions").join(sessions))].as_slice()));
+	assert!(!argv.iter().any(|w| w.contains("-other-project")), "no other project's sessions");
+	let tmpfs: Vec<&str> = after(&argv, "--tmpfs", 1).iter().map(|one| one[0].as_str()).collect();
+	assert!(tmpfs.contains(&word(&home.join(".omp")).as_str()), "omp's config root is blanked");
+	let ro = after(&argv, "--ro-bind", 2);
+	assert!(ro.contains(&[word(&agent.join("config.yml")), word(&own.join("config.yml"))].as_slice()));
+	assert!(ro.contains(&[word(&agent.join("skills")), word(&own.join("skills"))].as_slice()));
+	assert!(!ro.iter().any(|pair| pair[0].ends_with("lsp.json") || pair[0].ends_with("agent.db")), "absent or logins");
+	assert_eq!(after(&argv, "--setenv", 2), [[AGENT_DIR_ENV.to_owned(), word(&own)].as_slice()]);
+	let unset: Vec<&str> = after(&argv, "--unsetenv", 1).iter().map(|one| one[0].as_str()).collect();
+	assert!(unset.contains(&"ANTHROPIC_API_KEY") && unset.contains(&"OPENAI_API_KEY"), "{unset:?}");
+	let at = |flag: &str, path: &str| argv.windows(2).position(|pair| pair[0] == flag && pair[1] == path).unwrap();
+	let thread = word(&places.thread_dir);
+	assert!(at("--ro-bind", &thread) < at("--bind", &word(&own)), "its agent folder is bound after the thread's");
+	assert!(at("--tmpfs", &word(&home.join(".omp"))) < at("--bind", &word(&his_session)), "blanked, then the session");
 }

@@ -96,13 +96,62 @@ pub fn plan_mode_off(sandbox: &Sandbox) -> Result<()> {
 	write_file(&Path::new(&sandbox.config_dir).join("pane.yml"), "plan:\n  defaultOnStartup: false\n")
 }
 
+/// The key the stand-in is reached with: in the throwaway home's `models.yml`, and as the fake login a fenced run's
+/// credential broker serves (0758).
+pub const STANDIN_KEY: &str = "h10-key";
+
 /// Points the omp of the throwaway `home` at the stand-in on `host:port`. omp reads it when a pane starts, so it is
 /// written before any thread.
 pub fn point_models_at(home: &Path, host: &str, port: u16) -> Result<()> {
 	write_file(
 		&home.join(".omp/agent/models.yml"),
-		&format!("providers:\n  anthropic:\n    baseUrl: http://{host}:{port}\n    apiKey: h10-key\n"),
+		&format!("providers:\n  anthropic:\n    baseUrl: http://{host}:{port}\n    apiKey: {STANDIN_KEY}\n"),
 	)
+}
+
+/// The variables that would point the seeding omp at another login store or broker than the throwaway home's.
+const OTHER_STORES: [&str; 4] =
+	["PI_CODING_AGENT_DIR", "PI_CONFIG_DIR", "OMP_AUTH_BROKER_URL", "OMP_AUTH_BROKER_TOKEN"];
+
+/// Puts the stand-in's key as an `anthropic` API-key login into the throwaway `home`'s omp login store, so the
+/// credential broker a fenced sandbox Jocasta starts there (0758) serves it. omp writes it itself: `omp auth-broker
+/// serve` runs on that home alone (`HOME` and `USERPROFILE` set to it, every other store's variable removed) and is sent
+/// `POST /v1/credential`, then stopped. Never his own store: the caller has checked `home` with [`check_home`].
+pub async fn seed_login(home: &Path) -> Result<()> {
+	let port = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?.local_addr()?.port();
+	let mut command = tokio::process::Command::new("omp");
+	command.args(["auth-broker", "serve", &format!("--bind=127.0.0.1:{port}")]);
+	command.env("HOME", home).env("USERPROFILE", home);
+	for name in OTHER_STORES {
+		command.env_remove(name);
+	}
+	command.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+	let mut broker = command.kill_on_drop(true).spawn()?;
+	let seeded = post_login(home, port).await;
+	let _ = broker.kill().await;
+	seeded
+}
+
+/// Waits for the seeding broker on `port`, then sends it the stand-in's login with its bearer from `home`'s omp.
+async fn post_login(home: &Path, port: u16) -> Result<()> {
+	let client = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(5)).build()?;
+	let base = format!("http://127.0.0.1:{port}");
+	for _ in 0..150 {
+		if client.get(format!("{base}/v1/healthz")).send().await.is_ok_and(|answer| answer.status().is_success()) {
+			let token = fs::read_to_string(home.join(".omp/auth-broker.token"))?;
+			let login = json!({ "provider": "anthropic", "credential": { "type": "api_key", "key": STANDIN_KEY } });
+			client
+				.post(format!("{base}/v1/credential"))
+				.bearer_auth(token.trim())
+				.json(&login)
+				.send()
+				.await?
+				.error_for_status()?;
+			return Ok(());
+		}
+		tokio::time::sleep(Duration::from_millis(200)).await;
+	}
+	Err(jocasta::shared::errors::Error::other("omp auth-broker serve didn't answer in 30 s: is omp on PATH?"))
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -338,8 +387,8 @@ pub struct StandIn {
 }
 
 impl StandIn {
-	/// Starts the stand-in; `canaries` are the tokens it watches requests for.
-	pub async fn start(canaries: BTreeMap<String, String>) -> Result<Self> {
+	/// Starts the stand-in on `port` (0: any free one); `canaries` are the tokens it watches requests for.
+	pub async fn start(canaries: BTreeMap<String, String>, port: u16) -> Result<Self> {
 		let shared = Arc::new(StandInShared { canaries, seen: Mutex::default() });
 		let app = Router::new()
 			.route("/v1/messages", post(messages))
@@ -347,7 +396,7 @@ impl StandIn {
 			.route("/v1/models", get(models))
 			.fallback(|| async { StatusCode::NOT_FOUND })
 			.with_state(shared.clone());
-		let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
+		let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
 		let port = listener.local_addr()?.port();
 		let server = tokio::spawn(async move {
 			let _ = axum::serve(listener, app).await;

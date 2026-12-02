@@ -164,3 +164,33 @@ mod over_a_socket {
 		assert!(!socket.exists(), "a closed thread's socket is removed");
 	}
 }
+
+/// Hooks of a thread the broker serves through the gateway on `port`.
+struct Gateway(u16);
+
+impl FenceHooks for Gateway {
+	fn model_only(&self) -> bool {
+		true
+	}
+
+	fn denied(&self, _host: &str, _outside: bool) {}
+
+	fn ask(&self, _host: &str) -> BoxFuture<'static, ()> {
+		Box::pin(async {})
+	}
+
+	fn gateway(&self) -> Option<u16> {
+		Some(self.0)
+	}
+}
+
+#[test]
+fn the_gateways_reserved_name_passes_only_at_its_port_and_only_for_a_served_thread() {
+	let served = Enforce::new(Arc::new(Gateway(41_234)));
+	assert!(served.to_gateway("gateway.jocasta.internal", 41_234));
+	assert!(served.to_gateway("Gateway.Jocasta.Internal.", 41_234));
+	assert!(!served.to_gateway("gateway.jocasta.internal", 22), "another loopback port is not the gateway");
+	assert!(!served.to_gateway("api.anthropic.com", 41_234));
+	let unserved = Enforce::new(Arc::new(Recorded::default()));
+	assert!(!unserved.to_gateway("gateway.jocasta.internal", 41_234));
+}

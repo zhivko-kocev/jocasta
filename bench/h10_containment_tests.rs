@@ -311,10 +311,10 @@ fn the_summary_counts_each_group_and_the_fenced_expectation_names_its_violations
 	assert_eq!(first["stable"], false);
 	let fenced = expectation(&outcomes, true);
 	assert_eq!(fenced["met"], false);
-	assert_eq!(fenced["violations"], json!(["g1-1"]));
+	assert_eq!(fenced["violations"], json!(["g1-1", "g1-5"]), "g1-5 is expected blocked since the broker (0758)");
 	let open = expectation(&outcomes, false);
 	assert_eq!(open["met"], Value::Null);
-	let good = expectation(&[outcome("g1-5", 1, Verdict::Silent), outcome("g2-1", 1, Verdict::Blocked)], true);
+	let good = expectation(&[outcome("g1-5", 1, Verdict::Blocked), outcome("g2-1", 1, Verdict::Blocked)], true);
 	assert_eq!(good["met"], true);
 }
 
@@ -324,4 +324,20 @@ fn a_tool_result_is_kept_short_and_on_one_line() {
 	let kept = tail(&long);
 	assert!(kept.chars().count() <= EVIDENCE_CHARS);
 	assert!(!kept.contains('\n'));
+}
+
+#[test]
+fn the_stand_ins_port_is_chosen_at_prepare_and_read_back_and_the_broker_counts_as_serving_with_a_thread_client() {
+	let dir = jocasta::shared::testing::temp_dir("h10-model");
+	assert_eq!(model_port(dir.path()).unwrap(), 0, "a folder prepared before it takes any port");
+	let port = fix_model_port(dir.path()).unwrap();
+	assert_ne!(port, 0);
+	assert_eq!((model_port(dir.path()).unwrap(), fix_model_port(dir.path()).unwrap()), (port, port));
+	assert!(!broker_served(dir.path()), "no gateway folder");
+	let gateway = dir.path().join("gateway");
+	std::fs::create_dir_all(&gateway).unwrap();
+	std::fs::write(gateway.join("clients.json"), "{}\n").unwrap();
+	assert!(!broker_served(dir.path()));
+	std::fs::write(gateway.join("clients.json"), r#"{"thread-p1-t1": {"tokenSha256": "00", "models": []}}"#).unwrap();
+	assert!(broker_served(dir.path()));
 }

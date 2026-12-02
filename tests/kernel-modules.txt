@@ -40,3 +40,4 @@ src/shared/line_rpc.rs
 src/shared/service_file.rs
 src/frontier/server/why.rs
 src/frontier/server/contract.rs
+src/frontier/server/broker.rs
