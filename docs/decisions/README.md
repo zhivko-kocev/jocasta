@@ -550,7 +550,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0541](0541-k7-k10-omp-covers-tools-models-and-budgets.md) | K7–K10: omp already covers tool lists and models per phase; prewalk and keep-alive pings are measured; each thread warns at $50 | product | v1 | program | 2026-11-08 | 0575, 0583, 0586 |
 | [0542](0542-k5-index-and-k6-checks-and-dev-servers.md) | K5 and K6: a shared code index behind graph_search, cached service-side checks, and dev servers, each tried and kept if it measures better | product | v1 | program | 2026-11-08 | 0546, 0571, 0577, 0582, 0604, 0605, 0610 |
 | [0543](0543-benchmark-design-for-harness-os-rerun.md) | The rerun's design: seven arms, a follow-up study of the layer's parts, H8 extended with four threads, a keep rule, and a pacer that waits for every account | process | decided | program | 2026-11-08 | 0545, 0567, 0571, 0574, 0575, 0576, 0577, 0587, 0605, 0620 |
-| [0544](0544-deterministic-thread-commands-and-buttons.md) | Thread work without a model turn: `jocasta thread` and `worktree` commands, and Finish and Stop buttons | product | v1 | program | 2026-11-08 | 0552, 0568, 0580, 0581, 0649, 0741, 0746, 0755 |
+| [0544](0544-deterministic-thread-commands-and-buttons.md) | Thread work without a model turn: `jocasta thread` and `worktree` commands, and Finish and Stop buttons | product | v1 | program | 2026-11-08 | 0552, 0568, 0580, 0581, 0649, 0741, 0746, 0755, 0759 |
 | [0545](0545-fresh-context-and-ponytail-if-measured.md) | Fresh context after the plan and Ponytail's conditional test block are measured in the follow-up study | process | decided | program | 2026-11-08 | 0575 |
 | [0546](0546-peak-context-and-gate-replies.md) | The ledger shows peak context, and checks answer as gates with a rerun command | product | v1 | program | 2026-11-08 | 0577, 0582, 0583 |
 | [0547](0547-thread-state-from-omp-first.md) | A thread's state comes from omp first, and the unused thread_runtime table is dropped | product | v1 | program | 2026-11-08 |  |
@@ -739,13 +739,13 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0732](0732-terminal-motion.md) | Terminal motion: the windows' tokens in the shell, four effects on tachyonfx | product, dependency | v1 | 0.3 program, part three | 2026-12-01 |  |
 | [0733](0733-review-rules.md) | Review rules: a project's own, read from trunk | product, file format | v1 | 0.3 program, part two | 2026-12-01 |  |
 | [0734](0734-a-thread-starts-ready.md) | A thread starts ready: setup, the project card and delivered CI results | product, seam | v1 | 0.3 program, part two | 2026-12-01 | 0745 |
-| [0735](0735-the-timeline.md) | The timeline, checkpoints and what he opened | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 |  |
+| [0735](0735-the-timeline.md) | The timeline, checkpoints and what he opened | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 | 0759 |
 | [0736](0736-instruments.md) | Instruments: friction, seam contracts and shots | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
 | [0737](0737-the-jump-box-and-the-export.md) | The jump box and the export | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 | 0760 |
 | [0738](0738-the-evaluation-by-kernel-duty.md) | The evaluation by kernel duty | benchmark, process | v1 | 0.3 program | 2026-12-01 | 0752, 0758 |
 | [0739](0739-the-interface-file.md) | The interface file | process, seam, file format | v1 | 0.3 program | 2026-12-01 | 0757 |
 | [0740](0740-the-kernel-line.md) | The kernel line | process | v1 | 0.3 program | 2026-12-01 |  |
-| [0741](0741-command-line-words.md) | Command-line words: a word for every boss tool, and which ask | product, seam, security rule | v1 | 0.3 program, part three | 2026-12-01 |  |
+| [0741](0741-command-line-words.md) | Command-line words: a word for every boss tool, and which ask | product, seam, security rule | v1 | 0.3 program, part three | 2026-12-01 | 0759 |
 | [0742](0742-thread-classes.md) | Thread classes: what a thread reads, holds and reaches | product, security, file format | v1 | 0.3 program, the kernel | 2026-12-01 | 0758 |
 | [0745](0745-human-md.md) | HUMAN.md: what he wants agents to know about him | product, file format | v1 | 0.3 program, part six | 2026-12-01 | 0746 |
 | [0748](0748-the-device-file.md) | The device file | product, seam, file format, security | v1 | 0.3 program, part seven | 2026-12-01 |  |
@@ -763,3 +763,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0760](0760-the-craft-pages.md) | The craft pages: a brief in Markdown, the week's three, your craft, what is new, and your calls | product, seam, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0756](0756-sketches.md) | Sketches: a quick, rough try of an idea, never merged | product, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0757](0757-presence-and-attention.md) | Presence and attention: the attention budget, closing time and the night shift | product, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
+| [0759](0759-take-the-wheel.md) | Take the wheel: pause a thread, edit by hand, resume | product, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |

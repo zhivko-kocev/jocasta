@@ -91,16 +91,20 @@ pub enum PluginAction {
 	StopAll,
 	#[serde(rename = "quit")]
 	Quit,
+	/// He takes the wheel or gives it back (0759): pause or resume the thread.
+	#[serde(rename = "wheel")]
+	Wheel,
 }
 
 /// `PLUGIN_ACTIONS`.
-pub const PLUGIN_ACTIONS: [PluginAction; 6] = [
+pub const PLUGIN_ACTIONS: [PluginAction; 7] = [
 	PluginAction::Finish,
 	PluginAction::Stop,
 	PluginAction::Review,
 	PluginAction::NewThread,
 	PluginAction::StopAll,
 	PluginAction::Quit,
+	PluginAction::Wheel,
 ];
 
 /// A JavaScript number: a whole value goes out without a fraction (`1`, not `1.0`), as `JSON.stringify` writes it.
@@ -1195,11 +1199,11 @@ mod tests {
 	}
 
 	#[test]
-	fn the_plugin_actions_are_finish_stop_review_new_thread_stop_all_and_quit() {
+	fn the_plugin_actions_are_finish_stop_review_new_thread_stop_all_quit_and_wheel() {
 		let names: Vec<Value> = PLUGIN_ACTIONS.iter().map(|action| serde_json::to_value(action).unwrap()).collect();
 		assert_eq!(
 			names,
-			json!(["finish", "stop", "review", "new-thread", "stop-all", "quit"]).as_array().unwrap().clone()
+			json!(["finish", "stop", "review", "new-thread", "stop-all", "quit", "wheel"]).as_array().unwrap().clone()
 		);
 		assert_eq!(serde_json::from_value::<PluginAction>(json!("new-thread")).unwrap(), PluginAction::NewThread);
 	}

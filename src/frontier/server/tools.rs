@@ -31,14 +31,15 @@ use crate::frontier::server::review_notes::{
 };
 use crate::frontier::server::review_system::{REVIEW_SYSTEM, base_of, review_system};
 use crate::frontier::server::task_file::{CloseFacts, CloseHow, NewTask, TaskReport, close_task, find_task, new_task};
-use crate::frontier::server::thread::{ThreadRef, subject};
+use crate::frontier::server::thread::{ThreadRef, is_paused, subject};
 use crate::frontier::server::thread_brief;
 use crate::frontier::server::thread_lifecycle::Awaiting;
 use crate::frontier::server::thread_start::{
 	StartOptions, after_of, budget_of, done_when_of, heavy_of, mine_of, paths_of, priority_of, when_of,
 };
 use crate::frontier::server::turns;
-use crate::frontier::server::why::thread_why;
+use crate::frontier::server::wheel::{self, WheelWord};
+use crate::frontier::server::why::{shell_word, thread_why};
 use crate::frontier::server::wording::{Door, asker, asks, branch_slug, brief_title, person, quoted, start_prefix};
 use crate::frontier::server::works::{REVIEW_TRY, prove, review_try};
 use crate::frontier::server::worktrees::remove_checkout;
@@ -701,12 +702,23 @@ impl Tools {
 			"thread status" => c.status.thread_status(Some(&args.text("thread")?), None).await,
 			"thread send" => {
 				let thread = c.threads.find(&args.text("thread")?)?;
-				self.send(&thread, &args.text("text")?, Door::Cli).await
+				Box::pin(self.send(&thread, &args.text("text")?, Door::Cli)).await
 			}
-			"thread stop" => self.stop_named(&args.text("thread")?, Door::Cli).await,
+			"thread stop" => Box::pin(self.stop_named(&args.text("thread")?, Door::Cli)).await,
+			// Take the wheel (0759): each after his Allow.
+			"thread pause" | "thread resume" => {
+				let thread = c.threads.find(&args.text("thread")?)?;
+				Box::pin(
+					self.wheel_word(
+						&thread,
+						if command == "thread pause" { WheelWord::Pause } else { WheelWord::Resume },
+					),
+				)
+				.await
+			}
 			"thread finish" => {
 				let thread = c.threads.find(&args.text("thread")?)?;
-				c.finisher.finish(&thread, &args.text("how")?, Door::Cli).await
+				Box::pin(c.finisher.finish(&thread, &args.text("how")?, Door::Cli)).await
 			}
 			"worktree list" => self.leftovers_text().await,
 			"worktree remove" => self.remove_leftover(&args.text("path")?, Door::Cli).await,
@@ -818,6 +830,19 @@ impl Tools {
 		if !self.c.threads.includes(thread) {
 			return Err(Error::user(format!("{name} closed meanwhile.")));
 		}
+		if thread.with(|t| is_paused(t)) {
+			let title = thread.with(|t| shell_word(&t.title));
+			return Err(Error::user(if door == Door::Boss {
+				format!(
+					"{name} is paused while {} edits its worktree by hand; it takes nothing until {} resumes it.",
+					who.he, who.he
+				)
+			} else {
+				format!(
+					"{name} is paused while you edit its worktree; resume it first (Ctrl+B Alt+W on its tab, or jocasta thread resume {title})."
+				)
+			}));
+		}
 		match self.c.lifecycle.awaiting_him(thread).await? {
 			Some(Awaiting::Question) => Err(Error::user(if door == Door::Boss {
 				format!("{name} is awaiting his answer to its question; he answers it in its pane.")
@@ -887,6 +912,38 @@ impl Tools {
 		});
 		self.c.bridge.prompt(&pane_id, self.c.bridge.seal(text), Deliver::Steer).await?;
 		Ok(format!("Sent to {name}."))
+	}
+
+	/// `jocasta thread pause|resume` (0759): his Allow, then the pause or the resume.
+	async fn wheel_word(&self, thread: &ThreadRef, word: WheelWord) -> Result<String> {
+		let pause = word == WheelWord::Pause;
+		let name = thread.with(|t| subject(t));
+		let ask = if pause {
+			Confirmation {
+				message: format!("Pause {name}?"),
+				detail: format!(
+					"{} asks to pause the thread at its turn end so you can edit its worktree by hand; it takes no prompt until you resume it.",
+					asker(Door::Cli, "thread pause")
+				),
+			}
+		} else {
+			Confirmation {
+				message: format!("Resume {name}?"),
+				detail: format!(
+					"{} asks to give the thread its worktree back; it is told which files you edited.",
+					asker(Door::Cli, "thread resume")
+				),
+			}
+		};
+		let nothing = if pause { "nothing was paused" } else { "nothing was resumed" };
+		self.c.allow.ask(&ask, nothing, Door::Cli).await?;
+		if !self.c.threads.includes(thread) {
+			return Err(Error::user(format!("{name} closed meanwhile.")));
+		}
+		match word {
+			WheelWord::Pause => Box::pin(wheel::pause(&self.c, thread)).await,
+			WheelWord::Resume => Box::pin(wheel::resume(&self.c, thread)).await,
+		}
 	}
 
 	/// `thread_stop` and `jocasta thread stop` by name: an open thread's run is stopped; a start that waits (0687) is

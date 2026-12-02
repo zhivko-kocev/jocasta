@@ -29,6 +29,8 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	("command:jocasta brief export", "live", ""),
 	("command:jocasta project", "live", ""),
 	("command:jocasta thread", "live", ""),
+	("command:jocasta thread pause", "live", ""),
+	("command:jocasta thread resume", "live", ""),
 	("command:jocasta worktree", "live", ""),
 	("command:jocasta push-hook", "live", ""),
 	("command:jocasta fence-bridge", "live", ""),
@@ -802,6 +804,14 @@ fn every_command_row_is_a_word_of_its_binary() {
 				let out = sandbox.jocasta(&[word]);
 				assert_eq!(out.code, Some(2), "{id}");
 				assert!(out.stderr.starts_with(&format!("usage: jocasta {word}")), "{id}: {}", out.stderr);
+			}
+			"jocasta thread pause" | "jocasta thread resume" => {
+				// Take the wheel (0759): the thread is required, and the word reaches the service (exit 3 without one).
+				let verb = &words["jocasta thread ".len()..];
+				let out = sandbox.jocasta(&["thread", verb]);
+				assert_eq!(out.code, Some(2), "{id}");
+				assert!(out.stderr.contains(&format!("jocasta thread {verb} <thread>")), "{id}: {}", out.stderr);
+				assert_eq!(sandbox.jocasta(&["thread", verb, "Work"]).code, Some(3), "{id}");
 			}
 			"jocasta push-hook" => assert_eq!(sandbox.jocasta(&["push-hook", "origin", "url"]).code, Some(0), "{id}"),
 			"jocasta fence-bridge" => {

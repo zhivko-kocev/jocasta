@@ -95,6 +95,9 @@ fn thread_and_worktree_words_become_the_services_commands_the_changes_ask_him_05
 		request(Thread, &["finish", "Login", "pr"]),
 		expected("thread finish", json!({ "thread": "Login", "how": "pr" }), true)
 	);
+	// Take the wheel (0759): both ask, as a pane could run them as him.
+	assert_eq!(request(Thread, &["pause", "Login"]), expected("thread pause", json!({ "thread": "Login" }), true));
+	assert_eq!(request(Thread, &["resume", "Login"]), expected("thread resume", json!({ "thread": "Login" }), true));
 	assert_eq!(request(Worktree, &["leftover"]), expected("worktree list", json!({}), false));
 	assert_eq!(request(Worktree, &["remove", "C:/x"]), expected("worktree remove", json!({ "path": "C:/x" }), true));
 	let usage = |word: CliWord, list: &[&str]| match cli_request(word, &words(list)) {

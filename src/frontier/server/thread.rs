@@ -192,6 +192,8 @@ pub struct Thread {
 	pub contract: ContractState,
 	/// His call on it after its plan's approval (0760).
 	pub call: ThreadCall,
+	/// He took the wheel (0759): a pause asked for its next turn end, or the pause itself.
+	pub wheel: Option<Wheel>,
 }
 
 /// His call on a thread after its plan's approval (0760): its size, then whether it passes review the first time.
@@ -199,6 +201,21 @@ pub struct Thread {
 pub struct ThreadCall {
 	pub size: Option<CallAnswer>,
 	pub first_pass: Option<bool>,
+}
+
+/// A thread's pause while he edits its worktree by hand (0759).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Wheel {
+	/// Asked while it worked or waited on him: it is paused at its next turn end.
+	Asked,
+	/// Paused: the tree it was paused with, which the resume compares the worktree with, and whether a turn end's own
+	/// work (the review, the report steer, the toast) waits for the resume.
+	Paused { tree: Option<String>, deferred: bool },
+}
+
+/// Whether `t` is paused (0759): it takes no prompt from Jocasta.
+pub fn is_paused(t: &Thread) -> bool {
+	matches!(t.wheel, Some(Wheel::Paused { .. }))
 }
 
 /// A thread shared between the parts: see the module's note.
@@ -247,6 +264,7 @@ impl Thread {
 			waits_on_him: None,
 			contract: ContractState::default(),
 			call: ThreadCall::default(),
+			wheel: None,
 		}
 	}
 
@@ -401,9 +419,12 @@ impl ThreadRegistry {
 	}
 }
 
-/// A thread's phase as the board and its lines say it: a stop first, then the task cycle's step, then what `today`
-/// shows.
+/// A thread's phase as the board and its lines say it: his pause first (0759), then a stop, then the task cycle's step,
+/// then what `today` shows.
 pub fn phase(t: &Thread) -> &'static str {
+	if is_paused(t) {
+		return "paused";
+	}
 	if t.stuck.is_some() {
 		return "stuck";
 	}

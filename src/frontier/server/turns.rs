@@ -257,8 +257,12 @@ pub async fn rewind(c: &Arc<ServiceContext>, thread: &ThreadRef, n: usize) -> Re
 		}
 	}
 	c.journal.thread("rewound", &t, json!({ "to": n }));
-	c.sleep.wake_thread(thread).await?;
 	let pane_id = thread.with(|t| t.pane_id.clone());
+	// A paused thread is told nothing now; its resume names the files that changed (0759).
+	if c.bridge.holds().contains(&pane_id) {
+		return Ok(format!("Rewound {name} to turn {n}."));
+	}
+	c.sleep.wake_thread(thread).await?;
 	c.bridge.prompt(&pane_id, c.bridge.seal(&told(n)), Deliver::Steer).await?;
 	Ok(format!("Rewound {name} to turn {n}."))
 }

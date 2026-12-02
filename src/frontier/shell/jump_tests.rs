@@ -56,7 +56,15 @@ fn the_list_runs_agents_then_threads_projects_briefs_actions_and_keys_0737() {
 	let actions: Vec<_> = all().into_iter().filter(|item| item.group == "action").map(|item| item.detail).collect();
 	assert_eq!(
 		actions,
-		["Ctrl+B Alt+T", "Ctrl+B Alt+F", "Ctrl+B Alt+S", "Ctrl+B Alt+R", "Ctrl+B Alt+N", "Ctrl+B Alt+Q"]
+		[
+			"Ctrl+B Alt+T",
+			"Ctrl+B Alt+F",
+			"Ctrl+B Alt+S",
+			"Ctrl+B Alt+R",
+			"Ctrl+B Alt+N",
+			"Ctrl+B Alt+W",
+			"Ctrl+B Alt+Q"
+		]
 	);
 }
 

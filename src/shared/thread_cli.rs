@@ -1,7 +1,7 @@
 //! `jocasta thread …` and `jocasta worktree …` (0544): doors to the running service's own thread functions (the ones the
 //! boss's tools use) that need no model, over its bridge pipe with its token (0675). The changes (`thread
-//! send|stop|finish`, `worktree remove`) wait for his Allow, asked in his terminal; the rest run at once. `jocasta
-//! status --json` (0700) goes the same way.
+//! send|stop|finish|pause|resume`, `worktree remove`) wait for his Allow, asked in his terminal; the rest run at once.
+//! `jocasta status --json` (0700) goes the same way.
 
 use std::time::Duration;
 
@@ -35,7 +35,9 @@ pub const THREAD_USAGE: &str = concat!(
 	"       jocasta thread status <thread>\n",
 	"       jocasta thread send <thread> \"<text>\"\n",
 	"       jocasta thread stop <thread>\n",
-	"       jocasta thread finish <thread> merge|pr",
+	"       jocasta thread finish <thread> merge|pr\n",
+	"       jocasta thread pause <thread>\n",
+	"       jocasta thread resume <thread>",
 );
 
 /// `leftover`, not `list`: `jocasta worktree list` is herdr's own (the fork built in).
@@ -211,6 +213,8 @@ pub fn cli_request(word: CliWord, args: &[String]) -> Result<CliRequest> {
 		}
 		(Some("status"), _) => one("thread", false),
 		(Some("stop"), _) => one("thread", true),
+		// Take the wheel (0759).
+		(Some("pause" | "resume"), _) => one("thread", true),
 		(Some("send"), [thread, text]) if !blank(thread) && !blank(text) => {
 			Ok(request("thread send", json!({ "thread": thread, "text": text }), true))
 		}

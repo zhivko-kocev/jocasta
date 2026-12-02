@@ -171,6 +171,7 @@ This opens Jocasta's session. The boss is on the left, and `today` is docked on 
 | Ctrl+B, then Alt+F | Finish the focused thread: merge it or open a PR |
 | Ctrl+B, then Alt+R | Ask for a review of the focused thread's commits |
 | Ctrl+B, then Alt+S | Stop the focused thread's current run |
+| Ctrl+B, then Alt+W | Take the wheel: pause the focused thread so you can edit its worktree by hand; press it again to resume, and the thread is told which files you changed |
 | Ctrl+B, then Alt+Q | Quit Jocasta (it asks first if threads are working) |
 | Alt+1 … Alt+9 | Switch workspaces (Alt+1 is the boss) |
 | Alt+[ and Alt+] | Move between agents |

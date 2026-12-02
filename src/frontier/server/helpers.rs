@@ -454,12 +454,12 @@ pub(crate) async fn call_as(
 		env.into_iter().find(|(name, _)| name == "JOCASTA_PANE_KEY").map(|(_, key)| key).filter(|key| !key.is_empty())
 	});
 	let caller = Caller { pane_key, boss_key: boss_key.map(str::to_owned) };
-	server.service.call_tool(tool, args.as_object().unwrap_or(&Map::new()), &caller).await
+	Box::pin(server.service.call_tool(tool, args.as_object().unwrap_or(&Map::new()), &caller)).await
 }
 
 /// `jocasta thread|worktree`'s call: a `cli` message of the bridge.
 pub(crate) async fn cli(server: &TestServer, command: &str, args: &Value) -> ToolReply {
-	server.service.cli_call(command, args.as_object().unwrap_or(&Map::new())).await
+	Box::pin(server.service.cli_call(command, args.as_object().unwrap_or(&Map::new()))).await
 }
 
 /// What [`start_thread`] starts: each unset field takes `demo`, `Readme line` and [`BRIEF`].

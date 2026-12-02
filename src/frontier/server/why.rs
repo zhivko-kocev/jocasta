@@ -3,7 +3,7 @@
 
 use crate::frontier::server::context::ServiceContext;
 use crate::frontier::server::pending::{Hold, Pending, running_threads, start_hold};
-use crate::frontier::server::thread::{Thread, phase, subject};
+use crate::frontier::server::thread::{Thread, is_paused, phase, subject};
 use crate::shared::errors::Result;
 use crate::shared::settings::read_max_running;
 
@@ -14,6 +14,8 @@ mod tests;
 /// What a thread or a waiting start waits for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Wait {
+	/// He took the wheel (0759): paused while he edits its worktree.
+	Paused,
 	/// Stopped until he answers, as the thread holds it: `stuck: …` or `over budget: …` (0677, 0686).
 	Stopped(String),
 	/// A waiting start whose `after` threads aren't in trunk yet (0687): their names.
@@ -49,8 +51,11 @@ pub enum Resting {
 	Frozen,
 }
 
-/// Why an open thread waits: a stop first, then what waits on him, then its sleep or freeze.
+/// Why an open thread waits: his pause first, then a stop, then what waits on him, then its sleep or freeze.
 pub fn thread_wait(t: &Thread, resting: Resting) -> Wait {
+	if is_paused(t) {
+		return Wait::Paused;
+	}
 	if let Some(stopped) = &t.stuck {
 		return Wait::Stopped(stopped.clone());
 	}
@@ -96,6 +101,10 @@ pub fn pending_phase(wait: &Wait) -> &'static str {
 fn reason_and_move(wait: &Wait, thread: &str) -> (String, String) {
 	let send = format!("jocasta thread send {thread} \"<text>\"");
 	match wait {
+		Wait::Paused => (
+			"paused: you have the wheel".to_owned(),
+			format!("Ctrl+B Alt+W on its tab, or jocasta thread resume {thread}"),
+		),
 		Wait::Stopped(stopped) if stopped.starts_with("over budget") => {
 			(stopped.clone(), format!("raise its budget in its over-budget question, or {send} to go on as it is"))
 		}
@@ -178,7 +187,7 @@ pub fn why_text(name: &str, phase: &str, wait: &Wait, thread: &str) -> String {
 }
 
 /// A title as one word of a command he can paste: quoted when it holds white space.
-fn shell_word(title: &str) -> String {
+pub fn shell_word(title: &str) -> String {
 	if title.contains(char::is_whitespace) { format!("\"{title}\"") } else { title.to_owned() }
 }
 

@@ -63,17 +63,18 @@ pub struct Jump {
 }
 
 /// The actions behind `Ctrl+B`, each with its chord.
-const ACTIONS: [(&str, &str, Target); 6] = [
+const ACTIONS: [(&str, &str, Target); 7] = [
 	("Alt+T", "Open today (the dock)", Target::Today),
 	("Alt+F", "Finish the front thread", Target::Action(PluginAction::Finish)),
 	("Alt+S", "Stop the front thread", Target::Action(PluginAction::Stop)),
 	("Alt+R", "Review the front thread", Target::Action(PluginAction::Review)),
 	("Alt+N", "Start a new thread", Target::Action(PluginAction::NewThread)),
+	("Alt+W", "Pause or resume the front thread", Target::Action(PluginAction::Wheel)),
 	("Alt+Q", "Quit Jocasta", Target::Action(PluginAction::Quit)),
 ];
 
 /// Every key, with what it does: the window's, the prefix's and the dock's.
-const KEYS: [(&str, &str); 24] = [
+const KEYS: [(&str, &str); 25] = [
 	("Alt+1-9", "Go to agent 1 to 9"),
 	("Alt+]", "Go to the next agent"),
 	("Alt+[", "Go to the previous agent"),
@@ -87,6 +88,7 @@ const KEYS: [(&str, &str); 24] = [
 	("Ctrl+B Alt+S", "Stop the front thread"),
 	("Ctrl+B Alt+R", "Review the front thread"),
 	("Ctrl+B Alt+N", "Start a new thread"),
+	("Ctrl+B Alt+W", "Pause or resume the front thread: edit its worktree by hand"),
 	("Ctrl+B Alt+Q", "Quit Jocasta"),
 	("Dock: Up Down j k", "Pick a row"),
 	("Dock: Enter", "Go to the picked thread or open the picked link"),

@@ -40,6 +40,7 @@ pub type ActionOutcome = KeyOutcome;
 pub trait KeyService: Send + Sync {
 	fn key_stop<'a>(&'a self, pane_id: Option<&'a str>) -> BoxFuture<'a, Result<String>>;
 	fn key_review<'a>(&'a self, pane_id: Option<&'a str>) -> BoxFuture<'a, Result<String>>;
+	fn key_wheel<'a>(&'a self, pane_id: Option<&'a str>) -> BoxFuture<'a, Result<String>>;
 	fn key_finishable<'a>(&'a self, pane_id: Option<&'a str>) -> BoxFuture<'a, Result<KeyFinishable>>;
 	fn key_finish<'a>(&'a self, pane_id: &'a str, how: FinishHow) -> BoxFuture<'a, Result<KeyOutcome>>;
 	fn new_thread_form<'a>(&'a self, pane_id: Option<&'a str>) -> BoxFuture<'a, Result<NewThreadForm>>;
@@ -58,6 +59,10 @@ impl KeyService for Keys {
 
 	fn key_review<'a>(&'a self, pane_id: Option<&'a str>) -> BoxFuture<'a, Result<String>> {
 		Box::pin(self.review(pane_id))
+	}
+
+	fn key_wheel<'a>(&'a self, pane_id: Option<&'a str>) -> BoxFuture<'a, Result<String>> {
+		Box::pin(self.wheel(pane_id))
 	}
 
 	fn key_finishable<'a>(&'a self, pane_id: Option<&'a str>) -> BoxFuture<'a, Result<KeyFinishable>> {
@@ -189,6 +194,7 @@ pub async fn run_action(
 	match action {
 		PluginAction::Stop => Ok(Some(said(deps.service.key_stop(pane_id).await?))),
 		PluginAction::Review => Ok(Some(said(deps.service.key_review(pane_id).await?))),
+		PluginAction::Wheel => Ok(Some(said(deps.service.key_wheel(pane_id).await?))),
 		PluginAction::Finish => finish_key(pane_id, deps).await,
 		PluginAction::NewThread => new_thread_key(pane_id, deps).await,
 		PluginAction::StopAll => stop_all_key(deps).await,

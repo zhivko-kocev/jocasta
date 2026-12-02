@@ -1096,6 +1096,10 @@ impl KeyService for JocastaService {
 		Box::pin(JocastaService::key_review(self, pane_id))
 	}
 
+	fn key_wheel<'a>(&'a self, pane_id: Option<&'a str>) -> BoxFuture<'a, Result<String>> {
+		Box::pin(self.keys.wheel(pane_id))
+	}
+
 	fn key_finishable<'a>(&'a self, pane_id: Option<&'a str>) -> BoxFuture<'a, Result<KeyFinishable>> {
 		Box::pin(JocastaService::key_finishable(self, pane_id))
 	}

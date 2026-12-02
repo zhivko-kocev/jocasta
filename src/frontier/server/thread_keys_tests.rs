@@ -42,6 +42,10 @@ impl KeyService for Keyed {
 		let pane = pane_id.unwrap_or("undefined").to_owned();
 		Box::pin(async move { Ok(format!("Reviewing {pane}")) })
 	}
+	fn key_wheel<'a>(&'a self, pane_id: Option<&'a str>) -> BoxFuture<'a, Result<String>> {
+		let pane = pane_id.unwrap_or("undefined").to_owned();
+		Box::pin(async move { Ok(format!("Paused {pane}")) })
+	}
 	fn key_finishable<'a>(&'a self, pane_id: Option<&'a str>) -> BoxFuture<'a, Result<KeyFinishable>> {
 		let pane = pane_id.unwrap_or("undefined").to_owned();
 		Box::pin(async move {
@@ -256,6 +260,10 @@ impl KeyService for Notes {
 	}
 
 	fn key_review<'a>(&'a self, _pane_id: Option<&'a str>) -> BoxFuture<'a, Result<String>> {
+		async { Err(Error::user("no keys here")) }.boxed()
+	}
+
+	fn key_wheel<'a>(&'a self, _pane_id: Option<&'a str>) -> BoxFuture<'a, Result<String>> {
 		async { Err(Error::user("no keys here")) }.boxed()
 	}
 

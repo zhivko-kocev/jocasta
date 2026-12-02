@@ -128,7 +128,7 @@ enum Word {
 	/// new <project> "<brief>" [--title <t>] [--done-when "<cmd>"]... [--heavy] [--whenever] [--when away]
 	/// [--path <glob>]... [--mine <name>]... | new <project> --from <unit> [--set <name>=<value>]... |
 	/// units <project> | list [<project>] | status <thread> | send <thread> "<text>" | stop <thread> |
-	/// finish <thread> merge|pr
+	/// finish <thread> merge|pr | pause <thread> | resume <thread>
 	#[command(disable_help_flag = true)]
 	Thread {
 		#[arg(trailing_var_arg = true, allow_hyphen_values = true, value_name = "ARGS")]

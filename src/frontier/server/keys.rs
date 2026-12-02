@@ -28,6 +28,7 @@ enum KeyAction {
 	Finish,
 	Stop,
 	Review,
+	Wheel,
 }
 
 impl KeyAction {
@@ -36,6 +37,7 @@ impl KeyAction {
 			Self::Finish => "Finish",
 			Self::Stop => "Stop",
 			Self::Review => "Review",
+			Self::Wheel => "Pause",
 		}
 	}
 }
@@ -149,6 +151,15 @@ impl Keys {
 	/// Stop (0544): one Escape into the thread's omp, while it works or asks him.
 	pub async fn stop(&self, pane_id: Option<&str>) -> Result<String> {
 		self.track(self.stop_now(pane_id)).await
+	}
+
+	/// Take the wheel (0759): pauses the thread, or resumes it when paused; his own key asks nothing.
+	pub async fn wheel(&self, pane_id: Option<&str>) -> Result<String> {
+		self.track(async {
+			let thread = self.thread_of_pane(pane_id, KeyAction::Wheel).await?;
+			crate::frontier::server::wheel::toggle(&self.ctx, &thread).await
+		})
+		.await
 	}
 
 	async fn stop_now(&self, pane_id: Option<&str>) -> Result<String> {

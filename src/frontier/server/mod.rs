@@ -136,6 +136,7 @@ pub mod watcher;
 pub mod weekly_brief;
 pub mod weekly_craft;
 pub mod weekly_review;
+pub mod wheel;
 pub mod why;
 pub mod wording;
 pub mod words;

@@ -220,7 +220,7 @@ impl Finisher {
 			}
 		};
 		let c = self.link.ctx();
-		let mut found = self.finishable(thread, door).await?;
+		let mut found = Box::pin(self.finishable(thread, door)).await?;
 		self.ready(mode, thread, &found.trunk).await?;
 		// A secret in the diff refuses before anything else, with no Allow box (0727).
 		let surface = Box::pin(self.surface(thread, &found.trunk)).await;

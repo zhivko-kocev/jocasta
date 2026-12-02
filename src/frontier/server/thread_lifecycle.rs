@@ -23,6 +23,7 @@ use crate::frontier::server::thread::{
 	Phase, PlanProposed, ThreadRef, is_idle, plan_of, set_phase, settled, show, subject,
 };
 use crate::frontier::server::turns;
+use crate::frontier::server::wheel;
 use crate::frontier::server::wording::{LESSON_OFFER, PLAN_REVIEW_COMMAND, REPORT_STEER, quoted};
 use crate::frontier::server::worktrees::git_out;
 use crate::shared::clock::now_ms;
@@ -427,6 +428,10 @@ impl ThreadLifecycle {
 					});
 					return Ok(());
 				}
+				// A pause he asked takes effect here; the end's own work waits for his resume (0759).
+				if wheel::at_turn_end(&ctx, thread).await {
+					return Ok(());
+				}
 				let head = git_out(&path, &["rev-parse", "HEAD"]).await?;
 				self.task_run_ended(thread, stats, head).await
 			}
@@ -578,6 +583,19 @@ impl ThreadLifecycle {
 		};
 		ctx.events.thread(thread, &said, ToastPriority::Normal, None).await;
 		Ok(())
+	}
+
+	/// The task turn end a pause left (0759), run at his resume when he changed nothing: the session read again, then the
+	/// end's own work as it would have run.
+	pub async fn resumed(&self, thread: &ThreadRef) -> Result<()> {
+		let ctx = self.link.ctx();
+		let (path, session) = thread.with(|t| (t.path.clone(), t.session_path.clone()));
+		let stats = match session {
+			Some(session) => Some(ctx.sessions.lock().await.read(&session, true).clone()),
+			None => None,
+		};
+		let head = git_out(&path, &["rev-parse", "HEAD"]).await?;
+		self.task_run_ended(thread, stats.as_ref(), head).await
 	}
 
 	/// A task's end without its report gets one steer asking for it; the next end goes to the review either way (0539).

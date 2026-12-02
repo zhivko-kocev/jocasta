@@ -386,6 +386,7 @@ impl App {
 			KeyCode::Char('r') if alt => self.action(PluginAction::Review),
 			KeyCode::Char('n') if alt => self.action(PluginAction::NewThread),
 			KeyCode::Char('q') if alt => self.action(PluginAction::Quit),
+			KeyCode::Char('w') if alt => self.action(PluginAction::Wheel),
 			KeyCode::Char('g') => self.jump = Some(Jump::default()),
 			KeyCode::Char(shifted) => {
 				if let Some(index) = "!@#$%^&*(".find(shifted) {

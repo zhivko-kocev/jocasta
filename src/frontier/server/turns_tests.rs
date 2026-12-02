@@ -44,7 +44,7 @@ pub(crate) struct World {
 	pub main: PathBuf,
 	pub path: PathBuf,
 	pub thread: ThreadRef,
-	asked: Arc<Mutex<Vec<Confirmation>>>,
+	pub asked: Arc<Mutex<Vec<Confirmation>>>,
 }
 
 /// A [`World`] whose Allow box is answered at once with `allow`.
@@ -106,7 +106,7 @@ impl World {
 	}
 
 	/// The journal lines of `kind`.
-	fn journal(&self, kind: &str) -> Vec<Value> {
+	pub fn journal(&self, kind: &str) -> Vec<Value> {
 		fs::read_to_string(data_dir().join("journal.jsonl"))
 			.unwrap_or_default()
 			.lines()
@@ -116,7 +116,7 @@ impl World {
 	}
 
 	/// What the thread's pane was typed.
-	fn typed(&self) -> Vec<String> {
+	pub fn typed(&self) -> Vec<String> {
 		let prompts = self.t.herdr.of("prompt");
 		prompts.iter().filter(|args| args[0] == "p_1").map(|args| args[1].as_str().unwrap().to_owned()).collect()
 	}

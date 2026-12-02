@@ -391,6 +391,8 @@ struct Inner {
 	next: AtomicU64,
 	tasks: Mutex<Vec<JoinHandle<()>>>,
 	connect_wait: Mutex<Duration>,
+	/// The panes of paused threads (0759): no prompt and no handoff goes into them until released.
+	held: Mutex<HashSet<String>>,
 	#[cfg(test)]
 	recording: Mutex<Option<Recording>>,
 }
@@ -421,6 +423,7 @@ impl Bridge {
 				next: AtomicU64::new(1),
 				tasks: Mutex::new(Vec::new()),
 				connect_wait: Mutex::new(Duration::from_millis(CONNECT_WAIT_MS)),
+				held: Mutex::new(HashSet::new()),
 				#[cfg(test)]
 				recording: Mutex::new(None),
 			}),
@@ -444,6 +447,22 @@ impl Bridge {
 	/// How long a prompt waits for its pane's hello (tests shorten it).
 	pub fn set_connect_wait(&self, wait: Duration) {
 		*locked(&self.inner.connect_wait) = wait;
+	}
+
+	/// The panes whose prompts are held while he edits their worktree (0759): insert to hold one, remove to let prompts
+	/// in again.
+	pub fn holds(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
+		locked(&self.inner.held)
+	}
+
+	/// The refusal of a prompt to a held pane.
+	fn refuse_held(&self, pane_id: &str) -> Result<()> {
+		if self.holds().contains(pane_id) {
+			return Err(Error::user(format!(
+				"bridge: the thread in {pane_id} is paused while you edit its worktree; nothing was typed into it."
+			)));
+		}
+		Ok(())
 	}
 
 	/// The secrets every model-bound text is sealed with from now on.
@@ -593,8 +612,10 @@ impl Bridge {
 	}
 
 	/// Puts `text` to the omp in `pane_id` as a user message (`pi.sendUserMessage`): queued until the pane's hello, and
-	/// refused after 30 s without one. `Err` when its omp can't take prompts (0684) or refuses this one.
+	/// refused after 30 s without one. `Err` when its omp can't take prompts (0684), refuses this one, or the pane is
+	/// held (0759).
 	pub async fn prompt(&self, pane_id: &str, text: ModelText, deliver: Deliver) -> Result<()> {
+		self.refuse_held(pane_id)?;
 		#[cfg(test)]
 		if let Some(done) =
 			self.recorded(pane_id, Sent::Prompt { pane: pane_id.to_owned(), text: text.as_str().to_owned(), deliver })
@@ -612,6 +633,7 @@ impl Bridge {
 	/// guidance. Queued like a prompt. `Ok(false)` when its omp can't (no `compact` capability): the caller sends the
 	/// slash command as a prompt instead.
 	pub async fn compact(&self, pane_id: &str, instructions: ModelText) -> Result<bool> {
+		self.refuse_held(pane_id)?;
 		#[cfg(test)]
 		if let Some(done) = self.recorded(
 			pane_id,
