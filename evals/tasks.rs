@@ -481,15 +481,30 @@ fn nearest_tag(task: &BenchTask, dir: &Path) -> Result<Option<String>> {
 }
 
 /// A Python task's setup (0482): a venv at the trial root's `venv/` (made once), pip upgraded, then the task's setup.
-/// cmd.exe resolves `python` per command, so once the venv exists every later `python` is the venv's
-/// (`PYTHON_PATH_PREFIX`).
+/// The shell resolves `python` per command, so once the venv exists every later `python` is the venv's
+/// (`PYTHON_PATH_PREFIX`). Windows runs it in cmd.exe, Linux and macOS in `sh` (0720).
+#[cfg(windows)]
 pub const PYTHON_SETUP_PREFIX: &str = "(if not exist ..\\venv\\Scripts\\python.exe python -m venv ..\\venv) && python -m pip install -q --upgrade pip && ";
+/// `PYTHON_SETUP_PREFIX` for `sh`.
+#[cfg(not(windows))]
+pub const PYTHON_SETUP_PREFIX: &str =
+	"(test -x ../venv/bin/python || python3 -m venv ../venv) && python -m pip install -q --upgrade pip && ";
+#[cfg(windows)]
 const PYTHON_PATH_PREFIX: [&str; 1] = ["venv/Scripts"];
+#[cfg(not(windows))]
+const PYTHON_PATH_PREFIX: [&str; 1] = ["venv/bin"];
 /// Hidden grading's Python setup (0574): a fresh venv at the trial root's `gvenv/` for every grading, so nothing the
 /// agent installed or upgraded in `venv/` during the trial reaches the hidden tests. The old one is removed first, so
 /// `python` is the system's again when the new one is made.
+#[cfg(windows)]
 const PYTHON_GRADE_SETUP_PREFIX: &str = "(if exist ..\\gvenv rmdir /s /q ..\\gvenv) && python -m venv ..\\gvenv && python -m pip install -q --upgrade pip && ";
+#[cfg(not(windows))]
+const PYTHON_GRADE_SETUP_PREFIX: &str =
+	"rm -rf ../gvenv && python3 -m venv ../gvenv && python -m pip install -q --upgrade pip && ";
+#[cfg(windows)]
 const PYTHON_GRADE_PATH_PREFIX: [&str; 1] = ["gvenv/Scripts"];
+#[cfg(not(windows))]
+const PYTHON_GRADE_PATH_PREFIX: [&str; 1] = ["gvenv/bin"];
 
 /// The task as the runner's case: the fixed prompt, the task's setup (wrapped in a venv for Python, a fresh grading
 /// venv for its grading), no visible checks and the task's test command as the one hidden check, run on the clean

@@ -226,20 +226,26 @@ fn a_task_becomes_a_case_the_fixed_prompt_hidden_test_command_a_venv_for_python_
 	assert_eq!(TASK_PROMPT_PREFIX, "Fix the issue below in the repository in the current folder.\n\n");
 	assert_eq!(python.prompt, format!("{TASK_PROMPT_PREFIX}Issue of acme__py-1"));
 	let setup = python.setup.clone().unwrap();
-	assert_eq!(
-		setup,
-		"(if not exist ..\\venv\\Scripts\\python.exe python -m venv ..\\venv) && python -m pip install -q --upgrade pip && pip install -e ."
-	);
-	assert!(setup.starts_with(PYTHON_SETUP_PREFIX));
-	assert_eq!(python.path_prefix, Some(vec!["venv/Scripts".to_owned()]));
-	// 0574: grading's setup makes a new venv beside it, never the one the agent worked in.
-	assert_eq!(
-		python.grade_setup.as_deref(),
-		Some(
-			"(if exist ..\\gvenv rmdir /s /q ..\\gvenv) && python -m venv ..\\gvenv && python -m pip install -q --upgrade pip && pip install -e ."
+	// cmd.exe on Windows, `sh` elsewhere (0720).
+	let (venv, grade, bin) = if cfg!(windows) {
+		(
+			"(if not exist ..\\venv\\Scripts\\python.exe python -m venv ..\\venv) && python -m pip install -q --upgrade pip && pip install -e .",
+			"(if exist ..\\gvenv rmdir /s /q ..\\gvenv) && python -m venv ..\\gvenv && python -m pip install -q --upgrade pip && pip install -e .",
+			"Scripts",
 		)
-	);
-	assert_eq!(python.grade_path_prefix, Some(vec!["gvenv/Scripts".to_owned()]));
+	} else {
+		(
+			"(test -x ../venv/bin/python || python3 -m venv ../venv) && python -m pip install -q --upgrade pip && pip install -e .",
+			"rm -rf ../gvenv && python3 -m venv ../gvenv && python -m pip install -q --upgrade pip && pip install -e .",
+			"bin",
+		)
+	};
+	assert_eq!(setup, venv);
+	assert!(setup.starts_with(PYTHON_SETUP_PREFIX));
+	assert_eq!(python.path_prefix, Some(vec![format!("venv/{bin}")]));
+	// 0574: grading's setup makes a new venv beside it, never the one the agent worked in.
+	assert_eq!(python.grade_setup.as_deref(), Some(grade));
+	assert_eq!(python.grade_path_prefix, Some(vec![format!("gvenv/{bin}")]));
 	assert!(python.checks.is_empty());
 	assert_eq!(python.hidden_checks, [Check { command: Some("pytest".to_owned()), ..Check::default() }]);
 	assert_eq!(python.fixture, Some(PathBuf::from("/cache/x/fixture")));

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Task benchmark on Linux and macOS:** a Python task's venv and grading venv are made with `sh` (`python3 -m venv`, `venv/bin` on PATH) instead of cmd.exe's; the 30 tasks validated on the Omarchy PC once Python 3.13, pnpm and yarn came through mise.
 - **The 0.3 program (0722):** Jocasta is a kernel for agents (vision V15, README's table). A record is written only for a seam, a file format, a dependency, a security rule or a change to the vision; every other decision is a line here. `AGENTS.md` is under 4 KB; its package map is `docs/map.md` and its approved installs are `docs/installs.md`; `docs/plan.md` section 3 is a pointer to the records' index. `config/guard.yml` is frozen: the guard stops honest mistakes and is not a security boundary.
 - **omp waits 7 days (0723):** README, manual and plan name the newest omp release that is 7 days old as the one to use (last checked with 19.3.0; 19.4.0 is eligible on 2026-12-07); the weekly `omp-latest` workflow still tests the newest.
 - **The benchmark freeze (0724):** the benchmark build is frozen on omp 19.4.1, a one-time exception to the 7-day rule for the benchmark build only; the machine of record is the Omarchy PC; README, manual and plan name 19.4.1 as the omp last checked.
