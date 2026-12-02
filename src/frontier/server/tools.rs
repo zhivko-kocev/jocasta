@@ -29,7 +29,7 @@ use crate::frontier::server::report::{REPORT_RESULT, ReportedDecision, ThreadRep
 use crate::frontier::server::review_notes::{
 	MAX_OPINIONS, REVIEW_NOTE, ReviewNotes, SETTLED, checked_card, head_of, review_file, settled,
 };
-use crate::frontier::server::review_system::{REVIEW_SYSTEM, review_system};
+use crate::frontier::server::review_system::{REVIEW_SYSTEM, base_of, review_system};
 use crate::frontier::server::task_file::{CloseFacts, CloseHow, NewTask, TaskReport, close_task, find_task, new_task};
 use crate::frontier::server::thread::{ThreadRef, subject};
 use crate::frontier::server::thread_brief;
@@ -536,8 +536,10 @@ impl Tools {
 			)));
 		}
 		let (mut card, proof) = checked_card(&path, &head, args, notes.notes.len() + 1).await?;
-		// His `deliberate:` at the head settles a finding before its proof runs (0745).
-		if settled(&path, &head, &card).await? {
+		// His `deliberate:` at the head settles a finding before its proof runs, when the mark was there before the
+		// thread started (0745): a mark the change added settles nothing.
+		let base = base_of(&thread.get(), &head).await.ok();
+		if settled(&path, base.as_deref(), &head, &card).await? {
 			thread.with(|t| c.journal.thread("deliberate", t, json!({ "file": card.file, "line": card.line })));
 			return Ok(SETTLED.to_owned());
 		}

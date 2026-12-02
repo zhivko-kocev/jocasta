@@ -138,17 +138,30 @@ pub fn reads(text: &str, line: usize, quote: &str) -> bool {
 	collapse(&window.join("\n")).contains(&wanted)
 }
 
-/// Whether line `line` (1-based) of `text`, or the line above it, holds [`DELIBERATE`] (0745).
-pub fn deliberate(text: &str, line: usize) -> bool {
-	line >= 1 && text.lines().skip(line.saturating_sub(2)).take(line.min(2)).any(|line| line.contains(DELIBERATE))
+/// Whether line `line` (1-based) of `text`, or the line above it, holds [`DELIBERATE`] on a line that `base` holds too,
+/// whitespace collapsed (0745, his answer of 2026-12-02): the mark counts only when he wrote it before the thread
+/// started, wherever unrelated edits moved it since; a mark the change added settles nothing.
+pub fn deliberate(text: &str, line: usize, base: &str) -> bool {
+	line >= 1
+		&& text.lines().skip(line.saturating_sub(2)).take(line.min(2)).any(|marked| {
+			marked.contains(DELIBERATE) && {
+				let marked = collapse(marked);
+				base.lines().any(|held| held.contains(DELIBERATE) && collapse(held) == marked)
+			}
+		})
 }
 
-/// Whether `card` is a finding the committed file at `head` settles with [`DELIBERATE`] (0745).
-pub async fn settled(cwd: &Path, head: &str, card: &Card) -> Result<bool> {
-	if card.kind != Kind::Finding {
+/// Whether `card` is a finding the committed file at `head` settles with a [`DELIBERATE`] mark the same file already
+/// held at `base`, the commit the thread's change starts from (0745); with no base nothing is settled.
+pub async fn settled(cwd: &Path, base: Option<&str>, head: &str, card: &Card) -> Result<bool> {
+	let Some(base) = base.filter(|_| card.kind == Kind::Finding) else {
+		return Ok(false);
+	};
+	let Some(text) = git_out_raw(cwd, head, &card.file).await? else { return Ok(false) };
+	if !deliberate(&text, card.line, &text) {
 		return Ok(false);
 	}
-	Ok(git_out_raw(cwd, head, &card.file).await?.is_some_and(|text| deliberate(&text, card.line)))
+	Ok(git_out_raw(cwd, base, &card.file).await?.is_some_and(|held| deliberate(&text, card.line, &held)))
 }
 
 /// The lines around `line` for a refused note: `Lines a–b are:` and each as `<n>: <text>`.

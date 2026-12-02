@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use crate::frontier::server::bridge::Deliver;
 use crate::frontier::server::checks::{CheckRunner, CheckSpec};
 use crate::frontier::server::context::ServiceContext;
+use crate::frontier::server::finish::thread_of;
 use crate::frontier::server::journal::About;
 use crate::frontier::server::pr_review::{json_of, one_line, refs};
 use crate::frontier::server::wording::cut;
@@ -74,17 +75,6 @@ where
 		}
 	}
 	Ok(Search::First { sha: commits[low].clone(), steps })
-}
-
-/// The thread a commit's message names in its last `Jocasta-Thread:` trailer.
-pub fn thread_of(message: &str) -> Option<String> {
-	message
-		.lines()
-		.rev()
-		.filter_map(|line| line.trim().strip_prefix("Jocasta-Thread:"))
-		.map(str::trim)
-		.find(|id| !id.is_empty())
-		.map(str::to_owned)
 }
 
 /// The brief's line for the first bad commit.

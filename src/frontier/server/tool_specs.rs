@@ -401,7 +401,7 @@ fn boss_thread_tools() -> Vec<ToolSpec> {
 		tool(
 			"thread_finish",
 			format!(
-				"Finish a thread by merge or PR, only on his explicit word.\nOnly a reviewed thread, when he explicitly says to: merge joins the project's merge train, which squash-merges branches into trunk in the main checkout one at a time (when trunk moved, trunk is merged into the branch and its checks run on the merged tree first; it merges only when they pass); pr has the thread push its branch and open a PR with gh. Then its worktree and workspace are removed (and the branch after a merge). {ASKS_HIM} The reply says when its last review wasn't a pass and which open threads touch the same files. A refusal leaves everything in place and says why."
+				"Finish a thread by merge or PR, only on his explicit word.\nOnly a reviewed thread, when he explicitly says to: merge joins the project's merge train, which squash-merges branches into trunk in the main checkout one at a time (when trunk moved, trunk is merged into the branch and its checks run on the merged tree first; it merges only when they pass; when trunk changed the same files or holds commits from outside a reviewed thread, the thread is reviewed again on the merged tree instead and finished again after); pr has the thread push its branch and open a PR with gh. Then its worktree and workspace are removed (and the branch after a merge). {ASKS_HIM} The reply says when its last review wasn't a pass and which open threads touch the same files. A refusal leaves everything in place and says why."
 			),
 			schema(
 				vec![

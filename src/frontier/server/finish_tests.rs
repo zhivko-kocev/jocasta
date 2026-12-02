@@ -577,19 +577,32 @@ async fn his_finish_key_is_his_confirmation_and_asks_nothing_0544_0568() {
 	assert!(asked.lock().unwrap().is_empty());
 }
 
-/// Trunk moved on with a line that doesn't clash, after the thread's review.
-fn trunk_moves_on(w: &World, name: &str) {
-	fs::write(w.main.join(name), "other\n").unwrap();
+/// Trunk moved on after the thread's review: `name` committed on it holding `text`, by a reviewed thread's squash (its
+/// `Jocasta-Thread` trailer) when `thread` is given, else by someone else.
+fn trunk_moves_on(w: &World, name: &str, text: &str, thread: Option<&str>) {
+	fs::write(w.main.join(name), text).unwrap();
 	sh(&w.main, &["add", name]);
-	sh(&w.main, &["commit", "-q", "-m", &format!("Add {name}")]);
+	let subject = format!("Add {name}");
+	let trailer = thread.map(|id| format!("Jocasta-Thread: {id}"));
+	let mut args = vec!["commit", "-q", "-m", subject.as_str()];
+	if let Some(trailer) = &trailer {
+		args.extend(["-m", trailer.as_str()]);
+	}
+	sh(&w.main, &args);
+}
+
+/// The journal's lines of `kind`.
+fn journal(kind: &str) -> Vec<Value> {
+	let text = fs::read_to_string(crate::shared::paths::data_dir().join("journal.jsonl")).unwrap_or_default();
+	text.lines().map(|line| serde_json::from_str::<Value>(line).unwrap()).filter(|line| line["kind"] == kind).collect()
 }
 
 #[tokio::test]
-async fn merge_when_trunk_moved_brings_it_into_the_branch_checks_the_merged_tree_and_lands_with_no_new_review_0751() {
+async fn merge_when_trunk_moved_independently_checks_the_merged_tree_and_lands_with_no_new_review_0751() {
 	let w = world(standard);
 	let boss = w.t.with_boss(AgentState::Idle);
 	w.one_commit();
-	trunk_moves_on(&w, "other.txt");
+	trunk_moves_on(&w, "other.txt", "other\n", Some("t-other"));
 	let reply = w.finish("merge").await.unwrap();
 	// Its own commit and the merge of main: both squashed.
 	assert_merged(&reply, "2 commits", "; its worktree, workspace and branch are removed.");
@@ -597,7 +610,48 @@ async fn merge_when_trunk_moved_brings_it_into_the_branch_checks_the_merged_tree
 	assert_eq!(lf(&fs::read_to_string(w.main.join("README.md")).unwrap()), "demo\nA line.\n");
 	assert!(!w.path.exists());
 	assert!(w.t.herdr.of("prompt").iter().all(|call| call[0] == json!("boss-1")), "no review turn is asked");
+	assert!(journal("train").iter().all(|line| line.get("rereview").is_none()));
 	w.boss_idle(&boss);
+}
+
+/// The finish left the train and the thread is in a new review of the merged tree; trunk is as it was.
+async fn assert_reviewed_again(w: &World, why: &str, rereview: &str) {
+	let trunk_head = w.head(&w.main);
+	let reply = w.finish("merge").await.unwrap();
+	assert_eq!(
+		reply,
+		format!("demo/Readme line: trunk moved under it ({why}); reviewing it again on the merged tree.")
+	);
+	assert_eq!(w.head(&w.main), trunk_head, "nothing landed");
+	let merged_head = w.head(&w.path);
+	assert_eq!(w.thread.with(|t| t.head.clone()), Some(merged_head.clone()));
+	assert!(sh(&w.path, &["log", "--format=%s", "-1"]).starts_with("Merge branch 'main'"));
+	let running = w.thread.with(|t| t.review.as_ref().and_then(|review| review.running.clone()));
+	assert_eq!(running.and_then(|running| running.head), Some(merged_head), "a review of the merged tree runs");
+	let lines = journal("train");
+	assert_eq!(lines.last().unwrap()["rereview"], rereview, "{lines:?}");
+	assert_eq!(w.t.ctx.train.place_of(&w.thread), None, "it left the train");
+	w.assert_in_place();
+}
+
+#[tokio::test]
+async fn merge_when_trunk_changed_a_file_the_branch_changed_reviews_it_again_on_the_merged_tree_0751() {
+	let w = world(standard);
+	w.one_commit();
+	fs::write(w.path.join("shared.txt"), "same\n").unwrap();
+	sh(&w.path, &["add", "shared.txt"]);
+	sh(&w.path, &["commit", "-q", "-m", "Shared"]);
+	// A reviewed thread landed the same file: the merge is clean, the changes depend on each other.
+	trunk_moves_on(&w, "shared.txt", "same\n", Some("t-other"));
+	assert_reviewed_again(&w, "shared files shared.txt", "overlap").await;
+}
+
+#[tokio::test]
+async fn merge_when_someone_else_pushed_to_trunk_reviews_it_again_on_the_merged_tree_0751() {
+	let w = world(standard);
+	w.one_commit();
+	trunk_moves_on(&w, "other.txt", "other\n", None);
+	assert_reviewed_again(&w, "commits not from a reviewed thread", "outside").await;
 }
 
 #[tokio::test]

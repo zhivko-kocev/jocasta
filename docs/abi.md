@@ -94,7 +94,7 @@ Paths: `<data>` is the data folder, `<thread dir>` a thread's folder in it, `<pi
 - `<data>/journal.jsonl` (`journal.jsonl`), **journal 1** (no field per line): `{at, kind, project, thread?, …fields}`, append-only; a reader skips a kind it does not know. Kinds include `thread_started`, `queued`, `gate`, `turn`, `report`, `review_ready`, `sent_back`, `stuck`, `over_budget`, `over_time`, `allow`, `door`, `egress_denied`, `inventory`, `plan_approved`, `plan_rejected`, `waited`, `rewound`, `published`, `finished`, `stop_all`, `slept`, `frozen`, `woke`, `bisect`, `ci`, `setup`, `deliberate`, `mutants`, `by_hand`, `decision`, `train`, `call`, `sketch_removed`, `pull`, `reached`. One line below per field or kind that a record added:
   - every line about a thread whose omp session is known: `session` (the session file's name) and `offset` (its size in bytes when the line was written) (0749)
   - `egress_denied` `{host, class?: "outside"}`: `class` when a thread of network `model` was refused, which asks nothing (0742)
-  - `deliberate` `{file, line}`: a reviewer's finding on or below a `deliberate:` line at the head, not kept (0745)
+  - `deliberate` `{file, line}`: a reviewer's finding on or below a `deliberate:` line at the head that the file already held at the review's base, not kept (0745)
   - `plan_rejected` `{}`: he sent a plan back from omp's Plan Review (0749)
   - `waited` `{ms, for}`: written when he answers, `for` one of `plan`, `question`, `allow` (an Allow box about a thread, Allow or Deny pressed) and `review` (a ready review sent back or finished), `ms` from when the thread began to wait on him (0749)
   - `queued` `{after, reason?}`: `after` the task ids it waits for; `"reason": "quota"` when a hold is why it waits (0744)
@@ -106,7 +106,7 @@ Paths: `<data>` is the data folder, `<thread dir>` a thread's folder in it, `<pi
   - `mutants` `{killed, total, ms}`: a project's `mutants` task after a report's full checks passed (0753)
   - `by_hand` `{name, lines}`: he changed a region that is his between the thread's turns; `lines` its lines now, 0 when he removed it (0746)
   - `decision` `{question, answer}`: he answered a question of a thread whose decisions are his (0746)
-  - `train` `{pos}`: a finish by merge joined its project's merge train at place `pos`, 1 landing first (0751)
+  - `train` `{pos, rereview?}`: a finish by merge joined its project's merge train at place `pos`, 1 landing first; a second line `{pos: 1, rereview}` when the landing car left the train to be reviewed again on the merged tree, `rereview` `overlap` (trunk changed files the branch changed) or `outside` (a trunk commit without a `Jocasta-Thread` trailer) (0751)
   - `over_budget` gains `scope`: `thread` (with the thread), `day` (project `""`) or `project`, each `{scope, spent, budget}`, the day's and a project's written once a day when the budget first holds a start; `over_time` `{spent_min, cap_min}` a thread at its wall time; `queued`'s `reason` is also `day_budget` or `project_budget` (0750)
   - `call` `{size}` (`small`, `medium`, `large`) or `{first_pass}` (bool): his call on a thread's dock row in the two minutes after its plan's approval, one line per answer (0760)
 - `<data>/notifications.jsonl` (`notifications.jsonl`), **v 1**: one line per notification, `{v, at, paneId, reason, class, title, body, result}`. `reason` is `blocked`, `done`, `failed`, `event` or `phase`. `class` says what it asks of him: `approve` (a blocked one waiting on his Allow box or his approval of a plan), `question` (any other blocked one), `done` (done and failed), `info` (event and phase). `result` is the notification's answer (`shown`, `no_foreground_client`, `error`, `repeat` when not shown again, `logged` for a phase line, `held` when the attention budget held it, 0757).
@@ -201,7 +201,7 @@ One local pipe between the service and every pane's omp, the `jocasta` CLI words
 
 Every boss tool has a `cli` word (`BOSS_TOOL_WORDS`, held by the `parity` test) except `history_search`: a word would let a pane search another project's history.
 
-The thread tool `review_note` answers a finding whose line, or the line above it, at the head holds `deliberate:` with `review_note: settled by him (deliberate:); not kept.` and stores nothing (0745).
+The thread tool `review_note` answers a finding whose line, or the line above it, at the head holds `deliberate:`, on a line the same file already held at the review's base (a mark the change added does not count), with `review_note: settled by him (deliberate:); not kept.` and stores nothing (0745).
 
 ## 6. Window app ids
 

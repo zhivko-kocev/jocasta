@@ -1,9 +1,12 @@
 //! The merge train (0751): a project's finishes by merge land one at a time. A finish joins its project's train after
 //! his Allow, as a [`Car`] in `<data>/projects/<pid>/train.json`; the first car lands (`Finisher::land`: trunk merged
-//! into the branch, the door's checks on the merged tree, the squash), leaves, and the next one goes. A restart reads
-//! the file and goes on once the threads are found again.
+//! into the branch, the door's checks on the merged tree, the squash), leaves, and the next one goes. When trunk moved
+//! under the car in a way its review never saw ([`Moved`]: files both sides changed, or commits no reviewed thread
+//! landed), the car leaves and the thread is reviewed again on the merged tree instead. A restart reads the file and
+//! goes on once the threads are found again.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
@@ -11,6 +14,7 @@ use serde_json::json;
 
 use crate::frontier::protocol::ToastPriority;
 use crate::frontier::server::context::{Link, ServiceContext};
+use crate::frontier::server::finish::thread_of;
 use crate::frontier::server::pending::door_of;
 use crate::frontier::server::thread::{Thread, ThreadRef, subject};
 use crate::frontier::server::worktrees::git_out;
@@ -78,6 +82,66 @@ fn read_project(project_id: &str) -> Vec<Car> {
 fn lowered(said: &str) -> String {
 	let mut chars = said.chars();
 	chars.next().map(|first| first.to_lowercase().chain(chars).collect()).unwrap_or_default()
+}
+
+/// How trunk moved under a car since the branch left it (0751, his answer of 2026-12-02): the files both sides changed
+/// since their merge base, and whether a commit on trunk since then carries no `Jocasta-Thread` trailer, so no
+/// reviewed thread landed it. Neither means the two changes are independent and the checks on the merged tree are
+/// enough; either sends the thread back to review on the merged tree.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Moved {
+	pub shared: Vec<String>,
+	pub outside: bool,
+}
+
+impl Moved {
+	/// The journal's `rereview`: `overlap` when files are shared, else `outside` when someone else pushed; `None` for
+	/// independent changes.
+	pub fn rereview(&self) -> Option<&'static str> {
+		if !self.shared.is_empty() {
+			Some("overlap")
+		} else if self.outside {
+			Some("outside")
+		} else {
+			None
+		}
+	}
+
+	/// Why the thread is reviewed again, as his line says it.
+	pub fn why(&self) -> String {
+		let mut why = Vec::new();
+		if !self.shared.is_empty() {
+			why.push(format!("shared files {}", self.shared.join(", ")));
+		}
+		if self.outside {
+			why.push("commits not from a reviewed thread".to_owned());
+		}
+		why.join("; ")
+	}
+}
+
+/// How `trunk` moved under `head` in the repo at `cwd` since their merge base ([`Moved`]).
+pub async fn moved_under(cwd: &Path, trunk: &str, head: &str) -> Result<Moved> {
+	let base = git_out(cwd, &["merge-base", trunk, head])
+		.await?
+		.filter(|base| !base.is_empty())
+		.ok_or_else(|| Error::user(format!("{trunk} and the branch have no merge base; nothing was merged.")))?;
+	let range = format!("{base}..{trunk}");
+	let log = ["log", "-z", "--format=%H%n%B", range.as_str()];
+	let (ours, theirs, commits) =
+		tokio::try_join!(changed(cwd, &base, head), changed(cwd, &base, trunk), git_out(cwd, &log))?;
+	let ours: BTreeSet<&str> = ours.lines().collect();
+	let shared = theirs.lines().filter(|file| ours.contains(file)).map(str::to_owned).collect();
+	// Each commit is its sha then its message; one without the trailer came from outside a reviewed thread.
+	let outside = commits.is_none_or(|commits| {
+		commits.split('\0').filter(|commit| !commit.trim().is_empty()).any(|commit| thread_of(commit).is_none())
+	});
+	Ok(Moved { shared, outside })
+}
+
+/// The files changed from `base` to `tip`, one a line, a rename as both its paths.
+async fn changed(cwd: &Path, base: &str, tip: &str) -> Result<String> {
+	Ok(git_out(cwd, &["diff", "--name-only", "--no-renames", base, tip]).await?.unwrap_or_default())
 }
 
 /// Every project's merge train.

@@ -92,12 +92,13 @@ fn a_failed_check_ends_the_review_with_one_p0_card_for_him_only_and_a_new_head_s
 	std::fs::remove_dir_all(&dir).unwrap();
 }
 
-fn git(dir: &Path, args: &[&str]) {
+fn git(dir: &Path, args: &[&str]) -> String {
 	let mut command = std::process::Command::new("git");
 	command.args(["-c", "user.name=Test", "-c", "user.email=test@example.com"]).args(args).current_dir(dir);
 	crate::shared::env::apply_to(&mut command);
 	let output = command.output().expect("running git");
 	assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
+	String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
 #[tokio::test]
@@ -141,51 +142,101 @@ async fn a_finding_needs_a_proof_and_questions_and_opinions_carry_none_and_wait_
 #[test]
 fn his_deliberate_mark_settles_the_line_it_is_on_and_the_line_below_it_and_no_further() {
 	let text = "fn a() {\n\t// deliberate: a busy loop, he times it\n\tloop {}\n\tlet x = 1;\n}\n";
-	assert!(deliberate(text, 2));
-	assert!(deliberate(text, 3));
-	assert!(!deliberate(text, 4));
-	assert!(!deliberate(text, 1));
-	assert!(!deliberate(text, 0));
-	assert!(deliberate("let x = 1; // deliberate: kept\n", 1));
-	assert!(!deliberate("// Deliberate: not the mark\nx\n", 2));
+	assert!(deliberate(text, 2, text));
+	assert!(deliberate(text, 3, text));
+	assert!(!deliberate(text, 4, text));
+	assert!(!deliberate(text, 1, text));
+	assert!(!deliberate(text, 0, text));
+	let inline = "let x = 1; // deliberate: kept\n";
+	assert!(deliberate(inline, 1, inline));
+	let other = "// Deliberate: not the mark\nx\n";
+	assert!(!deliberate(other, 2, other));
 	assert_eq!(SETTLED, "review_note: settled by him (deliberate:); not kept.");
 }
 
-#[tokio::test]
-async fn a_finding_on_a_line_his_deliberate_mark_settles_at_the_head_is_settled_and_a_question_is_not() {
+#[test]
+fn a_deliberate_mark_counts_only_when_the_base_held_that_line_wherever_it_moved_since_0745() {
+	let head = "fn a() {\n\t// deliberate: a busy loop, he times it\n\tloop {}\n}\n";
+	// The base held the same mark, two lines higher and indented otherwise: honoured.
+	let moved = "  // deliberate:   a busy loop, he times it\nfn a() {\n\tloop {}\n}\n";
+	assert!(deliberate(head, 3, moved));
+	// The base had no mark, or another one: the change wrote it, so it settles nothing.
+	assert!(!deliberate(head, 3, "fn a() {\n\tloop {}\n}\n"));
+	assert!(!deliberate(head, 3, "// deliberate: something else\nfn a() {\n\tloop {}\n}\n"));
+}
+
+/// A repo with `a.rs` at `base` on `main` and the thread's `head` on a branch; the finding's card at `line`.
+struct Marked {
+	_root: crate::shared::testing::TempDir,
+	dir: std::path::PathBuf,
+	base: String,
+	head: String,
+}
+
+fn marked(base_text: &str, head_text: &str) -> Marked {
 	let root = temp_dir("jocasta-notes-deliberate");
 	let dir = root.path().to_path_buf();
 	git(&dir, &["init", "-q", "-b", "main"]);
-	std::fs::write(
-		dir.join("a.rs"),
-		"fn a() {\n\t// deliberate: unwrap on purpose\n\tlet x = y.unwrap();\n\tlet z = 1;\n}\n",
-	)
-	.unwrap();
+	std::fs::write(dir.join("a.rs"), base_text).unwrap();
 	git(&dir, &["add", "."]);
-	git(&dir, &["commit", "-q", "-m", "a"]);
-	let head = head_of(&dir).await.unwrap();
-	let card = |kind: &str, line: u64, quote: &str| {
+	git(&dir, &["commit", "-q", "-m", "base"]);
+	let base = git(&dir, &["rev-parse", "HEAD"]);
+	git(&dir, &["checkout", "-q", "-b", "feature/x"]);
+	std::fs::write(dir.join("a.rs"), head_text).unwrap();
+	git(&dir, &["commit", "-q", "-am", "change"]);
+	let head = git(&dir, &["rev-parse", "HEAD"]);
+	Marked { _root: root, dir, base, head }
+}
+
+impl Marked {
+	async fn card(&self, kind: &str, line: u64, quote: &str) -> Card {
 		let mut values = json!({ "kind": kind, "file": "a.rs", "line": line, "quote": quote, "text": "t" });
 		if kind == "finding" {
 			values["severity"] = json!("P1");
 			values["proof"] = json!({ "run": "cargo test", "expect": "exit:0" });
 		}
 		let values = values.as_object().unwrap().clone();
-		let (dir, head) = (dir.clone(), head.clone());
-		async move { checked_card(&dir, &head, &Args::new(&values, REVIEW_NOTE), 1).await.unwrap().0 }
-	};
-	let settles = |card: Card| {
-		let (dir, head) = (dir.clone(), head.clone());
-		async move { settled(&dir, &head, &card).await.unwrap() }
-	};
-	assert!(settles(card("finding", 3, "let x = y.unwrap();").await).await);
-	assert!(!settles(card("finding", 4, "let z = 1;").await).await);
-	assert!(!settles(card("question", 3, "let x = y.unwrap();").await).await);
+		checked_card(&self.dir, &self.head, &Args::new(&values, REVIEW_NOTE), 1).await.unwrap().0
+	}
+
+	async fn settles(&self, card: &Card) -> bool {
+		settled(&self.dir, Some(&self.base), &self.head, card).await.unwrap()
+	}
+}
+
+#[tokio::test]
+async fn a_finding_his_deliberate_mark_on_trunk_settles_is_settled_and_a_question_is_not_0745() {
+	let text = "fn a() {\n\t// deliberate: unwrap on purpose\n\tlet x = y.unwrap();\n\tlet z = 1;\n}\n";
+	let m = marked(text, &format!("{text}fn b() {{}}\n"));
+	assert!(m.settles(&m.card("finding", 3, "let x = y.unwrap();").await).await);
+	assert!(!m.settles(&m.card("finding", 4, "let z = 1;").await).await);
+	assert!(!m.settles(&m.card("question", 3, "let x = y.unwrap();").await).await);
+	// With no base known nothing is settled.
+	let card = m.card("finding", 3, "let x = y.unwrap();").await;
+	assert!(!settled(&m.dir, None, &m.head, &card).await.unwrap());
 	// The worktree's text is not the head's: an uncommitted mark settles nothing.
 	std::fs::write(
-		dir.join("a.rs"),
+		m.dir.join("a.rs"),
 		"fn a() {\n\t// deliberate: unwrap on purpose\n\tlet x = y.unwrap();\n\t// deliberate: x\n\tlet z = 1;\n}\n",
 	)
 	.unwrap();
-	assert!(!settles(card("finding", 4, "let z = 1;").await).await);
+	assert!(!m.settles(&m.card("finding", 4, "let z = 1;").await).await);
+}
+
+#[tokio::test]
+async fn a_deliberate_mark_the_change_added_settles_nothing_and_the_finding_is_kept_0745() {
+	let m = marked(
+		"fn a() {\n\tlet x = y.unwrap();\n}\n",
+		"fn a() {\n\t// deliberate: unwrap on purpose\n\tlet x = y.unwrap();\n}\n",
+	);
+	assert!(!m.settles(&m.card("finding", 3, "let x = y.unwrap();").await).await);
+}
+
+#[tokio::test]
+async fn his_deliberate_mark_moved_by_unrelated_edits_still_settles_0745() {
+	let m = marked(
+		"fn a() {\n\t// deliberate: unwrap on purpose\n\tlet x = y.unwrap();\n}\n",
+		"use std::fmt;\n\nfn helper() {}\n\nfn a() {\n\t// deliberate: unwrap on purpose\n\tlet x = y.unwrap();\n}\n",
+	);
+	assert!(m.settles(&m.card("finding", 7, "let x = y.unwrap();").await).await);
 }

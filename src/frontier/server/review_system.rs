@@ -203,8 +203,9 @@ fn union(before: &Graph, after: &Graph) -> Result<(Vec<SystemNode>, Vec<SystemEd
 	Ok((nodes, edges))
 }
 
-/// The commit Before's anchors are read at: a pull request's base, or the merge base of a thread's review range.
-async fn base_of(t: &Thread, head: &str) -> Result<String> {
+/// The commit Before's anchors are read at: a pull request's base, or the merge base of a thread's review range; also
+/// where a reviewer's finding looks for his `deliberate:` mark (0745).
+pub(crate) async fn base_of(t: &Thread, head: &str) -> Result<String> {
 	if let Some(pr) = t.task.as_ref().and_then(|task| task.pr.as_ref()) {
 		return Ok(pr.base_sha.clone());
 	}

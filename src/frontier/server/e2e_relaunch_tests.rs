@@ -260,10 +260,10 @@ async fn thread_finish_merge_after_main_moved_merges_main_into_the_branch_checks
 		let (pane_id, path) = (started.pane_id, started.path);
 		handoff_entry(&to_handoff(&server, &pane_id, &path).await);
 		let asked = review("main...feature/readme-line", Some(BRIEF));
-		// Another thread's work landed on main meanwhile.
+		// Another reviewed thread's work landed on main meanwhile, on other files.
 		fs::write(main.join("other.txt"), "other\n").unwrap();
 		sh(&main, &["add", "other.txt"]);
-		sh(&main, &["commit", "-qm", "Other work"]);
+		sh(&main, &["commit", "-qm", "Other work", "-m", "Jocasta-Thread: t-other"]);
 		let reply = finish(&server).await.text;
 		assert!(reply.starts_with("Merged demo/Readme line into main as "), "{reply}");
 		assert_eq!(sh(&main, &["log", "-1", "--format=%s"]), "Readme line");

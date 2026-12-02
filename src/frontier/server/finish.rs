@@ -23,6 +23,7 @@ use crate::frontier::server::surface::AgentState;
 use crate::frontier::server::task_file::{CloseFacts, CloseHow, close_task};
 use crate::frontier::server::thread::{Phase, Thread, ThreadRef, set_phase, subject};
 use crate::frontier::server::thread_lifecycle::Awaiting;
+use crate::frontier::server::train::moved_under;
 use crate::frontier::server::turns;
 use crate::frontier::server::wording::{Door, Overlap, asker, overlap_said, person, pr_request};
 use crate::frontier::server::worktrees::{GIT_MS, force_remove_checkout, git_out, remove_checkout};
@@ -130,6 +131,17 @@ fn lines_of(out: Option<String>) -> Vec<String> {
 
 fn commits_said(count: u64) -> String {
 	format!("{count} commit{}", if count == 1 { "" } else { "s" })
+}
+
+/// The thread a commit's message names in its last `Jocasta-Thread:` trailer, the line a finish's squash writes.
+pub fn thread_of(message: &str) -> Option<String> {
+	message
+		.lines()
+		.rev()
+		.filter_map(|line| line.trim().strip_prefix("Jocasta-Thread:"))
+		.map(str::trim)
+		.find(|id| !id.is_empty())
+		.map(str::to_owned)
 }
 
 /// Where a project's `origin` lives (0677): the hosts whose PR Jocasta opens itself, by `origin`'s address in any of
@@ -435,8 +447,11 @@ impl Finisher {
 
 	/// One car of the merge train lands (0751): the thread is looked at again, and a branch with commits it didn't have
 	/// when it joined (`joined`) is refused. When trunk is in the branch it is squash-merged now; otherwise trunk is merged
-	/// into the branch in its worktree (a conflict is aborted, 0454), the door's checks run on the merged tree, and only a
-	/// pass or a project with no checks lands. Nobody is asked: a failing or missing check undoes that merge and refuses.
+	/// into the branch in its worktree (a conflict is aborted, 0454). When trunk moved under it in a way its review never
+	/// saw (files both changed, or commits no reviewed thread landed, his answer of 2026-12-02), the car leaves and the
+	/// thread is reviewed again on the merged tree; he finishes it again once that passes. Otherwise the door's checks run
+	/// on the merged tree, and only a pass or a project with no checks lands. Nobody is asked: a failing or missing check
+	/// undoes that merge and refuses.
 	pub async fn land(&self, thread: &ThreadRef, joined: &str, door: Door) -> Result<String> {
 		let c = self.link.ctx();
 		let Finishable { name, trunk, .. } = self.finishable(thread, door).await?;
@@ -450,6 +465,7 @@ impl Finisher {
 		if git_out(&t.project.main_path, &["merge-base", "--is-ancestor", &trunk, &t.branch]).await?.is_some() {
 			return self.squash(thread, &trunk).await;
 		}
+		let moved = moved_under(&t.path, &trunk, "HEAD").await?;
 		let merged =
 			git_async(&t.path, &["merge", "--no-edit", &trunk], MERGE_TIMEOUT_MS, GitOptions::default()).await?;
 		if merged.code != Some(0) {
@@ -460,6 +476,16 @@ impl Finisher {
 				"{trunk} moved since {name}'s review, and bringing it into {} conflicts{at}; that merge was aborted and everything stays.",
 				t.branch
 			)));
+		}
+		if let Some(rereview) = moved.rereview() {
+			let head = git_out(&t.path, &["rev-parse", "HEAD"]).await?;
+			thread.with(|t| t.head = head);
+			c.journal.thread("train", &t, json!({ "pos": 1, "rereview": rereview }));
+			c.review.task_ended(thread, &format!("{trunk} merged in"), None).await?;
+			return Ok(format!(
+				"{name}: trunk moved under it ({}); reviewing it again on the merged tree.",
+				moved.why()
+			));
 		}
 		// The door on the merged tree (0726), with nobody to ask: its checks run now.
 		let (project, task) = about_thread(&t);
