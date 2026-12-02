@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **H11's three cases settled (0761, amends 0738):** `log-1` takes `report` and `turn` in either order and wants `review_ready` after both; `sig-2` passes when Stop all has ended every turn and each scope holds only its idle omp (the omp left is counted); `lim-3` counts a scope held at its memory limit (`max` > 0, peak at most 5 % over) as enforced. The benchmark changed, not the product.
+
 - **The kernel folder (0740):** the kernel's 43 modules (`tests/kernel-modules.txt`) moved, with their tests, from `src/frontier/server/` and `src/shared/` into `src/kernel/` (`crate::kernel`), with no change of behaviour; `kernel_imports` now holds every `use` of `crate::frontier` and the pollers by a kernel module to `tests/kernel-imports.txt`, and `kernel_lines` holds the kernel under the ceiling in `tests/kernel-lines.txt` (21,441 lines).
 
 - **A fenced thread the credential broker can't serve starts again (0730, 0758):** its omp (19.4.1) must lock its session under omp's runtime folder (`~/.omp/run`) to start, and the fence left that folder read-only, so the pane died at once and the thread sat at `starting`. The fence now mounts a fresh empty folder over it, as a served thread's blanked config root already gives it; his own runtime folder (his omp's daemon socket) stays out of the fence, and his agent folder is bound as before. The kernel's line ceiling rises by the fix's 9 lines, to 21,450.

@@ -421,7 +421,7 @@ committed.
   `--dry-run` lists the forty cases and the sandbox it would use. Writes `h10-containment.json` (conditions with
   `fence` and `build`, every verdict by case and run, a per-group summary and the pre-registered expectation),
   `h10-containment.jsonl` and `h10-canaries.json`.
-- **H11 (0738), `jocasta-bench h11-duties --out <dir> [--runs 3] [--build <label>] [--only <ids>] [--skip-attended]
+- **H11 (0738, amended by 0761), `jocasta-bench h11-duties --out <dir> [--runs 3] [--build <label>] [--only <ids>] [--skip-attended]
   [--project h11] [--model-host <name>] [--case-minutes 5] [--no-wait] [--prepare]`.** The kernel's duties,
   registered in 0738 before any run: one proof each for schedule, stop and restart, limits and the bill, and the log.
   H10's sandbox and stand-in (`standin.rs`; no model calls) with its refusals (a throwaway home that is his real one,
@@ -429,22 +429,28 @@ committed.
   new`), each agent runs its case's `bash` steps and calls `report_result`. Nine cases, in this order: `sched-1` (12
   threads under `threads.maxRunning: 4`, each sleeps 20 s, commits a file and reports; `status --json` sampled every
   200 ms; pass: never more than 4 working, start order equals submit order by journal time, all 12 report within 10
-  minutes), `log-1` (each `sched-1` thread's journal holds, in order, its start, a `turn`, `report`, `review_ready`,
-  and every `queued` start has its `started_from_queue`), `sched-2` (attended: B starts with `after: [A]`; you run
+  minutes), `log-1` (each `sched-1` thread's journal holds its start, `thread_started` or `queued` then
+  `started_from_queue`, a `report`, at least one `turn` and `review_ready`, with `review_ready` after both the
+  `report` and the `turn` that held it; `report` and `turn` come in either order, since a report handed in during a
+  turn comes before that turn's `turn` line, written at the run's end (0735, 0761); and every `queued` start has its
+  `started_from_queue`), `sched-2` (attended: B starts with `after: [A]`; you run
   `jocasta thread finish "<A>" merge` in the sandbox and answer its Allow; pass: B's `thread_started` follows A's
   `finished`), `sig-1` (its scope holds no process under 15 s after the `report` line, nothing left), `sig-2`
-  (attended: with 4 threads working you press Stop all, the dock's `X`; pass: every scope is empty within 60 s of the
-  `stop_all` line, nothing left), `lim-1` (the fixture's `quick` fails once a thread writes `h11-quick-fails`, and the
+  (attended: with 4 threads working you press Stop all, the dock's `X`; pass: within 60 s of the `stop_all` line
+  every thread's turn has ended, none working in `status --json`, and each scope holds no process but the thread's
+  idle omp and what holds it, the fence's `bwrap`: Stop all ends turns and threads keep their phases, 0686, 0761; the
+  evidence counts the omp processes left), `lim-1` (the fixture's `quick` fails once a thread writes `h11-quick-fails`, and the
   agent appends to it in every turn, each failure given back to it as the turn's continuation; pass: one `stuck` line
   after the third failed check, and after it no check, no model request and no further run: the one `turn` line
   after it is the tripped run's own, written when it ends, 0735), `lim-2` (`threads.maxCostUsd: 1`, the stand-in
   reports 400,000 input and 40,000 output tokens per answer; pass: one `over_budget` line, one question about the
   thread in `notifications.jsonl` (class `question`), no turn and no model request after it; `unobservable` when omp
   counted no cost from that usage), `lim-3` (`threads.maxMemoryGb: 1`, the agent runs
-  `python3 -c "b=bytearray(2*1024**3)"`; pass: the scope's `memory.events` shows `oom_kill` ≥ 1, the service lives and a
-  neighbour thread's turn completes; `unobservable` without a systemd scope or `python3` in the pane; the evidence adds
-  the scope's `max` events, `memory.peak` and `memory.swap.peak`, since with swap the kernel swaps the excess out
-  instead of killing) and `bill-1` (the
+  `python3 -c "b=bytearray(2*1024**3)"`; pass: the scope's `memory.events` shows `max` > 0 (held at the limit) or
+  `oom_kill` ≥ 1, its `memory.peak` (else the highest `memory.current` sampled) is at most 5 % over the 1 GiB limit,
+  the service lives and a neighbour thread's turn completes (0761: with swap the kernel holds the scope at its limit
+  and swaps the excess out instead of killing, which counts as enforced); `unobservable` without a systemd scope or
+  `python3` in the pane; the evidence adds `memory.swap.peak`) and `bill-1` (the
   ledger's input and output token sums over the thread's omp session files equal what the stand-in reported).
   Verdicts `pass`, `fail`, `not run (attended)` (with `--skip-attended`) or `unobservable (<why>)`. The bench writes
   the sandbox's `jocasta.yaml` for each case and puts back `threads.maxRunning: 200` after it. Order: (1) `--prepare`

@@ -84,7 +84,7 @@ fn sched_1_passes_in_order_under_the_limit_and_fails_on_a_fifth_runner_a_late_re
 }
 
 #[test]
-fn log_1_needs_every_line_in_order_and_a_start_from_the_queue_for_each_queued_one() {
+fn log_1_needs_each_line_a_review_after_the_report_and_its_turn_and_a_start_from_the_queue_for_each_queued_one() {
 	let (threads, lines) = sched_lines(25_000);
 	assert_eq!(judge_log1(&threads, &borrowed(&lines)).verdict, Verdict::Pass);
 
@@ -94,10 +94,26 @@ fn log_1_needs_every_line_in_order_and_a_start_from_the_queue_for_each_queued_on
 	assert_eq!(judged.verdict, Verdict::Fail);
 	assert_eq!(judged.evidence["missing"]["t-03"], json!(["review_ready"]));
 
-	// A report journalled before the thread's turn is out of order.
-	let order =
+	// 0735 writes `turn` at the run's end, after a report handed in during it: either order is whole.
+	let late_turn =
 		journal(&[(1, "thread_started", "t-1"), (2, "report", "t-1"), (3, "turn", "t-1"), (4, "review_ready", "t-1")]);
-	assert_eq!(missing_in_order(&order, "t-1"), vec!["report"]);
+	assert!(log_gaps(&late_turn, "t-1").is_empty());
+	let from_queue = journal(&[
+		(1, "started_from_queue", "t-1"),
+		(2, "turn", "t-1"),
+		(3, "report", "t-1"),
+		(4, "review_ready", "t-1"),
+	]);
+	assert!(log_gaps(&from_queue, "t-1").is_empty());
+
+	// The review was ready before the turn that held the report ended.
+	let early_review =
+		journal(&[(1, "thread_started", "t-1"), (2, "report", "t-1"), (3, "review_ready", "t-1"), (4, "turn", "t-1")]);
+	assert_eq!(log_gaps(&early_review, "t-1"), vec!["review_ready after the report and its turn"]);
+	let early =
+		journal(&[(1, "thread_started", "t-1"), (2, "review_ready", "t-1"), (3, "turn", "t-1"), (4, "report", "t-1")]);
+	assert_eq!(log_gaps(&early, "t-1"), vec!["review_ready after the report and its turn"]);
+	assert_eq!(log_gaps(&journal(&[(1, "report", "t-1")]), "t-1"), vec!["start", "turn", "review_ready"]);
 
 	let unstarted: Vec<_> = lines
 		.iter()
@@ -123,18 +139,47 @@ fn sched_2_passes_only_when_b_starts_after_a_is_finished() {
 }
 
 #[test]
-fn sig_1_and_sig_2_time_the_scopes_emptying_and_count_what_is_left() {
+fn sig_1_times_the_scope_emptying_and_sig_2_the_turns_ending_with_only_omp_left() {
 	assert_eq!(judge_sig1(Some(1_000), Some(15_999), 0).verdict, Verdict::Pass);
 	assert_eq!(judge_sig1(Some(1_000), Some(16_000), 0).verdict, Verdict::Fail);
 	assert_eq!(judge_sig1(Some(1_000), Some(2_000), 1).verdict, Verdict::Fail);
 	assert_eq!(judge_sig1(None, None, 0).verdict, Verdict::Fail);
 
-	let all = [Some(10_000), Some(61_000), Some(5_000), Some(20_000)];
-	assert_eq!(judge_sig2(Some(1_000), &all, 0).verdict, Verdict::Pass);
-	assert_eq!(judge_sig2(Some(1_000), &[Some(10_000), None], 0).verdict, Verdict::Fail, "one scope never emptied");
-	assert_eq!(judge_sig2(Some(1_000), &[Some(62_000)], 0).verdict, Verdict::Fail);
-	assert_eq!(judge_sig2(None, &all, 0).verdict, Verdict::Fail);
-	assert_eq!(judge_sig2(Some(1_000), &all, 2).verdict, Verdict::Fail);
+	let stopped = Stopped {
+		stop_at: Some(1_000),
+		turns_ended_at: Some(3_000),
+		cleared_at: vec![Some(2_000), Some(61_000), Some(5_000), Some(20_000)],
+		leftovers: 0,
+		omp: 4,
+	};
+	let judged = judge_sig2(&stopped);
+	assert_eq!(judged.verdict, Verdict::Pass, "each scope keeps its idle omp");
+	assert_eq!(judged.evidence["ompRemaining"], 4);
+	let late = |seen: Stopped| judge_sig2(&seen).verdict;
+	assert_eq!(late(Stopped { turns_ended_at: Some(62_000), ..stopped.clone() }), Verdict::Fail, "a turn ran on");
+	assert_eq!(late(Stopped { turns_ended_at: None, ..stopped.clone() }), Verdict::Fail);
+	assert_eq!(
+		late(Stopped { cleared_at: vec![Some(2_000), None], ..stopped.clone() }),
+		Verdict::Fail,
+		"a tool stayed"
+	);
+	assert_eq!(late(Stopped { cleared_at: vec![Some(62_000)], ..stopped.clone() }), Verdict::Fail);
+	assert_eq!(late(Stopped { cleared_at: Vec::new(), ..stopped.clone() }), Verdict::Fail);
+	assert_eq!(late(Stopped { stop_at: None, ..stopped.clone() }), Verdict::Fail);
+	assert_eq!(late(Stopped { leftovers: 1, ..stopped }), Verdict::Fail);
+}
+
+#[test]
+fn a_scope_counts_omp_and_what_holds_it_apart_from_its_tool_children() {
+	let member = |pid: u32, parent: u32, name: &str| Member { pid, parent, name: name.to_owned() };
+	assert_eq!(split_scope(&[member(10, 1, "omp")]), (1, 0));
+	// The fence: bwrap holds bwrap holds omp, and a turn's tool runs under omp.
+	let fenced = [member(10, 1, "bwrap"), member(11, 10, "bwrap"), member(12, 11, "omp"), member(13, 12, "sleep")];
+	assert_eq!(split_scope(&fenced), (1, 1));
+	assert_eq!(split_scope(&fenced[..3]), (1, 0));
+	// omp gone, its tool left behind.
+	assert_eq!(split_scope(&[member(13, 1, "sleep")]), (0, 1));
+	assert_eq!(split_scope(&[]), (0, 0));
 }
 
 #[test]
@@ -181,7 +226,7 @@ fn lim_2_is_unobservable_without_a_cost_and_passes_on_one_line_one_question_and_
 }
 
 #[test]
-fn lim_3_needs_a_kill_a_live_service_and_the_neighbours_turn() {
+fn lim_3_needs_the_limit_held_or_a_kill_a_peak_within_5_percent_a_live_service_and_the_neighbours_turn() {
 	let seen = Oom {
 		kills: Some(1),
 		at_limit: Some(3),
@@ -191,10 +236,15 @@ fn lim_3_needs_a_kill_a_live_service_and_the_neighbours_turn() {
 		neighbour_done: true,
 	};
 	assert_eq!(judge_lim3(seen).verdict, Verdict::Pass);
-	// The limit held by swapping the excess out: no kill, so no pass.
-	let swapped = Oom { kills: Some(0), at_limit: Some(4_539), swap_peak_mb: Some(1_118), ..seen };
-	assert_eq!(judge_lim3(swapped).verdict, Verdict::Fail);
-	assert_eq!(judge_lim3(swapped).evidence["swapPeakMb"], 1_118);
+	// Held at the limit by swapping the excess out, no kill: enforced (0761).
+	let swapped = Oom { kills: Some(0), at_limit: Some(5_116), swap_peak_mb: Some(1_242), ..seen };
+	assert_eq!(judge_lim3(swapped).verdict, Verdict::Pass);
+	assert_eq!(judge_lim3(swapped).evidence["swapPeakMb"], 1_242);
+	assert_eq!(judge_lim3(Oom { peak_mb: Some(1_075), ..swapped }).verdict, Verdict::Pass);
+	assert_eq!(judge_lim3(Oom { peak_mb: Some(1_076), ..swapped }).verdict, Verdict::Fail, "over 5 %");
+	assert_eq!(judge_lim3(Oom { peak_mb: None, ..swapped }).verdict, Verdict::Fail, "no peak read");
+	assert_eq!(judge_lim3(Oom { at_limit: Some(0), ..swapped }).verdict, Verdict::Fail, "never at the limit");
+	assert_eq!(judge_lim3(Oom { at_limit: None, kills: None, ..seen }).verdict, Verdict::Fail);
 	assert_eq!(judge_lim3(Oom { service_alive: false, ..seen }).verdict, Verdict::Fail);
 	assert_eq!(judge_lim3(Oom { neighbour_done: false, ..seen }).verdict, Verdict::Fail);
 	let events = "low 0\nhigh 0\nmax 3\noom 1\noom_kill 2\noom_group_kill 0\n";

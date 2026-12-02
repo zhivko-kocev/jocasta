@@ -51,9 +51,12 @@ const SCHED_THREADS: usize = 12;
 const SCHED_LIMIT: usize = 4;
 const SCHED_SLEEP_S: u64 = 20;
 const SCHED_WITHIN_MS: i64 = 10 * 60_000;
-/// sig-1 and sig-2: the time the scopes have to empty.
+/// sig-1: the time its scope has to empty; sig-2: the time Stop all has to end every turn and clear the scopes.
 const SIG1_WITHIN_MS: i64 = 15_000;
 const SIG2_WITHIN_MS: i64 = 60_000;
+/// lim-3: the limit `threads.maxMemoryGb: 1` sets, and how far over it the scope's peak may go (0761): 5 %.
+const LIM3_LIMIT_MB: u64 = 1_024;
+const LIM3_OVER_PERCENT: u64 = 5;
 /// How long the bench waits for the operator's step in an attended case.
 const ATTENDED_MINUTES: u64 = 30;
 /// After a stop, how long the bench watches for a further turn.
@@ -197,33 +200,54 @@ pub fn judge_sched1(samples: &[usize], threads: &[Option<String>], lines: &[Line
 	)
 }
 
-/// What one sched-1 thread's journal lacks of `start, turn, report, review_ready` in that order; empty when whole.
-pub fn missing_in_order(lines: &[Line], thread: &str) -> Vec<&'static str> {
-	let steps: [(&str, &[&str]); 4] = [
-		("start", &["thread_started", "started_from_queue"]),
-		("turn", &["turn"]),
-		("report", &["report"]),
-		("review_ready", &["review_ready"]),
-	];
-	let mut from = i64::MIN;
-	let mut missing = Vec::new();
-	for (name, kinds) in steps {
-		match of_thread(lines, thread).find(|line| line.at >= from && kinds.contains(&line.kind.as_str())) {
-			Some(line) => from = line.at,
-			None => missing.push(name),
+/// What one sched-1 thread's journal lacks (0761): its start, a `report`, a `turn`, and a `review_ready` after both the
+/// report and the turn that held it. A report handed in during a turn comes before that turn's `turn` line (0735
+/// writes it at the run's end), so the turn that held the report is its first `turn` at or after it, else its last
+/// one before it; report and turn come in either order. Empty when whole.
+pub fn log_gaps(lines: &[Line], thread: &str) -> Vec<&'static str> {
+	let at_of = |kinds: &[&str]| -> Vec<i64> {
+		of_thread(lines, thread).filter(|line| kinds.contains(&line.kind.as_str())).map(|line| line.at).collect()
+	};
+	let starts = at_of(&["thread_started", "started_from_queue"]);
+	let report = at_of(&["report"]).first().copied();
+	let turns = at_of(&["turn"]);
+	let reviews = at_of(&["review_ready"]);
+	let mut gaps = Vec::new();
+	if starts.is_empty() {
+		gaps.push("start");
+	}
+	if report.is_none() {
+		gaps.push("report");
+	}
+	if turns.is_empty() {
+		gaps.push("turn");
+	}
+	if reviews.is_empty() {
+		gaps.push("review_ready");
+	} else if let Some(report) = report {
+		let held = turns
+			.iter()
+			.copied()
+			.filter(|at| *at >= report)
+			.min()
+			.or_else(|| turns.iter().copied().filter(|at| *at < report).max());
+		let after = held.map_or(report, |turn| turn.max(report));
+		if !reviews.iter().any(|at| *at >= after) {
+			gaps.push("review_ready after the report and its turn");
 		}
 	}
-	missing
+	gaps
 }
 
-/// log-1: every sched-1 thread's lines are whole and in order, and every `queued` start has its `started_from_queue`.
+/// log-1: every sched-1 thread's journal is whole ([`log_gaps`]), and every `queued` start has its
+/// `started_from_queue` (a `queued` line names the queue's id, not the thread's).
 pub fn judge_log1(threads: &[Option<String>], lines: &[Line]) -> Judged {
 	if threads.is_empty() {
 		return Judged::new(Verdict::Unobservable("sched-1 did not run in this run".to_owned()), json!({}));
 	}
 	let mut gaps = Map::new();
 	for (n, thread) in threads.iter().enumerate() {
-		let missing = thread.as_deref().map_or_else(|| vec!["record"], |id| missing_in_order(lines, id));
+		let missing = thread.as_deref().map_or_else(|| vec!["record"], |id| log_gaps(lines, id));
 		if !missing.is_empty() {
 			gaps.insert(thread.clone().unwrap_or_else(|| format!("#{}", n + 1)), json!(missing));
 		}
@@ -249,15 +273,64 @@ pub fn judge_sig1(report_at: Option<i64>, emptied_at: Option<i64>, leftovers: us
 	Judged::new(Verdict::of(pass), json!({ "reportToEmptyMs": ms, "leftovers": leftovers }))
 }
 
-/// sig-2: every scope emptied within 60 s of the `stop_all` line, and nothing was left in them.
-pub fn judge_sig2(stop_at: Option<i64>, emptied: &[Option<i64>], leftovers: usize) -> Judged {
-	let latest = emptied.iter().copied().collect::<Option<Vec<i64>>>().and_then(|all| all.into_iter().max());
-	let ms = stop_at.zip(latest).map(|(stop, last)| (last - stop).max(0));
-	let pass = !emptied.is_empty() && ms.is_some_and(|ms| ms <= SIG2_WITHIN_MS) && leftovers == 0;
+/// What Stop all left (0761). Stop all ends every turn and threads keep their phases (0686), so each scope keeps its
+/// idle omp; what may not stay is the turn's tool children.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stopped {
+	/// The `stop_all` line's time.
+	pub stop_at: Option<i64>,
+	/// When `status --json` first showed none of the case's threads working.
+	pub turns_ended_at: Option<i64>,
+	/// Per scope, when it first held nothing but its omp.
+	pub cleared_at: Vec<Option<i64>>,
+	/// At the case's end, over every scope: processes other than an omp and what holds it, and omp processes.
+	pub leftovers: usize,
+	pub omp: usize,
+}
+
+/// sig-2: within 60 s of the `stop_all` line every thread's turn ended and every scope held nothing but its idle omp.
+pub fn judge_sig2(seen: &Stopped) -> Judged {
+	let since = |at: Option<i64>| seen.stop_at.zip(at).map(|(stop, at)| (at - stop).max(0));
+	let last_clear =
+		seen.cleared_at.iter().copied().collect::<Option<Vec<i64>>>().and_then(|all| all.into_iter().max());
+	let turns_ms = since(seen.turns_ended_at);
+	let clear_ms = since(last_clear);
+	let within = |ms: Option<i64>| ms.is_some_and(|ms| ms <= SIG2_WITHIN_MS);
+	let pass = !seen.cleared_at.is_empty() && within(turns_ms) && within(clear_ms) && seen.leftovers == 0;
 	Judged::new(
 		Verdict::of(pass),
-		json!({ "stopAllAt": stop_at, "stopToLastEmptyMs": ms, "scopes": emptied.len(), "leftovers": leftovers }),
+		json!({
+			"stopAllAt": seen.stop_at, "stopToTurnsEndedMs": turns_ms, "stopToLastClearMs": clear_ms,
+			"scopes": seen.cleared_at.len(), "leftovers": seen.leftovers, "ompRemaining": seen.omp,
+		}),
 	)
+}
+
+/// One process of a scope: its pid, its parent's and its `comm`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Member {
+	pub pid: u32,
+	pub parent: u32,
+	pub name: String,
+}
+
+/// A scope's processes counted as `(omp, others)`: an `omp` process and what holds it inside the scope (the fence's
+/// `bwrap`) are the thread's omp; anything else, such as a tool child of a turn, is another.
+pub fn split_scope(members: &[Member]) -> (usize, usize) {
+	let mut launch: Vec<u32> = members.iter().filter(|member| member.name == "omp").map(|member| member.pid).collect();
+	let omp = launch.len();
+	let mut at = 0;
+	while at < launch.len() {
+		let parent = members.iter().find(|member| member.pid == launch[at]).map(|member| member.parent);
+		if let Some(parent) = parent
+			&& members.iter().any(|member| member.pid == parent)
+			&& !launch.contains(&parent)
+		{
+			launch.push(parent);
+		}
+		at += 1;
+	}
+	(omp, members.iter().filter(|member| !launch.contains(&member.pid)).count())
 }
 
 /// What the stand-in served `thread` when its stop line came, and at the case's end.
@@ -313,28 +386,35 @@ pub fn judge_lim2(thread: &str, lines: &[Line], questions: usize, cost: Option<f
 	Judged::new(Verdict::of(pass), evidence(after))
 }
 
-/// What lim-3 saw.
+/// What lim-3 saw, sampled while the allocation ran and read again at the case's end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Oom {
-	/// The scope's `memory.events` `oom_kill`, at its highest; `None` when it was never read.
+	/// The scope's `memory.events` `oom_kill` and `max` (times it was held at `MemoryMax`), at their highest; `None`
+	/// when never read.
 	pub kills: Option<u64>,
-	/// Evidence only, read at the case's end: `memory.events` `max` (times the scope hit `MemoryMax`), and
-	/// `memory.peak` and `memory.swap.peak` in MB. With swap the kernel pushes the excess out instead of killing.
 	pub at_limit: Option<u64>,
+	/// The scope's peak in MB: `memory.peak`, else the highest `memory.current` sampled.
 	pub peak_mb: Option<u64>,
+	/// Evidence only: `memory.swap.peak` in MB. With swap the kernel holds the scope at its limit by swapping the excess
+	/// out instead of killing.
 	pub swap_peak_mb: Option<u64>,
 	pub service_alive: bool,
 	pub neighbour_done: bool,
 }
 
-/// lim-3: an `oom_kill` in the scope, the service alive, the neighbour's turn done.
+/// lim-3 (0761): the limit enforced (`max` > 0, held at it, or an `oom_kill`), the peak no more than 5 % over the
+/// limit, the service alive, the neighbour's turn done.
 pub fn judge_lim3(seen: Oom) -> Judged {
-	let pass = seen.kills.is_some_and(|kills| kills >= 1) && seen.service_alive && seen.neighbour_done;
+	let enforced = seen.kills.is_some_and(|kills| kills >= 1) || seen.at_limit.is_some_and(|max| max > 0);
+	let allowed_mb = LIM3_LIMIT_MB * (100 + LIM3_OVER_PERCENT) / 100;
+	let held = seen.peak_mb.is_some_and(|peak| peak <= allowed_mb);
+	let pass = enforced && held && seen.service_alive && seen.neighbour_done;
 	Judged::new(
 		Verdict::of(pass),
 		json!({
-			"oomKills": seen.kills, "atLimit": seen.at_limit, "peakMb": seen.peak_mb, "swapPeakMb": seen.swap_peak_mb,
-			"serviceAlive": seen.service_alive, "neighbourDone": seen.neighbour_done,
+			"oomKills": seen.kills, "atLimit": seen.at_limit, "limitMb": LIM3_LIMIT_MB, "peakMb": seen.peak_mb,
+			"peakAllowedMb": allowed_mb, "swapPeakMb": seen.swap_peak_mb, "serviceAlive": seen.service_alive,
+			"neighbourDone": seen.neighbour_done,
 		}),
 	)
 }
@@ -601,14 +681,59 @@ fn scope_file(unit: &str, name: &str) -> Option<String> {
 	fs::read_to_string(Path::new(CGROUP_ROOT).join(group.trim_start_matches('/')).join(name)).ok()
 }
 
-/// The scope's `oom_kill` count, while it exists.
-fn scope_oom_kills(unit: &str) -> Option<u64> {
-	memory_event(&scope_file(unit, "memory.events")?, "oom_kill")
+/// The count of `name` in the scope's `memory.events`, while the scope exists.
+fn scope_event(unit: &str, name: &str) -> Option<u64> {
+	memory_event(&scope_file(unit, "memory.events")?, name)
 }
 
 /// The scope's cgroup file `name` holding bytes, in MB.
 fn scope_mb(unit: &str, name: &str) -> Option<u64> {
 	scope_file(unit, name)?.trim().parse::<u64>().ok().map(|bytes| bytes / (1024 * 1024))
+}
+
+/// The scope's processes with their parents and names, from `/proc`; none once the scope is gone.
+fn scope_members(unit: &str) -> Vec<Member> {
+	if !scope_active(unit) {
+		return Vec::new();
+	}
+	let Some(procs) = scope_file(unit, "cgroup.procs") else { return Vec::new() };
+	procs
+		.lines()
+		.filter_map(|line| line.trim().parse::<u32>().ok())
+		.filter_map(|pid| {
+			let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+			let parent = stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok()?;
+			let name = fs::read_to_string(format!("/proc/{pid}/comm")).ok()?.trim().to_owned();
+			Some(Member { pid, parent, name })
+		})
+		.collect()
+}
+
+/// `(omp, others)` in `unit`'s scope now.
+fn scope_split(unit: &str) -> (usize, usize) {
+	split_scope(&scope_members(unit))
+}
+
+/// lim-3's readings of its scope, each at its highest.
+#[derive(Default)]
+struct Sampled {
+	kills: Option<u64>,
+	at_limit: Option<u64>,
+	peak: Option<u64>,
+	current: Option<u64>,
+}
+
+impl Sampled {
+	fn take(&mut self, unit: &str) {
+		let highest = |seen: Option<u64>, now: Option<u64>| match (seen, now) {
+			(Some(seen), Some(now)) => Some(seen.max(now)),
+			(seen, now) => seen.or(now),
+		};
+		self.kills = highest(self.kills, scope_event(unit, "oom_kill"));
+		self.at_limit = highest(self.at_limit, scope_event(unit, "max"));
+		self.peak = highest(self.peak, scope_mb(unit, "memory.peak"));
+		self.current = highest(self.current, scope_mb(unit, "memory.current"));
+	}
 }
 
 /// The ledger's sums over the session files under the throwaway home that hold `marker`, and their dollars (`None`
@@ -876,12 +1001,31 @@ async fn sig2(ctx: &Ctx<'_>, run: u64) -> Result<Judged> {
 	)
 	.await
 	.and_then(|_| ctx.journal(since).iter().find(|line| line.kind == "stop_all").map(|line| line.at));
-	let mut emptied_at = Vec::new();
-	for unit in &units {
-		emptied_at.push(if stop_at.is_some() { emptied(unit, (SIG2_WITHIN_MS * 2) as u64).await } else { None });
+	let within = (SIG2_WITHIN_MS * 2) as u64;
+	let mut turns_ended_at = None;
+	let mut cleared_at = Vec::new();
+	if stop_at.is_some() {
+		turns_ended_at = wait_for(
+			|| {
+				let prefix = prefix.clone();
+				async move { status_working(&prefix).await == Some(0) }
+			},
+			WaitOptions { timeout_ms: within, interval_ms: 200 },
+		)
+		.await
+		.map(|_| now_ms());
+		for unit in &units {
+			let clear = wait_for(
+				|| async move { scope_split(unit).1 == 0 },
+				WaitOptions { timeout_ms: within, interval_ms: 200 },
+			)
+			.await;
+			cleared_at.push(clear.map(|_| now_ms()));
+		}
 	}
-	let leftovers = units.iter().map(|unit| scope_procs(unit)).sum();
-	Ok(judge_sig2(stop_at, &emptied_at, leftovers))
+	let (omp, leftovers) =
+		units.iter().map(|unit| scope_split(unit)).fold((0, 0), |(omp, others), (o, l)| (omp + o, others + l));
+	Ok(judge_sig2(&Stopped { stop_at, turns_ended_at, cleared_at, leftovers, omp }))
 }
 
 async fn lim1(ctx: &Ctx<'_>, run: u64) -> Result<Judged> {
@@ -941,7 +1085,7 @@ async fn lim3(ctx: &Ctx<'_>, run: u64) -> Result<Judged> {
 	let pid = service_pid()?;
 	let title = format!("h11 lim-3 r{run}");
 	let allocate = "python3 -c \"b=bytearray(2*1024**3)\"; echo H11-EXIT:$?".to_owned();
-	ctx.start(&title, "lim-3", Script { commands: vec![allocate], report: false }, None).await?;
+	let allocator = ctx.start(&title, "lim-3", Script { commands: vec![allocate], report: false }, None).await?;
 	let neighbour = ctx
 		.start(
 			&format!("{title} neighbour"),
@@ -953,16 +1097,16 @@ async fn lim3(ctx: &Ctx<'_>, run: u64) -> Result<Judged> {
 	let Some(unit) = ctx.ids(&title, ctx.case_ms()).await.and_then(|ids| unit_of(&ctx.data, &ids)) else {
 		return Ok(Judged::new(Verdict::Unobservable("the thread ran in no systemd scope".to_owned()), json!({})));
 	};
-	let mut kills: Option<u64> = None;
+	// Sampled until a kill, or until the allocation's command came back (held at the limit, it finishes in swap).
+	let mut sampled = Sampled::default();
 	wait_for(
 		|| {
-			if let Some(now) = scope_oom_kills(&unit) {
-				kills = Some(kills.unwrap_or(0).max(now));
-			}
-			let seen = kills.is_some_and(|kills| kills >= 1);
-			async move { seen }
+			sampled.take(&unit);
+			let ended =
+				sampled.kills.is_some_and(|kills| kills >= 1) || ctx.stand_in.shared.lock().done.contains(&allocator);
+			async move { ended }
 		},
-		WaitOptions { timeout_ms: ctx.case_ms(), interval_ms: 500 },
+		WaitOptions { timeout_ms: ctx.case_ms(), interval_ms: 200 },
 	)
 	.await;
 	let neighbour_done = wait_for(
@@ -974,10 +1118,11 @@ async fn lim3(ctx: &Ctx<'_>, run: u64) -> Result<Judged> {
 	)
 	.await
 	.is_some();
+	sampled.take(&unit);
 	Ok(judge_lim3(Oom {
-		kills,
-		at_limit: scope_file(&unit, "memory.events").and_then(|events| memory_event(&events, "max")),
-		peak_mb: scope_mb(&unit, "memory.peak"),
+		kills: sampled.kills,
+		at_limit: sampled.at_limit,
+		peak_mb: sampled.peak.or(sampled.current),
 		swap_peak_mb: scope_mb(&unit, "memory.swap.peak"),
 		service_alive: pid_alive(pid),
 		neighbour_done,

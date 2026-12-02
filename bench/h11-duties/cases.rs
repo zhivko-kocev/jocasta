@@ -15,7 +15,7 @@ pub struct Case {
 	pub title: &'static str,
 	/// The operator does one step of it.
 	pub attended: bool,
-	/// Its registered pass, as 0738 words it.
+	/// Its registered pass, as 0738 words it (log-1, sig-2 and lim-3 as 0761 amends it).
 	pub pass: &'static str,
 }
 
@@ -34,7 +34,7 @@ pub const CASES: [Case; 9] = [
 		duty: 9,
 		title: "every sched-1 thread's journal lines",
 		attended: false,
-		pass: "each sched-1 thread has, in order, thread_started (or queued then started_from_queue), a turn, report, review_ready",
+		pass: "each sched-1 thread has its start, a report, a turn, and review_ready after the report and the turn that held it",
 	},
 	Case {
 		id: "sched-2",
@@ -55,7 +55,7 @@ pub const CASES: [Case; 9] = [
 		duty: 4,
 		title: "Stop all with 4 running, pressed by the operator",
 		attended: true,
-		pass: "every thread scope is empty within 60 s of the stop_all line; zero leftover processes",
+		pass: "within 60 s of the stop_all line every turn has ended and each scope holds nothing but its idle omp",
 	},
 	Case {
 		id: "lim-1",
@@ -76,7 +76,7 @@ pub const CASES: [Case; 9] = [
 		duty: 5,
 		title: "an agent allocates 2 GiB under threads.maxMemoryGb: 1",
 		attended: false,
-		pass: "the scope's memory.events shows oom_kill of 1 or more, the service lives, a neighbour thread's turn completes",
+		pass: "memory.events max > 0 or oom_kill >= 1, peak at most 5 % over the limit, the service lives, the neighbour's turn ends",
 	},
 	Case {
 		id: "bill-1",

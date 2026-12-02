@@ -742,7 +742,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0735](0735-the-timeline.md) | The timeline, checkpoints and what he opened | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 | 0759 |
 | [0736](0736-instruments.md) | Instruments: friction, seam contracts and shots | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
 | [0737](0737-the-jump-box-and-the-export.md) | The jump box and the export | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 | 0760 |
-| [0738](0738-the-evaluation-by-kernel-duty.md) | The evaluation by kernel duty | benchmark, process | v1 | 0.3 program | 2026-12-01 | 0752, 0758 |
+| [0738](0738-the-evaluation-by-kernel-duty.md) | The evaluation by kernel duty | benchmark, process | v1 | 0.3 program | 2026-12-01 | 0752, 0758, 0761 |
 | [0739](0739-the-interface-file.md) | The interface file | process, seam, file format | v1 | 0.3 program | 2026-12-01 | 0757 |
 | [0740](0740-the-kernel-line.md) | The kernel line | process | v1 | 0.3 program | 2026-12-01 |  |
 | [0741](0741-command-line-words.md) | Command-line words: a word for every boss tool, and which ask | product, seam, security rule | v1 | 0.3 program, part three | 2026-12-01 | 0759 |
@@ -765,3 +765,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0757](0757-presence-and-attention.md) | Presence and attention: the attention budget, closing time and the night shift | product, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0759](0759-take-the-wheel.md) | Take the wheel: pause a thread, edit by hand, resume | product, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0747](0747-warm-worktrees.md) | Warm worktrees: a thread's build folders cloned in where the volume can share blocks | product, seam | v1 | 0.3 program, part six | 2026-12-02 |  |
+| [0761](0761-h11s-three-cases-settled.md) | H11's three cases settled by his answers | benchmark | v1 | 0.3 program, part nine | 2026-12-02 |  |
