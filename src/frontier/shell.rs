@@ -6,7 +6,7 @@
 //! The dock draws the service's feed and takes his keys once he clicks it or presses its key: up/down pick a row (at the
 //! NEWS box's edge they scroll it, as does the wheel over it), Enter goes to a thread's pane or opens a link row, f, s, r
 //! and n Finish, Stop, Review and start a New thread (0544, 0554, 0581), x removes a picked leftover worktree behind his
-//! Allow (0670), Esc gives the keys back. A question takes every key while it is up; its answer goes to the service,
+//! Allow (0670), 1, 2, 3, y and n answer a thread row's call (0760), Esc gives the keys back. A question takes every key while it is up; its answer goes to the service,
 //! whose reply says whether it was taken.
 
 use std::path::PathBuf;
@@ -20,9 +20,9 @@ use ratatui::widgets::{Block, Borders, Clear, Widget};
 use self::fx::Watched;
 use crate::frontier::ask::view::{AskState, Key, ask_lines, ask_state, exhausted_note, paste, press, wrong_note};
 use crate::frontier::protocol::{
-	AnswerReply, ClientMessage, NeedsYouKind, PluginAction, PopupAnswer, SHELL_ACTION, SHELL_ANSWER, SHELL_ANSWERED,
-	SHELL_BOSS, SHELL_FEED, SHELL_GONE, SHELL_QUESTION, ServerMessage, ShellAction, ShellAnswer, ShellAnswered,
-	ShellQuestion,
+	AnswerReply, CallAnswer, CallAsk, ClientMessage, NeedsYouKind, PluginAction, PopupAnswer, SHELL_ACTION,
+	SHELL_ANSWER, SHELL_ANSWERED, SHELL_BOSS, SHELL_FEED, SHELL_GONE, SHELL_QUESTION, ServerMessage, ShellAction,
+	ShellAnswer, ShellAnswered, ShellQuestion,
 };
 use crate::frontier::server::wording::money;
 use crate::frontier::today::view::{NewsBox, Pick, RowStatus, SAID_MS, Said, TodayState, not_answering, render};
@@ -288,6 +288,25 @@ impl JocastaShell {
 		Reply { send: vec![sent(SHELL_ACTION, &ShellAction { action, pane_id })], redraw: true, ..Reply::default() }
 	}
 
+	/// `1`, `2`, `3` while the picked thread's row asks its size, `y` and `n` while it asks about its first review
+	/// (0760): the answer goes to the service; any other key, or a row that asks nothing, is none.
+	fn call_key(&mut self, name: &str) -> Option<Reply> {
+		let pane_id = self.picked().and_then(|pick| pick.pane_id.clone()).filter(|id| !id.is_empty())?;
+		let today = self.today.today.as_ref()?;
+		let row = today.underway.iter().find(|row| row.pane_id == pane_id)?;
+		let ask = row.call.filter(|offer| (self.now)() < offer.until)?.ask;
+		let answer = match (ask, name) {
+			(CallAsk::Size, "1") => CallAnswer::Small,
+			(CallAsk::Size, "2") => CallAnswer::Medium,
+			(CallAsk::Size, "3") => CallAnswer::Large,
+			(CallAsk::FirstPass, "y") => CallAnswer::Yes,
+			(CallAsk::FirstPass, "n") => CallAnswer::No,
+			_ => return None,
+		};
+		let message = ClientMessage::ThreadCall { pane_id, answer };
+		Some(Reply { send: vec![sent(SHELL_FEED, &message)], redraw: true, ..Reply::default() })
+	}
+
 	/// Enter: goes to the picked thread's pane, or opens the picked link row; a leftover has nothing to open.
 	fn enter(&self) -> Reply {
 		let Some(pick) = self.picked().cloned() else { return Reply::default() };
@@ -454,6 +473,10 @@ impl JocastaShell {
 		}
 		if key.sequence == "F" {
 			return self.start_from_row(NeedsYouKind::Pipeline);
+		}
+		// His call on the picked thread's row while it asks (0760), before `n`, which is New thread on any other row.
+		if let Some(reply) = self.call_key(&key.name) {
+			return reply;
 		}
 		match key.name.as_str() {
 			// `b` (0680): the service builds today's morning brief again and opens it.

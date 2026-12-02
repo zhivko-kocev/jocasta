@@ -14,7 +14,7 @@ use crate::frontier::server::thread_brief::{BriefExtras, refresh};
 use crate::frontier::server::tools::Tools;
 use crate::frontier::server::turns;
 use crate::frontier::server::wording::Door;
-use crate::frontier::server::{pr_actions, pr_review};
+use crate::frontier::server::{pr_actions, pr_review, weekly_craft};
 use crate::shared::errors::{Error, Result};
 
 /// The open thread whose brief is `thread-<task id>`.
@@ -30,10 +30,14 @@ fn thread_of(c: &Arc<ServiceContext>, id: &str) -> Result<ThreadRef> {
 /// Runs `action` on the brief `id`: a thread brief's `{"op":"finish","mode":"merge"|"pr"}`, `{"op":"send","text":…}`,
 /// `{"op":"rewind","turn":<n>}` (0735, the worktree back to a kept turn) or `{"op":"opened","file":…}` (0735, he opened a
 /// file's code) on its thread, a pull request brief's `edit`, `polish`, `english`, `verdict`, `add`, `summary`, `publish` or `submit`
-/// (`pr_actions.rs`); the brief as it is after, whole (a `polish` or `english` adds its suggestion).
+/// (`pr_actions.rs`), the weekly brief's `{"op":"pick","thread":"<project id>/<task id>"}` (0760, `weekly_craft.rs`); the
+/// brief as it is after, whole (a `polish` or `english` adds its suggestion).
 pub async fn act(c: &Arc<ServiceContext>, tools: &Tools, id: &str, action: &Value) -> Result<Value> {
 	if id.starts_with("pr-") {
 		return pr_actions::act(c, id, action).await;
+	}
+	if id.starts_with("weekly-") {
+		return weekly_craft::pick(c, id, action).await;
 	}
 	let thread = thread_of(c, id)?;
 	let op = action.get("op").and_then(Value::as_str).unwrap_or("");
@@ -84,6 +88,10 @@ pub fn live(c: &Arc<ServiceContext>, id: &str) -> bool {
 			.all()
 			.into_iter()
 			.any(|thread| thread.with(|t| t.task.as_ref().and_then(pr_review::brief_id).as_deref() == wanted));
+	}
+	// The weekly brief's picks are open while its week is the current one (0760).
+	if id.starts_with("weekly-") {
+		return weekly_craft::current_week(c, id);
 	}
 	thread_of(c, id).is_ok()
 }

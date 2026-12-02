@@ -4,8 +4,8 @@ use chrono::{DateTime, Local, SecondsFormat, TimeZone};
 
 use super::*;
 use crate::frontier::protocol::{
-	Activity, BriefLink, CalendarEntry, ChecksLoad, Disk, Headline, LandedItem, Leftover, Machine, NeedsYou, NewsList,
-	NextItem, PrFacts, PrivateRow, PrivateSection, RailItem, Ram, ScheduledItem, ServiceHealth, ServiceName,
+	Activity, BriefLink, CalendarEntry, CallOffer, ChecksLoad, Disk, Headline, LandedItem, Leftover, Machine, NeedsYou,
+	NewsList, NextItem, PrFacts, PrivateRow, PrivateSection, RailItem, Ram, ScheduledItem, ServiceHealth, ServiceName,
 	ThreadDiff, TopThread, Weather,
 };
 use crate::frontier::tui::tests::draw_rows;
@@ -62,6 +62,7 @@ fn rail(pane: &str, title: &str, project: &str, state: Option<ThreadState>) -> R
 		stuck_for: None,
 		halted: None,
 		progress: None,
+		call: None,
 		budget: None,
 	}
 }
@@ -876,4 +877,27 @@ fn terminal_shots() {
 	shoot(&TodayState { keys: false, ..picked }, 60, 30, "dock-picked-no-keys");
 	shoot(&up(Some(today()), Some(hud()), Some(dashboard())), 100, 40, "dock-news");
 	shoot(&TodayState { up: false, ..TodayState::default() }, 60, 14, "dock-connecting");
+	shoot(&TodayState { keys: true, ..calling(CallAsk::Size, now() + 60_000) }, 60, 30, "dock-call");
+}
+
+/// The fixture with `Export v2`'s row asking `ask` until `until`, picked (0760).
+fn calling(ask: CallAsk, until: i64) -> TodayState {
+	let mut today = today();
+	today.underway[0].call = Some(CallOffer { ask, until });
+	TodayState { selected: Some("w3:p1".to_string()), ..up(Some(today), Some(hud()), None) }
+}
+
+#[test]
+fn a_thread_row_asks_his_call_on_the_line_under_it_for_its_two_minutes_0760() {
+	let under = |state: &TodayState, at: i64| {
+		let shown = lines_at(state, 80, 30, at);
+		let row = shown.iter().position(|l| l.contains("acme-api/Export v2")).expect("the thread's row");
+		shown[row + 1].clone()
+	};
+	let size = calling(CallAsk::Size, now() + 60_000);
+	assert!(under(&size, now()).contains("call it: 1 small · 2 medium · 3 large"), "{:?}", under(&size, now()));
+	let first = calling(CallAsk::FirstPass, now() + 60_000);
+	assert!(under(&first, now()).contains("y / n passes review first time"));
+	assert!(!under(&size, now() + 60_000).contains("call it"), "the two minutes are over");
+	assert_eq!(call_line(&today().underway[0], now()), None, "a row that asks nothing");
 }

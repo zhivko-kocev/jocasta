@@ -392,11 +392,20 @@ async fn run_route(target: Route, calendar_env: Option<String>) -> Result<i32> {
 			out(&crate::frontier::view::open_spec(&spec).await?);
 			Ok(0)
 		}
-		Route::BriefExport { id, out: file } => {
+		Route::BriefExport { id, out: file, md } => {
 			crate::frontier::tui::load_palette(&config_dir().join("palette.json"));
 			let token = read_service_file().map(|service| service.token);
 			let secrets = crate::frontier::server::server::stored_secrets(token.as_deref());
-			let path = crate::frontier::brief::export::export(&id, file.as_deref(), secrets.values())?;
+			let path = crate::frontier::brief::export::export(
+				&id,
+				file.as_deref(),
+				secrets.values(),
+				if md {
+					crate::frontier::brief::export::Format::Markdown
+				} else {
+					crate::frontier::brief::export::Format::Html
+				},
+			)?;
 			out(&path.display().to_string());
 			Ok(0)
 		}

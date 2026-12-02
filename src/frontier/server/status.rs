@@ -845,6 +845,7 @@ impl StatusViews {
 				.as_ref()
 				.and_then(|task| c.fences.class(&t.project.id, &task.id))
 				.is_some_and(|class| class.exposed()),
+			call: crate::frontier::server::calls::offer_of(t),
 		})
 	}
 

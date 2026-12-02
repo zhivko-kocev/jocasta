@@ -327,6 +327,15 @@ fn brief_export_writes_a_sealed_page_prints_its_path_and_refuses_an_unknown_id_0
 	assert_eq!(Path::new(out.stdout.trim()), mine);
 	assert!(mine.is_file());
 
+	// `--md` writes Markdown beside it, sealed the same way (0760).
+	let out = run(&sandbox, &["brief", "export", "show-1", "--md"]);
+	assert_eq!(out.code, Some(0), "{}", out.stderr);
+	let notes = sandbox.path().join("data").join("exports").join("show-1.md");
+	assert_eq!(Path::new(out.stdout.trim()), notes);
+	let text = std::fs::read_to_string(&notes).expect("the Markdown");
+	// The seal's brackets are escaped in prose: it reads `[secret]` and can't start a link.
+	assert!(text.starts_with("# Plan &lt;one&gt;") && text.contains("\\[secret\\]") && !text.contains(&key), "{text}");
+
 	let out = run(&sandbox, &["brief", "export", "show-9"]);
 	assert_eq!(out.code, Some(1));
 	assert_eq!(out.stderr.trim(), "jocasta: no brief show-9 is stored.");

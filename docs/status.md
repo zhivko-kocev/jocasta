@@ -196,7 +196,9 @@ The credential broker (2026-12-02, record 0758; the check in `docs/research/cred
 
 Budgets in a tree and thread units (2026-12-02, records 0750, 0755): `budget.dayUsd`, `budget.projectUsd` and `threads.maxWallMinutes` (all off by default); a spent day or project budget holds new starts and asks once a day to raise it by 25 % (at least $1), the raise kept for the day in memory; a thread at its wall time stops as an over-budget one does (`over_time`); `over_budget` carries its `scope`; the weekly page gains `Spend by role`. A unit `<data>/projects/<pid>/units/<name>.yml` with `{{name}}` places starts a thread with `jocasta thread new <project> --from <unit> --set name=value`; `jocasta thread units <project>` lists them.
 
-Next: sketches and attention (0756, 0757), take the wheel (0759), the craft pages (0760), then the live check, the demo, the footprint and the release.
+The craft pages (2026-12-02, record 0760): `jocasta brief export <id> --md`; the weekly page ends with `Three you'd talk about` (his picks through the brief action `pick`, kept in `<data>/weekly/<week>.json`) and `Craft` (decisions, lines by hand, reviews in his words, his calls); the review page gains `New to this codebase` and `Ten lines to read`; for two minutes after a plan's approval the dock row asks his call on size and first-pass review (`call`). The local model, when `platform.json` names one, is asked over the OpenAI-compatible routes. Open: 18 window shots differ on this PC from the accepted Linux list (taken in WSL; fonts, by every sign) and wait for an accept before the next push through `prepush`.
+
+Next: sketches and attention (0756, 0757), take the wheel (0759), then the live check, the demo, the footprint and the release.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

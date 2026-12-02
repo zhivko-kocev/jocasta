@@ -207,6 +207,8 @@ pub enum Act {
 	Summary { text: String },
 	/// Submit the review: `approve`, `request_changes` or `comment` (0712).
 	Submit { verdict: &'static str },
+	/// Pick a thread of the week, or take it back (0760): `<project id>/<task id>`.
+	Pick { thread: String },
 }
 
 /// The summary box's name where a card's id would go (`polish` and `english` on the summary, 0711).
@@ -235,6 +237,7 @@ impl Act {
 			}
 			Self::Summary { text } => json!({ "op": "summary", "text": text }),
 			Self::Submit { verdict } => json!({ "op": "submit", "verdict": verdict }),
+			Self::Pick { thread } => json!({ "op": "pick", "thread": thread }),
 		}
 	}
 
@@ -249,7 +252,8 @@ impl Act {
 			| Self::Rewind { .. }
 			| Self::Add { .. }
 			| Self::Summary { .. }
-			| Self::Submit { .. } => None,
+			| Self::Submit { .. }
+			| Self::Pick { .. } => None,
 		}
 	}
 
@@ -263,7 +267,7 @@ impl Act {
 			Self::Publish { .. } => "Publishing\u{2026}",
 			Self::Add { .. } => "Adding\u{2026}",
 			Self::Submit { .. } => "Submitting\u{2026}",
-			Self::Edit { .. } | Self::Verdict { .. } | Self::Summary { .. } => "Saving\u{2026}",
+			Self::Edit { .. } | Self::Verdict { .. } | Self::Summary { .. } | Self::Pick { .. } => "Saving\u{2026}",
 		}
 	}
 }

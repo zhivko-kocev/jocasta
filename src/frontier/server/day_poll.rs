@@ -462,7 +462,7 @@ impl Day {
 }
 
 /// The Monday of `at`'s week as `YYYY-MM-DD`, local time.
-fn weekly_monday(at: i64) -> String {
+pub fn weekly_monday(at: i64) -> String {
 	let now = local(at);
 	let back = (now.weekday().num_days_from_sunday() + 7 - WEEKLY_REVIEW_DAY) % 7;
 	(now.date_naive() - Days::days(i64::from(back))).format("%Y-%m-%d").to_string()

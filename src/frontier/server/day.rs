@@ -21,9 +21,9 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::frontier::protocol::{
-	Activity, ActivityEvent, BriefLink, Leftover, Machine, NewsList, PrFacts, QuotaAccount, QuotaCapacity, QuotaSpan,
-	QuotaWindow, ScheduledItem, ServerMessage, ServiceHealth, ThreadDiff, ThreadState, ToastLevel, ToastPriority,
-	ToastReason, Weather,
+	Activity, ActivityEvent, BriefLink, CallOffer, Leftover, Machine, NewsList, PrFacts, QuotaAccount, QuotaCapacity,
+	QuotaSpan, QuotaWindow, ScheduledItem, ServerMessage, ServiceHealth, ThreadDiff, ThreadState, ToastLevel,
+	ToastPriority, ToastReason, Weather,
 };
 use crate::frontier::server::worklog::{GitPlaces, WorklogSession, worklog_path, write_worklog};
 use crate::shared::credentials::{calendar_secret, gmail_secret, jira_secret};
@@ -56,6 +56,7 @@ mod poll;
 #[path = "day_view.rs"]
 mod view;
 
+pub use poll::weekly_monday;
 pub use view::{Landing, parse_when};
 
 const MINUTE: i64 = 60_000;
@@ -177,6 +178,8 @@ pub struct DayThread {
 	pub budget: Option<f64>,
 	/// It reads outside text with his logins on an open network (0742): one NEEDS YOU line says so.
 	pub exposed: bool,
+	/// His call on it, while its row asks for one (0760).
+	pub call: Option<CallOffer>,
 }
 
 /// What starting a scheduled thread came to (0673): started, or skipped with the reason he is told.

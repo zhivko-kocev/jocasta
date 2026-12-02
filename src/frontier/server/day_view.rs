@@ -137,6 +137,7 @@ fn rail(t: &DayThread) -> RailItem {
 		halted: t.halted.clone(),
 		progress: t.progress.clone(),
 		budget: t.budget,
+		call: t.call,
 	}
 }
 

@@ -11,8 +11,8 @@ use chrono::DateTime;
 use std::ops::Range;
 
 use crate::frontier::protocol::{
-	Dashboard, Hud, NeedsYouKind, PrCi, PrivateSection, QuotaAccount, QuotaCapacity, QuotaSpan, QuotaWindow,
-	ServiceState, ThreadState, Today, js_number_text, quota_high, quota_percent, wait_label,
+	CallAsk, Dashboard, Hud, NeedsYouKind, PrCi, PrivateSection, QuotaAccount, QuotaCapacity, QuotaSpan, QuotaWindow,
+	RailItem, ServiceState, ThreadState, Today, js_number_text, quota_high, quota_percent, wait_label,
 };
 use crate::frontier::tui::{Line, Segment, columns, cut, fit, line_columns, palette, wrap};
 use crate::shared::day::{DayRef, day_label, hhmm, weekday};
@@ -489,6 +489,20 @@ fn needs_you_rows(state: &TodayState, today: &Today, now: i64, width: usize) -> 
 	out
 }
 
+/// What a thread's row asks of him at `now` (0760): its size, then whether it passes review the first time; none once
+/// the two minutes are over.
+pub fn call_line(u: &RailItem, now: i64) -> Option<&'static str> {
+	match u.call.filter(|offer| now < offer.until)?.ask {
+		CallAsk::Size => Some(CALL_SIZE),
+		CallAsk::FirstPass => Some(CALL_FIRST_PASS),
+	}
+}
+
+/// The call's first line (0760).
+pub const CALL_SIZE: &str = "call it: 1 small · 2 medium · 3 large";
+/// The call's second line (0760).
+pub const CALL_FIRST_PASS: &str = "y / n passes review first time";
+
 /// A thread's state as the pane says it.
 fn state_label(state: ThreadState) -> &'static str {
 	match state {
@@ -560,10 +574,16 @@ fn underway_rows(state: &TodayState, today: &Today, now: i64, width: usize) -> V
 				kept.pop();
 			}
 			let below: Line = std::iter::once(Segment::plain("  ")).chain(kept).collect();
-			out.push(marked_row(&below, pick, state, width, "  ").with_status(status));
-			continue;
+			out.push(marked_row(&below, pick.clone(), state, width, "  ").with_status(status.clone()));
+		} else {
+			let line = spread(&left, &facts, width.saturating_sub(2), None);
+			out.push(row(&line, pick.clone(), state, width).with_status(status.clone()));
 		}
-		out.push(row(&spread(&left, &facts, width.saturating_sub(2), None), pick, state, width).with_status(status));
+		// His call, for two minutes after its plan's approval (0760), on a line under it.
+		if let Some(asked) = call_line(u, now) {
+			let line = [Segment::plain("  "), Segment::new(asked, palette().yellow)];
+			out.push(marked_row(&line, pick, state, width, "  ").with_status(status));
+		}
 	}
 	// Starts that wait for other threads or for room (0687), after the threads at work.
 	for line in &today.queued {

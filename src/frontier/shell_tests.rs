@@ -437,6 +437,42 @@ fn lowercase_w_asks_the_service_for_the_board_and_says_so_0718() {
 	);
 }
 
+/// The dock with `Export v2`'s row asking `ask` for another minute, and that row picked (0760).
+fn calling(ask: crate::frontier::protocol::CallAsk) -> JocastaShell {
+	let mut shell = shell();
+	message(&mut shell, SHELL_BOSS, &"w1");
+	let mut asking = today();
+	asking.underway[0].call = Some(crate::frontier::protocol::CallOffer { ask, until: clock() + 60_000 });
+	message(&mut shell, SHELL_FEED, &ServerMessage::Today { today: asking });
+	drawn(&mut shell, 100, 34, true);
+	shell.today.selected = Some("w3:p1".to_owned());
+	shell
+}
+
+#[test]
+fn digits_answer_a_rows_size_call_and_y_or_n_its_first_review_while_it_asks_0760() {
+	use crate::frontier::protocol::CallAsk;
+	let mut shell = calling(CallAsk::Size);
+	assert_eq!(
+		sends(&shell.dock_key(char_key('2'))),
+		[(SHELL_FEED.to_owned(), json!({"type": "thread.call", "paneId": "w3:p1", "answer": "medium"}))]
+	);
+	// While it asks the size, `n` is still New thread and `y` is nobody's.
+	assert_eq!(sends(&shell.dock_key(char_key('n')))[0].0, SHELL_ACTION);
+	assert!(shell.dock_key(char_key('y')).pass);
+	let mut shell = calling(CallAsk::FirstPass);
+	assert_eq!(
+		sends(&shell.dock_key(char_key('n'))),
+		[(SHELL_FEED.to_owned(), json!({"type": "thread.call", "paneId": "w3:p1", "answer": "no"}))]
+	);
+	assert!(shell.dock_key(char_key('1')).pass, "a digit answers only the size");
+	// Another row picked, or no call: the keys are what they were.
+	let mut shell = with_today();
+	drawn(&mut shell, 100, 34, true);
+	shell.today.selected = Some("w3:p1".to_owned());
+	assert!(shell.dock_key(char_key('2')).pass);
+}
+
 #[test]
 fn the_dock_hands_the_motion_its_rows_with_their_state_and_a_changed_feed_starts_the_effects_0732() {
 	use crate::frontier::protocol::{NeedsYou, ThreadState};

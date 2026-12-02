@@ -1,7 +1,8 @@
 //! The thread brief (0678, 0712): `thread-<tid>`, built by code when a review is ready and again when the thread is
 //! stuck, from what git, the check run and the ledger say, in the order every review page has: facts, whether it works
 //! (its checks, the reviewer's tries and the clean-room check, 0706), the system view (0710), the reviewer's notes as
-//! cards, what happened (the timeline, 0735), the changed files as a map and the diff. Nothing here asks a model.
+//! cards, what happened (the timeline, 0735), what is new to the codebase and ten lines to read (0760), the changed files
+//! as a map and the diff. Nothing here asks a model but the local one `new_to_codebase.rs` may.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
@@ -19,6 +20,7 @@ use crate::frontier::server::decisions;
 use crate::frontier::server::egress::EGRESS_LOG;
 use crate::frontier::server::egress_list::{Allowlist, network_of};
 use crate::frontier::server::fences::{class_label, fence_label};
+use crate::frontier::server::new_to_codebase;
 use crate::frontier::server::review_notes::{ReviewNotes, review_file};
 use crate::frontier::server::review_risk;
 use crate::frontier::server::task_file::task_dir;
@@ -115,10 +117,17 @@ async fn build(c: &Arc<ServiceContext>, t: &Thread, id: &str, extras: &BriefExtr
 	if let Some(task) = &t.task {
 		sections.extend(network_of(&task_dir(&t.project.id, &task.id).join(EGRESS_LOG), &Allowlist::load()));
 	}
+	let secrets = c.bridge.secrets();
+	let mut dependencies: Vec<String> = Vec::new();
 	if let Some(trunk) = trunk.as_deref() {
 		let range = format!("{trunk}...HEAD");
-		match Box::pin(change_surface::read(&t.path, &range, c.bridge.secrets().values())).await {
-			Ok(surface) => sections.extend(surface.map(|surface| surface.section())),
+		match Box::pin(change_surface::read(&t.path, &range, secrets.values())).await {
+			Ok(surface) => {
+				if let Some(surface) = &surface {
+					dependencies.clone_from(&surface.dependencies.first);
+				}
+				sections.extend(surface.map(|surface| surface.section()));
+			}
 			Err(error) => log(LogLevel::Warn, "brief", &format!("{id}'s surface wasn't read: {error}"), None),
 		}
 	}
@@ -134,12 +143,16 @@ async fn build(c: &Arc<ServiceContext>, t: &Thread, id: &str, extras: &BriefExtr
 	}
 	// What happened and the turns he can rewind to (0735).
 	sections.extend(timeline::section(t).await);
+	let files = parse_diff(&change_surface::redact(&git.diff, secrets.values()), DIFF_LINES);
+	// What the change brings that the codebase hasn't had, and where to start reading (0760).
+	if let Some(trunk) = trunk.as_deref().filter(|_| !files.is_empty()) {
+		sections.extend(new_to_codebase::read(&t.path, trunk, &dependencies, &files, secrets.values()).await);
+	}
 	if !git.numstat.is_empty() {
 		sections.push(map(&git, CHANGED_FILES.to_owned()));
 	}
-	if !git.diff.is_empty() {
-		let diff = change_surface::redact(&git.diff, c.bridge.secrets().values());
-		sections.push(Section::Diff { heading: Some("Diff".to_owned()), files: parse_diff(&diff, DIFF_LINES) });
+	if !files.is_empty() {
+		sections.push(Section::Diff { heading: Some("Diff".to_owned()), files });
 	}
 	let mut brief = Brief {
 		id: id.to_owned(),

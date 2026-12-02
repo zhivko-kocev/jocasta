@@ -444,6 +444,10 @@ pub struct ListRow {
 	pub note: Option<String>,
 }
 
+/// The link of a weekly brief's `Three you'd talk about` row (0760): `jocasta:pick/<project id>/<task id>`. The window
+/// draws it as the row's Pick button, the export as plain text.
+pub const PICK_URL: &str = "jocasta:pick/";
+
 /// One row of a `timeline` section: when, what, and for a turn its number and files.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

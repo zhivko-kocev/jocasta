@@ -49,6 +49,7 @@ pub enum Route {
 	BriefExport {
 		id: String,
 		out: Option<String>,
+		md: bool,
 	},
 	/// `jocasta board` starts the window on its own and returns; `--window` (hidden) is that window's process.
 	Board {
@@ -247,14 +248,18 @@ enum BriefWord {
 		#[arg(value_name = "SPEC")]
 		spec: String,
 	},
-	/// Write a stored brief as one HTML file with inline styles and no script; prints the path, exit 1 when none is stored
+	/// Write a stored brief as one HTML file with inline styles and no script, or Markdown with --md; prints the path,
+	/// exit 1 when none is stored
 	Export {
 		/// The brief's id (`thread-…`, `pr-…`, `morning-…`, `weekly-…`, `show-…`)
 		#[arg(value_name = "BRIEF-ID")]
 		id: String,
-		/// Where to write it; by default `<data>/exports/<id>.html`
+		/// Where to write it; by default `<data>/exports/<id>.html` (`<id>.md` with --md)
 		#[arg(long, value_name = "FILE", value_parser = clap::builder::NonEmptyStringValueParser::new())]
 		out: Option<String>,
+		/// Write Markdown instead of HTML, sealed the same way
+		#[arg(long)]
+		md: bool,
 	},
 }
 
@@ -294,7 +299,7 @@ impl From<Word> for Route {
 			Word::View { id } => Self::View { id },
 			Word::Board { window } => Self::Board { window },
 			Word::Brief { word: BriefWord::Open { spec } } => Self::BriefOpen { spec },
-			Word::Brief { word: BriefWord::Export { id, out } } => Self::BriefExport { id, out },
+			Word::Brief { word: BriefWord::Export { id, out, md } } => Self::BriefExport { id, out, md },
 			Word::Top => Self::Board { window: false },
 			Word::Today => Self::Word(WordCall::Today),
 			Word::Ps => Self::Word(WordCall::Ps),

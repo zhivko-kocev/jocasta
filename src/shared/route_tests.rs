@@ -41,10 +41,17 @@ fn the_jocasta_commands_words_0387_0467_0468_0472_0544_0694_anything_else_is_a_u
 	assert_eq!(go(&["worktree", "remove", "x"]), Route::Worktree { args: words(&["remove", "x"]) });
 	assert_eq!(go(&["brief", "open", "-"]), Route::BriefOpen { spec: "-".to_owned() });
 	assert_eq!(go(&["brief", "open", "plan.json"]), Route::BriefOpen { spec: "plan.json".to_owned() });
-	assert_eq!(go(&["brief", "export", "show-1"]), Route::BriefExport { id: "show-1".to_owned(), out: None });
+	assert_eq!(
+		go(&["brief", "export", "show-1"]),
+		Route::BriefExport { id: "show-1".to_owned(), out: None, md: false }
+	);
 	assert_eq!(
 		go(&["brief", "export", "show-1", "--out", "page.html"]),
-		Route::BriefExport { id: "show-1".to_owned(), out: Some("page.html".to_owned()) }
+		Route::BriefExport { id: "show-1".to_owned(), out: Some("page.html".to_owned()), md: false }
+	);
+	assert_eq!(
+		go(&["brief", "export", "show-1", "--md"]),
+		Route::BriefExport { id: "show-1".to_owned(), out: None, md: true }
 	);
 	assert_eq!(refused(&["brief", "open"]).kind(), ErrorKind::MissingRequiredArgument);
 	assert_eq!(refused(&["brief", "render", "-"]).kind(), ErrorKind::InvalidSubcommand);

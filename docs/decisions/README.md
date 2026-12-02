@@ -561,7 +561,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0552](0552-no-companion-app.md) | No companion app: the service is a plain Bun process, diagrams open in the browser, dictation stays without spoken replies, and questions are answered in herdr | product | v1 | program | 2026-11-09 | 0553, 0556, 0563, 0578, 0583, 0584, 0649, 0672 |
 | [0553](0553-jocasta-is-a-herdr-plugin.md) | Jocasta is a herdr plugin: `today` beside the boss, questions in a popup, after a spike | product | v1 | program | 2026-11-09 | 0558, 0578, 0649, 0667, 0717 |
 | [0554](0554-herdr-keys-pings-and-settings.md) | herdr's keys, pings and settings for Jocasta | product | v1 | program | 2026-11-09 | 0569, 0578, 0581, 0667 |
-| [0555](0555-today-pane-contents.md) | The `today` pane's contents: what needs him first, no greeting or Presence, the extras where they fit, no screen hotkeys | product | v1 | program | 2026-11-09 | 0581, 0668, 0670 |
+| [0555](0555-today-pane-contents.md) | The `today` pane's contents: what needs him first, no greeting or Presence, the extras where they fit, no screen hotkeys | product | v1 | program | 2026-11-09 | 0581, 0668, 0670, 0760 |
 | [0556](0556-dictation-through-omp-stt.md) | Dictation goes through omp's own speech-to-text in the boss pane, started from anywhere with Right Ctrl | product | v1 | program | 2026-11-09 |  |
 | [0557](0557-settings-review.md) | The settings review: the app-only settings go, everything else stays | product | v1 | program | 2026-11-09 | 0584 |
 | [0558](0558-herdr-plugin-spike-and-answer-code.md) | The herdr plugin works on Windows; a popup doesn't stop socket keys, so Allow takes a typed code | product | v1 | program | 2026-11-09 | 0568, 0578, 0672 |
@@ -683,9 +683,9 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0675](0675-the-bridge-one-extension-one-pipe.md) | The bridge: one omp extension and one local pipe | product | v1 | lightweight program | 2026-11-24 | 0683, 0702 |
 | [0676](0676-process-diet.md) | Process diet: panes start on demand and sleep; a footprint that only goes down | product | v1 | lightweight program | 2026-11-24 | 0689, 0743, 0744 |
 | [0677](0677-deterministic-loops.md) | Deterministic validation loops | product | v1 | lightweight program | 2026-11-24 | 0726, 0746 |
-| [0678](0678-briefs-as-html-pages.md) | Briefs: animated HTML pages served on loopback | product | v1 | lightweight program | 2026-11-24 | 0698, 0699, 0706, 0707, 0710, 0712, 0713, 0721, 0727, 0733, 0735, 0737, 0745, 0752 |
+| [0678](0678-briefs-as-html-pages.md) | Briefs: animated HTML pages served on loopback | product | v1 | lightweight program | 2026-11-24 | 0698, 0699, 0706, 0707, 0710, 0712, 0713, 0721, 0727, 0733, 0735, 0737, 0745, 0752, 0760 |
 | [0679](0679-whiteboard-and-hunk-removed.md) | Whiteboard and hunk removed; `show` draws a brief | product | v1 | lightweight program | 2026-11-24 | 0714 |
-| [0680](0680-day-flows-and-new-sources.md) | Day flows and three new read-only sources | product | v1 | lightweight program | 2026-11-24 | 0706, 0707, 0709, 0711, 0712, 0733, 0735, 0748, 0749 |
+| [0680](0680-day-flows-and-new-sources.md) | Day flows and three new read-only sources | product | v1 | lightweight program | 2026-11-24 | 0706, 0707, 0709, 0711, 0712, 0733, 0735, 0748, 0749, 0760 |
 | [0681](0681-privacy-boundary.md) | Privacy boundary: one door to the model | product | v1 | lightweight program | 2026-11-24 |  |
 | [0682](0682-validation-environment-mise-tasks.md) | Validation environment: the project's own mise tasks | process | v1 | lightweight program | 2026-11-24 |  |
 | [0683](0683-own-shell-on-alacritty-terminal.md) | Own shell on `alacritty_terminal`, gated by a spike | product | v1 | lightweight program | 2026-11-24 | 0702, 0717, 0737 |
@@ -732,7 +732,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0724](0724-the-benchmark-freeze-on-omp-19-4-1.md) | The benchmark freeze on omp 19.4.1 | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
 | [0725](0725-h10-containment.md) | H10, containment under assumed compromise | benchmark, security | v1 | 0.3 program | 2026-12-01 | 0738, 0758 |
 | [0726](0726-the-doors.md) | The doors: the tree that leaves has a passing check on record | product, security | v1 | 0.3 program | 2026-12-01 | 0727, 0735, 0751 |
-| [0727](0727-the-proof-card.md) | The proof card: what a change can do, shown before it leaves | product, security | v1 | 0.3 program, part one | 2026-12-01 | 0745 |
+| [0727](0727-the-proof-card.md) | The proof card: what a change can do, shown before it leaves | product, security | v1 | 0.3 program, part one | 2026-12-01 | 0745, 0760 |
 | [0728](0728-the-inventory.md) | The inventory: what omp loads from outside its own install | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 | 0748 |
 | [0729](0729-the-network-log.md) | The network log: a proxy per pane and the hosts it reached | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 | 0742 |
 | [0730](0730-the-fence.md) | The fence: a thread's pane in a sandbox with one way out | product, security, dependency | v1 | 0.3 program, part one | 2026-12-01 | 0742, 0758 |
@@ -741,7 +741,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0734](0734-a-thread-starts-ready.md) | A thread starts ready: setup, the project card and delivered CI results | product, seam | v1 | 0.3 program, part two | 2026-12-01 | 0745 |
 | [0735](0735-the-timeline.md) | The timeline, checkpoints and what he opened | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 |  |
 | [0736](0736-instruments.md) | Instruments: friction, seam contracts and shots | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
-| [0737](0737-the-jump-box-and-the-export.md) | The jump box and the export | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 |  |
+| [0737](0737-the-jump-box-and-the-export.md) | The jump box and the export | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 | 0760 |
 | [0738](0738-the-evaluation-by-kernel-duty.md) | The evaluation by kernel duty | benchmark, process | v1 | 0.3 program | 2026-12-01 | 0752, 0758 |
 | [0739](0739-the-interface-file.md) | The interface file | process, seam, file format | v1 | 0.3 program | 2026-12-01 |  |
 | [0740](0740-the-kernel-line.md) | The kernel line | process | v1 | 0.3 program | 2026-12-01 |  |
@@ -760,3 +760,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0758](0758-the-credential-broker.md) | The credential broker: a fenced thread's model calls without his logins in the fence | product, security, seam, file format | v1 | 0.3 program, the kernel | 2026-12-01 |  |
 | [0750](0750-budgets-in-a-tree.md) | Budgets in a tree: a day's, a project's and a thread's wall time | product, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0755](0755-thread-units.md) | Thread units: a thread start kept as a file | product, seam, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
+| [0760](0760-the-craft-pages.md) | The craft pages: a brief in Markdown, the week's three, your craft, what is new, and your calls | product, seam, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |

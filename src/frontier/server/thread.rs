@@ -7,7 +7,7 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use crate::frontier::protocol::ThreadState;
+use crate::frontier::protocol::{CallAnswer, ThreadState};
 use crate::frontier::server::checks::CheckSpec;
 use crate::frontier::server::context::Shared;
 use crate::frontier::server::contract::ContractState;
@@ -190,6 +190,15 @@ pub struct Thread {
 	pub waits_on_him: Option<(WaitedFor, i64)>,
 	/// Its contract's regions as he left them, the parts it waits on him for and the dependencies refusal (0746).
 	pub contract: ContractState,
+	/// His call on it after its plan's approval (0760).
+	pub call: ThreadCall,
+}
+
+/// His call on a thread after its plan's approval (0760): its size, then whether it passes review the first time.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ThreadCall {
+	pub size: Option<CallAnswer>,
+	pub first_pass: Option<bool>,
 }
 
 /// A thread shared between the parts: see the module's note.
@@ -237,6 +246,7 @@ impl Thread {
 			sleep_when_idle: false,
 			waits_on_him: None,
 			contract: ContractState::default(),
+			call: ThreadCall::default(),
 		}
 	}
 

@@ -91,6 +91,7 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	("flag:--whenever", "live", ""),
 	("flag:--from", "live", ""),
 	("flag:--set", "live", ""),
+	("flag:--md", "live", ""),
 	(
 		"setting:threads.quotaHoldAt",
 		"presence",
@@ -527,6 +528,16 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"written by `jocasta brief export`; the binary carries the name (the command is asserted by its effect)",
 	),
 	(
+		"file:<data>/exports/<id>.md",
+		"presence",
+		"written by `jocasta brief export --md` (0760); the binary carries the name (the flag is asserted by its effect)",
+	),
+	(
+		"file:<data>/weekly/<week>.json",
+		"presence",
+		"written by the running service when he picks a thread on the weekly brief (0760); the binary carries the name",
+	),
+	(
 		"file:<data>/briefs/<id>.json",
 		"presence",
 		"written by the running service or by setup; the binary carries the name",
@@ -874,6 +885,22 @@ fn every_live_flag_row_does_what_appendix_i_says() {
 			@ ("--heavy" | "--title" | "--done-when" | "--whenever" | "--path" | "--mine" | "--from" | "--set") => {
 				let out = sandbox.jocasta(&["thread", "new"]);
 				assert!(out.stderr.contains(flag), "{id}: {}", out.stderr);
+			}
+			"--md" => {
+				// A stored brief written as Markdown to `<data>/exports/<id>.md` (0760).
+				let briefs = sandbox.data().join("briefs");
+				std::fs::create_dir_all(&briefs).expect("the briefs folder");
+				let brief = r#"{"id":"show-md","kind":"show","title":"A <b>page</b>","generated_at_ms":0,"sections":[{"type":"text","body":"Hello *there*"}]}"#;
+				std::fs::write(briefs.join("show-md.json"), brief).expect("a stored brief");
+				let out = sandbox.jocasta(&["brief", "export", "show-md", "--md"]);
+				assert_eq!(out.code, Some(0), "{id}: {}", out.stderr);
+				let file = sandbox.data().join("exports").join("show-md.md");
+				assert!(out.stdout.trim().ends_with("show-md.md"), "{id}: {}", out.stdout);
+				let text = std::fs::read_to_string(&file).expect("the Markdown file");
+				assert!(
+					text.starts_with("# A &lt;b&gt;page&lt;/b&gt;") && text.contains("Hello \\*there\\*"),
+					"{id}: {text}"
+				);
 			}
 			other => assert_word_flag(&sandbox, id, other),
 		}

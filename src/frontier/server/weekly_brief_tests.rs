@@ -29,6 +29,8 @@ fn input() -> WeeklyInput {
 		hosts: HostsWeek { contacted: 5, new: 2 },
 		friction: None,
 		spend_by_role: RoleSpend::default(),
+		three: Vec::new(),
+		craft: crate::frontier::server::weekly_craft::Craft::default(),
 	}
 }
 
@@ -65,7 +67,9 @@ fn the_brief_has_the_planned_sections_each_with_a_row_even_when_empty() {
 			"What each check cost",
 			"Stuck and over budget",
 			"Leftover worktrees",
-			"Scorecard and drift review"
+			"Scorecard and drift review",
+			"Three you'd talk about",
+			"Craft"
 		]
 	);
 	assert_eq!(rows(&brief, 0)[1], ("acme-api cost".to_owned(), "$12.50".to_owned()));
@@ -76,6 +80,8 @@ fn the_brief_has_the_planned_sections_each_with_a_row_even_when_empty() {
 	assert_eq!(rows(&brief, 5)[0].0, "Scorecard, acme-api: clippy: 3");
 	assert_eq!(rows(&brief, 5)[0].1, "/data/scorecard/2026-W47.txt");
 	assert_eq!(rows(&brief, 5)[1].0, "Drift review, acme-api: no drift found");
+	assert_eq!(rows(&brief, 6)[0].0, "No thread landed or went this week.");
+	assert_eq!(rows(&brief, 7)[3], ("Your calls".to_owned(), "0 of 0 sizes, 0 of 0 first-pass".to_owned()));
 }
 
 #[test]

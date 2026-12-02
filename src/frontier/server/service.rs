@@ -56,7 +56,7 @@ use crate::frontier::server::tools::{Caller, ToolReply, Tools};
 use crate::frontier::server::watcher::{Watcher, WatcherOptions, start_watcher};
 use crate::frontier::server::wording::Door;
 use crate::frontier::server::worklog::WorklogSession;
-use crate::frontier::server::{day_briefs, weekly_brief};
+use crate::frontier::server::{calls, day_briefs, weekly_brief};
 use crate::shared::day::{day_start, midnight_of};
 use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::same_token;
@@ -950,6 +950,14 @@ impl JocastaService {
 				});
 				return;
 			}
+			ClientMessage::ThreadCall { pane_id, answer } => {
+				// His call on a thread's row (0760).
+				reply(match calls::answer(&self.ctx, &pane_id, answer) {
+					Ok(text) => ServerMessage::Action { text, is_error: false },
+					Err(error) => ServerMessage::Action { text: error.to_string(), is_error: true },
+				});
+				return;
+			}
 			ClientMessage::BoardOpen => {
 				// His `w` (0718): the board's window; one already open stays the only one.
 				if let Some(windows) = self.ctx.options.briefs.as_ref() {
@@ -995,6 +1003,7 @@ impl JocastaService {
 			| ClientMessage::PrReview { .. }
 			| ClientMessage::CiFix { .. }
 			| ClientMessage::BriefMorning
+			| ClientMessage::ThreadCall { .. }
 			| ClientMessage::BoardOpen => {}
 			ClientMessage::PaneFocus { pane_id } => self.ctx.herdr.focus(&pane_id).await?,
 			ClientMessage::LinkOpen { url } => {

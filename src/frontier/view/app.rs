@@ -16,8 +16,8 @@ use iced::{Alignment, Animation, Color, Element, Fill, Length, Size, Subscriptio
 use serde_json::Value;
 
 use crate::frontier::brief::model::{
-	Brief, Card, CheckRow, DiffFile, DiffHunk, Fact, FlowEdge, FlowNode, ListRow, MapGroup, MapLink, Section, Severity,
-	Submitted, SystemEdge, SystemNode, SystemRow, TimelineRow, Verdict, WorksRow, WorksState,
+	Brief, Card, CheckRow, DiffFile, DiffHunk, Fact, FlowEdge, FlowNode, ListRow, MapGroup, MapLink, PICK_URL, Section,
+	Severity, Submitted, SystemEdge, SystemNode, SystemRow, TimelineRow, Verdict, WorksRow, WorksState,
 };
 use crate::frontier::client::{brief_act, brief_live};
 use crate::frontier::motion_tokens::{BASE, FAST, ease};
@@ -239,7 +239,7 @@ impl Window {
 			Section::System { nodes, .. } => !nodes.is_empty(),
 			_ => false,
 		});
-		let asks = matches!(brief.kind.as_str(), "thread" | "pr");
+		let asks = matches!(brief.kind.as_str(), "thread" | "pr" | "weekly");
 		let task = if asks { ask_live(&brief.id) } else { Task::none() };
 		let window = Self {
 			editors: editors_of(&brief),
@@ -468,6 +468,10 @@ impl Window {
 				}
 				Task::none()
 			}
+			Act::Pick { .. } => {
+				self.take(fresh);
+				Task::none()
+			}
 			Act::Add { .. } | Act::Summary { .. } | Act::Submit { .. } => {
 				self.take(fresh);
 				if matches!(act, Act::Add { .. }) {
@@ -623,6 +627,7 @@ impl Window {
 				Section::Map { groups, links, .. } => self.map(groups, links),
 				Section::Diff { files, .. } => self.diff(index, files),
 				Section::Cards { cards, .. } => self.cards(cards),
+				Section::List { rows, .. } if rows.iter().any(picks) => self.picks(rows),
 				Section::List { rows, .. } => list(rows),
 				Section::Timeline { rows, .. } => self.timeline(rows),
 			}
@@ -962,6 +967,33 @@ impl Window {
 				entry = entry.push(container(body).padding([0, 108]));
 			}
 			list = list.push(entry);
+		}
+		list.into()
+	}
+
+	/// The weekly brief's `Three you'd talk about` (0760): each row with Pick, or Take back once picked, while its week
+	/// is the current one; the page is its record after.
+	fn picks<'a>(&'a self, rows: &'a [ListRow]) -> Element<'a, Message> {
+		let c = colours();
+		let mut list = Column::new().spacing(8);
+		for item in rows {
+			let mut line =
+				row![text(&item.text).size(BODY).color(c.fg).wrapping(text::Wrapping::WordOrGlyph).width(Fill)]
+					.spacing(12)
+					.align_y(Alignment::Center);
+			if let Some(note) = &item.note {
+				line = line.push(text(note).size(LABEL).color(c.muted));
+			}
+			let thread = item.url.as_deref().and_then(|url| url.strip_prefix(PICK_URL));
+			if let Some(thread) = thread.filter(|_| self.live == Some(true)) {
+				let picked = item.note.as_deref().is_some_and(|note| note.starts_with("picked"));
+				let label = if picked { "Take back" } else { "Pick" };
+				line = line.push(self.act_button(label, Tone::Plain, Some(Act::Pick { thread: thread.to_owned() })));
+			}
+			list = list.push(line);
+		}
+		if let Some(status) = self.status(&Target::Thread) {
+			list = list.push(status);
 		}
 		list.into()
 	}
@@ -1369,6 +1401,11 @@ fn checks(rows: &[CheckRow]) -> Element<'_, Message> {
 		);
 	}
 	list.into()
+}
+
+/// Whether a list row is a weekly brief's thread to pick (0760).
+fn picks(row: &ListRow) -> bool {
+	row.url.as_deref().is_some_and(|url| url.starts_with(PICK_URL))
 }
 
 fn list(rows: &[ListRow]) -> Element<'_, Message> {

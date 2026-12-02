@@ -1,8 +1,8 @@
-//! `jocasta brief export <id> [--out <file>]` (0737): a stored brief as one HTML file with inline styles and no script,
-//! readable offline and mailable. Every string passes the same sealing as what a model reads: the stored secrets and the
-//! shapes of keys the proof card names (`change_surface::redact`), each blanked to `[secret]`. Screenshots are not
-//! carried, since a picture can't be sealed; a page says how many were left out. Links are kept only when they are
-//! `http` or `https`.
+//! `jocasta brief export <id> [--md] [--out <file>]` (0737, 0760): a stored brief as one HTML file with inline styles
+//! and no script, readable offline and mailable, or with `--md` as one Markdown file (`markdown.rs`). Every string passes
+//! the same sealing as what a model reads: the stored secrets and the shapes of keys the proof card names
+//! (`change_surface::redact`), each blanked to `[secret]`. Screenshots are not carried, since a picture can't be sealed;
+//! a page says how many were left out. Links are kept only when they are `http` or `https`.
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
@@ -29,15 +29,34 @@ pub fn export_dir() -> PathBuf {
 	data_dir().join("exports")
 }
 
-/// Writes brief `id` to `out`, or to `<data>/exports/<id>.html`; the path written. `secrets` are the stored values to
-/// blank. An id with no stored brief is an error with exit 1, as `jocasta view`'s.
-pub fn export(id: &str, out: Option<&str>, secrets: &[String]) -> Result<PathBuf> {
+/// What an export writes (0737, 0760).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+	Html,
+	Markdown,
+}
+
+/// Writes brief `id` as `format` to `out`, or to `<data>/exports/<id>.html` (`<id>.md` for Markdown); the path
+/// written. `secrets` are the stored values to blank. An id with no stored brief is an error with exit 1, as
+/// `jocasta view`'s.
+pub fn export(id: &str, out: Option<&str>, secrets: &[String], format: Format) -> Result<PathBuf> {
 	let Some(brief) = store::valid_id(id).then(|| store::load(id)).flatten() else {
 		return Err(Error::user_with_code(format!("no brief {id} is stored."), 1));
 	};
-	let file = out.map_or_else(|| export_dir().join(format!("{id}.html")), PathBuf::from);
-	write_atomically(&file, html(&brief, secrets), None)?;
+	let markdown = format == Format::Markdown;
+	let extension = if markdown { "md" } else { "html" };
+	let file = out.map_or_else(|| export_dir().join(format!("{id}.{extension}")), PathBuf::from);
+	let text =
+		if markdown { crate::frontier::brief::markdown::markdown(&brief, secrets) } else { html(&brief, secrets) };
+	write_atomically(&file, text, None)?;
 	Ok(std::path::absolute(&file).unwrap_or(file))
+}
+
+/// `ms` in his local time, `YYYY-MM-DD HH:MM`; empty for no time.
+pub(super) fn when(ms: i64) -> String {
+	chrono::DateTime::from_timestamp_millis(ms)
+		.map(|at| at.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string())
+		.unwrap_or_default()
 }
 
 /// The page: the brief's title and sections, top to bottom, in the palette this run draws with.
@@ -54,12 +73,7 @@ pub fn html(brief: &Brief, secrets: &[String]) -> String {
 	if !brief.subtitle.is_empty() {
 		let _ = writeln!(out, "<p class=\"sub\">{}</p>", page.s(&brief.subtitle));
 	}
-	let _ = writeln!(
-		out,
-		"<p class=\"meta\">{} · {}</p>\n</header>",
-		page.s(&brief.kind),
-		page.when(brief.generated_at_ms)
-	);
+	let _ = writeln!(out, "<p class=\"meta\">{} · {}</p>\n</header>", page.s(&brief.kind), when(brief.generated_at_ms));
 	for section in &brief.sections {
 		page.section(&mut out, section);
 	}
@@ -99,12 +113,6 @@ impl Page<'_> {
 	/// `text` sealed, then escaped: the one way a string reaches the page.
 	fn s(&self, text: &str) -> String {
 		escape(&redact(text, self.secrets))
-	}
-
-	fn when(&self, ms: i64) -> String {
-		chrono::DateTime::from_timestamp_millis(ms)
-			.map(|at| at.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string())
-			.unwrap_or_default()
 	}
 
 	fn css(&self) -> String {
@@ -208,7 +216,7 @@ ul{{margin:.4rem 0;padding-left:1.25rem}}li{{margin:.15rem 0}}",
 						"<p><span class=\"badge\">{}</span>{} <span class=\"dim\">{}</span></p>",
 						self.s(&submitted.verdict),
 						self.link(&submitted.url, Some(&submitted.url)),
-						self.when(submitted.at_ms)
+						when(submitted.at_ms)
 					);
 				}
 			}
@@ -400,7 +408,7 @@ ul{{margin:.4rem 0;padding-left:1.25rem}}li{{margin:.15rem 0}}",
 			let _ = writeln!(
 				out,
 				"<div class=\"dim\">Published {}: {}</div>",
-				self.when(published.at_ms),
+				when(published.at_ms),
 				self.link(&published.url, Some(&published.url))
 			);
 		}
@@ -515,7 +523,7 @@ ul{{margin:.4rem 0;padding-left:1.25rem}}li{{margin:.15rem 0}}",
 	fn timeline(&self, out: &mut String, rows: &[TimelineRow]) {
 		out.push_str("<table>\n");
 		for row in rows {
-			let _ = write!(out, "<tr><th>{}</th><td>{}", self.when(row.at_ms), self.s(&row.text));
+			let _ = write!(out, "<tr><th>{}</th><td>{}", when(row.at_ms), self.s(&row.text));
 			if let Some(turn) = &row.turn
 				&& !turn.files.is_empty()
 			{
@@ -532,6 +540,6 @@ ul{{margin:.4rem 0;padding-left:1.25rem}}li{{margin:.15rem 0}}",
 }
 
 /// `1.4 s`, `230 ms`.
-fn seconds(ms: i64) -> String {
+pub(super) fn seconds(ms: i64) -> String {
 	if ms >= 1000 { format!("{}.{} s", ms / 1000, ms % 1000 / 100) } else { format!("{ms} ms") }
 }

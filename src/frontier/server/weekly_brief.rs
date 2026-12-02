@@ -1,8 +1,8 @@
 //! The weekly brief (0680): `weekly-<yyyy>-W<ww>`, built by code when the weekly review is due and again as each project's
 //! drift review answers. Production numbers (0621) and the ledger's cost per project, the journal's numbers for the week
 //! (0688), what each check cost, the week's stuck and over-budget threads, leftover worktrees, and the scorecard and
-//! drift review each project kept, and (0735) the hosts the panes reached and the latest friction shares. Nothing here
-//! asks a model.
+//! drift review each project kept, and (0735) the hosts the panes reached and the latest friction shares; it ends with
+//! the week's three he'd talk about and his craft (0760, `weekly_craft.rs`). Nothing here asks a model.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -25,12 +25,13 @@ use crate::frontier::server::production::{WeeklyNumbers, production_lines, weekl
 use crate::frontier::server::sessions::{Clock, SessionIndex};
 use crate::frontier::server::spend::{Spender, spender_of};
 use crate::frontier::server::task_file::{TaskRecord, project_tasks, task_dir};
+use crate::frontier::server::weekly_craft::{Craft, Picks, THREE, candidates, craft, three_rows};
 use crate::shared::day::{DayRef, day_label, day_start, hhmm, local_day, weekday};
 use crate::shared::errors::{Error, Result};
 use crate::shared::paths::{data_dir, project_dir};
 use crate::shared::projects::Project;
 
-const WEEK_MS: i64 = 7 * 24 * 3_600_000;
+pub(crate) const WEEK_MS: i64 = 7 * 24 * 3_600_000;
 
 /// What one project adds: its production lines and its spend over the week.
 #[derive(Debug, Clone, PartialEq)]
@@ -128,6 +129,10 @@ pub struct WeeklyInput {
 	pub friction: Option<Friction>,
 	/// The week's spend by role (0750).
 	pub spend_by_role: RoleSpend,
+	/// The week's landed and removed threads, the picked ones first (0760).
+	pub three: Vec<ListRow>,
+	/// His part of the week (0760).
+	pub craft: Craft,
 }
 
 /// The brief, its flows laid out (it has none).
@@ -193,6 +198,11 @@ pub fn build(input: &WeeklyInput) -> Brief {
 			heading: Some("Scorecard and drift review".to_owned()),
 			rows: none(kept, "No scorecard or drift review is kept for this week yet."),
 		},
+		Section::List {
+			heading: Some(THREE.to_owned()),
+			rows: none(input.three.clone(), "No thread landed or went this week."),
+		},
+		Section::Facts { heading: Some("Craft".to_owned()), rows: input.craft.rows() },
 	];
 	Brief {
 		id: input.id.clone(),
@@ -281,9 +291,9 @@ fn latest_friction(dir: &Path) -> Option<Friction> {
 
 /// Every connection the week's panes logged: each thread's `egress.jsonl` and the boss's and project panes' in
 /// `<data>/egress/`.
-fn egress_lines(records: &[(String, Vec<TaskRecord>)]) -> Vec<EgressLine> {
+fn egress_lines(records: &[(String, String, Vec<TaskRecord>)]) -> Vec<EgressLine> {
 	let mut lines = Vec::new();
-	for (project, tasks) in records {
+	for (project, _, tasks) in records {
 		for record in tasks {
 			lines.extend(read_log(&task_dir(project, &record.id).join(EGRESS_LOG)));
 		}
@@ -355,7 +365,8 @@ pub async fn build_weekly(c: &Arc<ServiceContext>, monday: &str) {
 	}
 }
 
-async fn refresh(c: &Arc<ServiceContext>, monday: &str) -> Result<()> {
+/// Builds and stores the weekly brief of the week that began on `monday`, its window the 7 days before now.
+pub(crate) async fn refresh(c: &Arc<ServiceContext>, monday: &str) -> Result<()> {
 	let id = weekly_id_of(monday).ok_or_else(|| Error::other(format!("`{monday}` isn't a date")))?;
 	let iso_week = id.trim_start_matches("weekly-").to_owned();
 	let now = c.day.now_ms();
@@ -365,7 +376,7 @@ async fn refresh(c: &Arc<ServiceContext>, monday: &str) -> Result<()> {
 	let mains: Vec<(String, PathBuf)> = c.places.listed().into_iter().map(|p| (p.name, p.main_path)).collect();
 	let spend_by_role = spend_by_role(&sessions_dir, now, &boss_home(), &mains).await;
 	let mut projects = Vec::new();
-	let mut all_records: Vec<(String, Vec<TaskRecord>)> = Vec::new();
+	let mut all_records: Vec<(String, String, Vec<TaskRecord>)> = Vec::new();
 	let mut names: HashMap<String, (String, String)> = HashMap::new();
 	for project in c.places.listed() {
 		let records = project_tasks(&project.id);
@@ -374,7 +385,7 @@ async fn refresh(c: &Arc<ServiceContext>, monday: &str) -> Result<()> {
 		}
 		if !records.is_empty() {
 			projects.push(project_week(&project, &records, &iso_week, now));
-			all_records.push((project.id.clone(), records));
+			all_records.push((project.id.clone(), project.name.clone(), records));
 		}
 	}
 	let leftovers = c
@@ -405,6 +416,8 @@ async fn refresh(c: &Arc<ServiceContext>, monday: &str) -> Result<()> {
 		hosts: hosts_week(&egress_lines(&all_records), from, to, &Allowlist::load()),
 		friction: latest_friction(&data_dir().join("friction")),
 		spend_by_role,
+		three: three_rows(&candidates(&all_records, from, to), &Picks::load(&iso_week)),
+		craft: craft(journal.lines(), from, to),
 	};
 	let mut brief = build(&input);
 	lay_out(&mut brief).map_err(Error::other)?;

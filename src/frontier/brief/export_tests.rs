@@ -108,12 +108,12 @@ fn the_page_uses_the_palettes_colours_0737() {
 fn a_brief_is_written_to_the_exports_folder_by_default_and_to_out_when_given_0737() {
 	let j = temp_jocasta();
 	store::save(&everything()).unwrap();
-	let path = export("thread-ab12", None, &secrets()).unwrap();
+	let path = export("thread-ab12", None, &secrets(), Format::Html).unwrap();
 	assert_eq!(path, std::path::absolute(export_dir().join("thread-ab12.html")).unwrap());
 	let text = std::fs::read_to_string(&path).unwrap();
 	assert!(text.starts_with("<!doctype html>") && !text.contains(&key()));
 	let elsewhere = j.root().join("mine").join("page.html");
-	let path = export("thread-ab12", Some(&elsewhere.to_string_lossy()), &secrets()).unwrap();
+	let path = export("thread-ab12", Some(&elsewhere.to_string_lossy()), &secrets(), Format::Html).unwrap();
 	assert_eq!(path, elsewhere);
 	assert!(elsewhere.is_file());
 }
@@ -122,7 +122,9 @@ fn a_brief_is_written_to_the_exports_folder_by_default_and_to_out_when_given_073
 fn an_unknown_or_malformed_id_is_an_error_with_exit_1_and_writes_nothing_0737() {
 	let _j = temp_jocasta();
 	for id in ["thread-nope", "../x", ""] {
-		let Err(Error::User { message, exit_code }) = export(id, None, &[]) else { panic!("{id}: no refusal") };
+		let Err(Error::User { message, exit_code }) = export(id, None, &[], Format::Html) else {
+			panic!("{id}: no refusal")
+		};
 		assert_eq!((exit_code, message.as_str()), (1, format!("no brief {id} is stored.").as_str()));
 	}
 	assert!(!export_dir().exists());

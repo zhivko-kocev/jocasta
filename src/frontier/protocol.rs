@@ -274,6 +274,45 @@ pub struct RailItem {
 	/// Its cost cap in dollars (0686): the row reads `$spent/$budget`.
 	#[serde(default, skip_serializing_if = "Option::is_none", serialize_with = "js_number_opt")]
 	pub budget: Option<f64>,
+	/// His call on the thread, asked for two minutes after its plan was approved (0760).
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub call: Option<CallOffer>,
+}
+
+/// What a thread's row asks of him after its plan's approval (0760): a size, then whether it passes its first review.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CallAsk {
+	Size,
+	FirstPass,
+}
+
+/// The row's call while it is open: what it asks and until when (epoch ms).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallOffer {
+	pub ask: CallAsk,
+	pub until: i64,
+}
+
+/// His answer to a row's call (0760): a size, or whether it passes review the first time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CallAnswer {
+	Small,
+	Medium,
+	Large,
+	Yes,
+	No,
+}
+
+impl CallAnswer {
+	/// What it answers.
+	pub fn ask(self) -> CallAsk {
+		match self {
+			Self::Small | Self::Medium | Self::Large => CallAsk::Size,
+			Self::Yes | Self::No => CallAsk::FirstPass,
+		}
+	}
 }
 
 /// A `RailItem` whose pane may be gone: `Omit<RailItem, "paneId"> & { paneId?: string }`.
@@ -891,6 +930,9 @@ pub enum ClientMessage {
 	/// His `w` in the dock (0718): the service opens the board's window.
 	#[serde(rename = "board.open")]
 	BoardOpen,
+	/// His call on a thread's row (0760): `1`, `2`, `3`, `y` or `n` while the row asks for it.
+	#[serde(rename = "thread.call")]
+	ThreadCall { pane_id: String, answer: CallAnswer },
 }
 
 #[cfg(test)]
@@ -986,6 +1028,7 @@ mod tests {
 			halted: None,
 			progress: None,
 			budget: None,
+			call: Some(CallOffer { ask: CallAsk::FirstPass, until: 1_791_450_120_000 }),
 		};
 		let today = Today {
 			date: "2026-10-08".to_owned(),
@@ -1061,6 +1104,7 @@ mod tests {
 				"paneId": "p1", "title": "Fix login", "project": "acme-api", "line": "working", "overlaps": ["Add SSO"],
 				"state": "working", "since": 1_791_450_000_000_i64, "cost": 1.25, "context": 48000,
 				"diff": {"added": 84, "removed": 12}, "check": false, "stuckFor": 660_000,
+				"call": {"ask": "firstPass", "until": 1_791_450_120_000_i64},
 			}],
 			"next": [{"id": 4, "text": "try the new parser", "project": "acme-api"}],
 			"scheduled": [{"project": "acme-api", "brief": "dependency bumps", "atMs": 1_791_500_000_000_i64}],
@@ -1279,6 +1323,10 @@ mod tests {
 		wire(
 			&ClientMessage::LeftoverRemove { folder: PathBuf::from("acme-api/fix-login") },
 			&json!({"type": "leftover.remove", "folder": "acme-api/fix-login"}),
+		);
+		wire(
+			&ClientMessage::ThreadCall { pane_id: "p1".to_owned(), answer: CallAnswer::Medium },
+			&json!({"type": "thread.call", "paneId": "p1", "answer": "medium"}),
 		);
 	}
 
