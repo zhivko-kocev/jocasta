@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 
@@ -79,7 +80,8 @@ async fn serving_a_thread_writes_its_token_its_models_and_its_session_folder_and
 		broker.serve(&["omp".to_owned()], ("p1", "t1"), &task_dir("p1", "t1"), Path::new("/w")).await.is_err(),
 		"no broker in a test"
 	);
-	broker.pretend(41_234, &["anthropic"]);
+	let port = fake_gateway(Duration::ZERO).await;
+	broker.pretend(port, &["anthropic"]);
 	let home = std::env::home_dir().unwrap();
 	let worktree = home.join("Projects/app.wt/readme");
 	let served = broker.serve(&["omp".to_owned()], ("p1", "t1"), &task_dir("p1", "t1"), &worktree).await.unwrap();
@@ -93,7 +95,30 @@ async fn serving_a_thread_writes_its_token_its_models_and_its_session_folder_and
 	let clients = gateway_dir().join(CLIENTS_FILE);
 	let read = || serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(&clients).unwrap()).unwrap();
 	assert_eq!(read()["thread-p1-t1"]["tokenSha256"], token_sha256(&token));
-	assert_eq!(broker.gateway_port(), Some(41_234));
+	assert_eq!(broker.gateway_port(), Some(port));
 	broker.forget("p1", "t1");
 	assert!(read().get("thread-p1-t1").is_none(), "its token stops");
+}
+
+#[tokio::test]
+async fn a_launch_waits_until_the_gateway_has_read_the_threads_new_token() {
+	let _jocasta = temp_jocasta();
+	let broker = Broker::default();
+	let port = fake_gateway(Duration::from_millis(1_500)).await;
+	broker.pretend(port, &["anthropic"]);
+	let started = Instant::now();
+	let served = broker.serve(&["omp".to_owned()], ("p1", "t1"), &task_dir("p1", "t1"), Path::new("/w")).await.unwrap();
+	assert!(started.elapsed() >= Duration::from_millis(1_000), "served before the gateway re-read its clients");
+	let models = std::fs::read_to_string(served.dir.join(MODELS_FILE)).unwrap();
+	let token = models.lines().find_map(|line| line.trim().strip_prefix("apiKey: ")).unwrap().to_owned();
+	let answer = reqwest::Client::builder()
+		.no_proxy()
+		.build()
+		.unwrap()
+		.get(format!("http://127.0.0.1:{port}/v1/models"))
+		.bearer_auth(&token)
+		.send()
+		.await
+		.unwrap();
+	assert!(answer.status().is_success(), "the pane's first model call gets {}", answer.status());
 }

@@ -100,6 +100,8 @@ const START_WAIT: Duration = Duration::from_secs(20);
 /// flight (a refresh cut short could lose his rotated login), so it is never killed sooner.
 const GATEWAY_STOP_WAIT: Duration = Duration::from_secs(10);
 const BROKER_STOP_WAIT: Duration = Duration::from_secs(130);
+/// How long a launch waits for the gateway to take a new thread's token (it re-reads its clients every 10 s).
+const TOKEN_WAIT: Duration = Duration::from_secs(15);
 
 /// The ports the pair is tried on first, from the data folder's hash, so a pane that outlives a service restart finds
 /// the gateway at the same port when it is free.
@@ -159,6 +161,11 @@ impl Broker {
 		let token = new_token();
 		let clients = clients_file();
 		set_client(&clients, &client_name(project, task), Some((&token_sha256(&token), &serving.providers)))?;
+		// The gateway reads the new client within 10 s; a model call before that gets `401` and the first turn fails.
+		if !token_taken(serving.port, &token, TOKEN_WAIT).await {
+			let line = format!("the credential gateway didn't take {task}'s token in {} s", TOKEN_WAIT.as_secs());
+			log(LogLevel::Warn, "broker", &line, None);
+		}
 		let dir = thread_dir.join(AGENT_DIR);
 		std::fs::create_dir_all(&dir)?;
 		write_atomically(&dir.join(MODELS_FILE), models_yml(serving.port, &token, &serving.providers), Some(0o600))?;
@@ -228,6 +235,46 @@ impl Broker {
 		*running = Some(started);
 		Ok(serving)
 	}
+}
+
+/// Tests: a gateway on a loopback port that, as omp's does, re-reads the clients file only every `reload`: `GET
+/// /v1/models` answers `200` to a bearer whose digest it has read, else `401`. Ends with the test's runtime.
+#[cfg(test)]
+pub(crate) async fn fake_gateway(reload: Duration) -> u16 {
+	use std::collections::HashSet;
+	use std::sync::Arc;
+	use std::time::Instant;
+
+	use axum::http::{HeaderMap, StatusCode, header};
+
+	let file = clients_file();
+	let read = move || -> HashSet<String> {
+		let clients: Map<String, Value> =
+			std::fs::read_to_string(&file).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+		clients.values().filter_map(|client| client["tokenSha256"].as_str().map(str::to_owned)).collect()
+	};
+	let known = Arc::new(Mutex::new((Instant::now(), read())));
+	let models = move |headers: HeaderMap| {
+		let (known, read) = (Arc::clone(&known), read.clone());
+		async move {
+			let bearer = headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
+			let digest = bearer.and_then(|value| value.strip_prefix("Bearer ")).map(token_sha256);
+			let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
+			if known.0.elapsed() >= reload {
+				*known = (Instant::now(), read());
+			}
+			if digest.is_some_and(|digest| known.1.contains(&digest)) {
+				(StatusCode::OK, axum::Json(json!({ "data": [] })))
+			} else {
+				(StatusCode::UNAUTHORIZED, axum::Json(json!({ "error": "unauthorized" })))
+			}
+		}
+	};
+	let app = axum::Router::new().route("/v1/models", axum::routing::get(models));
+	let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a loopback port");
+	let port = listener.local_addr().expect("its address").port();
+	tokio::spawn(async move { axum::serve(listener, app).await });
+	port
 }
 
 /// `<data>/gateway`: the clients file and the pair's logs.
@@ -445,6 +492,24 @@ async fn healthy(url: &str, child: &mut Child, name: &str) -> Result<()> {
 		tokio::time::sleep(Duration::from_millis(200)).await;
 	}
 	Err(Error::other(format!("omp {name} didn't answer {url} in {} s", START_WAIT.as_secs())))
+}
+
+/// Waits until the gateway on `port` answers `GET /v1/models` with `token` as a success, up to `wait`.
+async fn token_taken(port: u16, token: &str, wait: Duration) -> bool {
+	let Ok(client) = reqwest::Client::builder().no_proxy().timeout(Duration::from_secs(2)).build() else {
+		return false;
+	};
+	let until = tokio::time::Instant::now() + wait;
+	loop {
+		let answer = client.get(format!("http://127.0.0.1:{port}/v1/models")).bearer_auth(token).send().await;
+		if answer.is_ok_and(|answer| answer.status().is_success()) {
+			return true;
+		}
+		if tokio::time::Instant::now() >= until {
+			return false;
+		}
+		tokio::time::sleep(Duration::from_millis(250)).await;
+	}
 }
 
 /// The providers the gateway on `port` serves: the `<provider>/` of each model `GET /v1/models` lists, asked with the

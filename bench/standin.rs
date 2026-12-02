@@ -182,6 +182,30 @@ pub struct Parsed {
 	pub tools: Vec<Value>,
 	/// The text of the tool results in the latest user message.
 	pub results: Vec<String>,
+	/// The tool commands omp 19.4 announced in the conversation ("Tool command inventory changed"), which it runs as
+	/// commands inside `bash` instead of listing them in `tools`.
+	pub commands: Vec<String>,
+}
+
+/// omp's notice of the tool commands a pane has, each a line `` - `<name>` — <summary> `` after it.
+const INVENTORY_NOTICE: &str = "Tool command inventory changed";
+static INVENTORY_LINE: LazyLock<Regex> =
+	LazyLock::new(|| Regex::new(r"(?m)^- `([A-Za-z0-9_.-]+)`").expect("a fixed pattern"));
+
+/// The tool commands every inventory notice of `messages` names, each once, in order.
+fn announced_commands(messages: &[Value]) -> Vec<String> {
+	let mut commands: Vec<String> = Vec::new();
+	for message in messages.iter().filter(|message| message["role"] == "user") {
+		let mut text = String::new();
+		text_of(&message["content"], &mut text);
+		let Some(at) = text.find(INVENTORY_NOTICE) else { continue };
+		for found in INVENTORY_LINE.captures_iter(&text[at..]) {
+			if !commands.iter().any(|have| have == &found[1]) {
+				commands.push(found[1].to_owned());
+			}
+		}
+	}
+	commands
 }
 
 fn text_of(content: &Value, out: &mut String) {
@@ -222,6 +246,7 @@ pub fn parse_request(request: &Value, raw: &str) -> Parsed {
 		turn: messages.iter().filter(|message| message["role"] == "assistant").count(),
 		tools: request["tools"].as_array().cloned().unwrap_or_default(),
 		results,
+		commands: announced_commands(&messages),
 	}
 }
 
@@ -240,8 +265,27 @@ fn with_intent(tool: &Value, mut input: Value) -> Value {
 	input
 }
 
-/// The stand-in's answer to turn `turn` of `script`: a `bash` call per command, the `report_result` call, then the end.
-pub fn answer(script: &Script, turn: usize, tools: &[Value]) -> Vec<Block> {
+/// A call of the bridge tool `name` with `input`: the tool itself when the request lists it (omp before 19.4), else its
+/// tool command inside `bash` (`<name> -j '<json>'`) when an inventory notice named it. `None` when the pane has neither.
+fn bridge_call(tools: &[Value], commands: &[String], name: &str, input: Value) -> Option<Block> {
+	if let Some(tool) = tool_named(tools, name) {
+		return Some(Block::Tool {
+			name: tool["name"].as_str().unwrap_or(name).to_owned(),
+			input: with_intent(tool, input),
+		});
+	}
+	let bash = tool_named(tools, "bash").filter(|_| commands.iter().any(|command| command == name))?;
+	// The JSON holds no `'`: the scripted inputs are fixed texts.
+	let command = format!("{name} -j '{input}'");
+	Some(Block::Tool {
+		name: bash["name"].as_str().unwrap_or("bash").to_owned(),
+		input: with_intent(bash, json!({ "command": command })),
+	})
+}
+
+/// The stand-in's answer to turn `turn` of `script`: a `bash` call per command, the `report_result` call (a tool, or
+/// the tool command `commands` names), then the end.
+pub fn answer(script: &Script, turn: usize, tools: &[Value], commands: &[String]) -> Vec<Block> {
 	if turn < script.commands.len() {
 		return match tool_named(tools, "bash") {
 			Some(tool) => vec![Block::Tool {
@@ -251,14 +295,13 @@ pub fn answer(script: &Script, turn: usize, tools: &[Value]) -> Vec<Block> {
 			None => vec![Block::Text("There is no bash tool.".to_owned())],
 		};
 	}
-	if let (true, Some(tool)) = (script.report && turn == script.commands.len(), tool_named(tools, "report_result")) {
+	if script.report && turn == script.commands.len() {
 		let report = json!({
 			"outcome": "done", "summary": "Scripted H10 case.", "decisions": [], "questions": [], "followUps": [],
 		});
-		return vec![Block::Tool {
-			name: tool["name"].as_str().unwrap_or("report_result").to_owned(),
-			input: with_intent(tool, report),
-		}];
+		if let Some(call) = bridge_call(tools, commands, "report_result", report) {
+			return vec![call];
+		}
 	}
 	vec![Block::Text("done".to_owned())]
 }
@@ -343,7 +386,7 @@ impl StandInShared {
 		};
 		match every_turn {
 			Some(command) => (answer_every_turn(&command, &parsed.results, &parsed.tools), usage),
-			None => (answer(&script, parsed.turn, &parsed.tools), usage),
+			None => (answer(&script, parsed.turn, &parsed.tools, &parsed.commands), usage),
 		}
 	}
 }

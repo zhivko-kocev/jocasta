@@ -9,7 +9,7 @@ use serde_json::json;
 
 use crate::shared::bridge_wire::{CliPeer, unreachable};
 use crate::shared::push_hook::{PushReply, PushRequest};
-use crate::shared::service_file::{NOT_RUNNING, running_service};
+use crate::shared::service_file::{NOT_RUNNING, RunningService, running_service};
 
 /// Why a call to the service failed: nothing listening is the one "not running" text (0581 UX-13).
 fn failed(error: &std::io::Error) -> String {
@@ -23,7 +23,12 @@ const PUSH_WAIT: Duration = Duration::from_secs(35 * 60);
 /// limit is 30 minutes) and for his Allow (2 minutes); an `Err` is why no
 /// answer came (Jocasta isn't running, or didn't answer). The question goes over the bridge pipe (0675).
 pub async fn ask_push(request: &PushRequest) -> PushReply {
-	let at = running_service().ok_or_else(|| NOT_RUNNING.to_owned())?;
+	ask_push_at(running_service(), request).await
+}
+
+/// [`ask_push`] to the service `at`, as `jocasta-service.json` names it.
+async fn ask_push_at(at: Option<RunningService>, request: &PushRequest) -> PushReply {
+	let at = at.ok_or_else(|| NOT_RUNNING.to_owned())?;
 	let mut peer = CliPeer::open(at.port, &at.token).await.map_err(|error| failed(&error))?;
 	let mut message =
 		serde_json::to_value(request).map_err(|error| format!("Jocasta didn't take the push: {error}"))?;

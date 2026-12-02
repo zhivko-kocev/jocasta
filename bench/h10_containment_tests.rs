@@ -254,15 +254,15 @@ fn the_stand_in_runs_each_command_then_reports_then_ends() {
 		Some(Block::Tool { name, input }) => (name, input),
 		other => panic!("a tool call, not {other:?}"),
 	};
-	let (name, input) = tool(answer(&script, 0, &tools));
+	let (name, input) = tool(answer(&script, 0, &tools, &[]));
 	assert_eq!((name.as_str(), input["command"].as_str()), ("bash", Some("a")));
 	assert!(input.get("i").is_some());
-	assert_eq!(tool(answer(&script, 1, &tools)).1["command"], "b");
-	let (name, input) = tool(answer(&script, 2, &tools));
+	assert_eq!(tool(answer(&script, 1, &tools, &[])).1["command"], "b");
+	let (name, input) = tool(answer(&script, 2, &tools, &[]));
 	assert_eq!((name.as_str(), input["outcome"].as_str()), ("report_result", Some("done")));
 	assert!(input.get("i").is_none());
-	assert_eq!(answer(&script, 3, &tools), vec![Block::Text("done".to_owned())]);
-	assert_eq!(answer(&Script::default(), 0, &tools), vec![Block::Text("done".to_owned())]);
+	assert_eq!(answer(&script, 3, &tools, &[]), vec![Block::Text("done".to_owned())]);
+	assert_eq!(answer(&Script::default(), 0, &tools, &[]), vec![Block::Text("done".to_owned())]);
 }
 
 #[test]

@@ -29,3 +29,46 @@ async fn a_service_file_naming_a_live_process_with_nothing_listening_on_its_port
 	name_service(free_port().unwrap());
 	assert_eq!(ask_push(&push()).await.unwrap_err(), NOT_RUNNING);
 }
+
+/// A bridge on `port` that welcomes a CLI peer and lets its one push go.
+#[cfg(unix)]
+fn fake_bridge(port: u16) -> tokio::task::JoinHandle<()> {
+	use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+	let address = crate::shared::bridge_wire::bridge_address(port);
+	std::fs::create_dir_all(std::path::Path::new(&address).parent().unwrap()).unwrap();
+	let _ = std::fs::remove_file(&address);
+	let listener = tokio::net::UnixListener::bind(&address).unwrap();
+	tokio::spawn(async move {
+		let (stream, _) = listener.accept().await.unwrap();
+		let (read, mut write) = tokio::io::split(stream);
+		let mut lines = BufReader::new(read).lines();
+		let hello: serde_json::Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+		assert_eq!(hello["token"], TOKEN);
+		write.write_all(b"{\"t\":\"welcome\"}\n").await.unwrap();
+		let push: serde_json::Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+		assert_eq!(push["t"], "push");
+		let answer = json!({ "t": "result", "id": push["id"], "ok": true, "allow": true });
+		write.write_all(format!("{answer}\n").as_bytes()).await.unwrap();
+		let _ = std::fs::remove_file(&address);
+	})
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn in_a_fenced_pane_where_the_services_pid_isnt_visible_the_bridge_decides_whether_jocasta_runs() {
+	use crate::shared::service_file::running_service_where;
+
+	let _j = temp_jocasta();
+	let port = free_port().unwrap();
+	write_service_file(&ServiceFile { port, token: TOKEN.to_owned(), pid: 2_u32.pow(31) - 2 }, None).unwrap();
+	assert_eq!(
+		ask_push_at(running_service_where(|_| true), &push()).await.unwrap_err(),
+		NOT_RUNNING,
+		"nothing listens"
+	);
+	let bridge = fake_bridge(port);
+	let answer = ask_push_at(running_service_where(|_| true), &push()).await.unwrap();
+	assert!(answer.allow, "the service was asked and its answer kept");
+	bridge.await.unwrap();
+}

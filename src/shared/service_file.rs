@@ -64,11 +64,31 @@ pub fn remove_service_file(pid: u32) {
 	}
 }
 
-/// The service named by `<data>/jocasta-service.json` while its process lives: its port and token.
+/// The service named by `<data>/jocasta-service.json` while its process lives: its port and token. In a pid namespace
+/// of its own (a fenced pane: `bwrap --unshare-pid`) the service's pid is never visible, so the file is taken as it is
+/// and the bridge connection decides: a service that is gone refuses it.
 pub fn running_service() -> Option<RunningService> {
-	read_service_file()
-		.filter(|file| pid_alive(file.pid))
-		.map(|file| RunningService { port: file.port, token: file.token })
+	running_service_where(if pids_apart() { |_| true } else { pid_alive })
+}
+
+/// [`running_service`] with `lives` saying whether the file's pid is a live process.
+pub fn running_service_where(lives: fn(u32) -> bool) -> Option<RunningService> {
+	read_service_file().filter(|file| lives(file.pid)).map(|file| RunningService { port: file.port, token: file.token })
+}
+
+/// The inode of Linux's initial pid namespace (`PROC_PID_INIT_INO`), the same on every Linux machine.
+#[cfg(target_os = "linux")]
+const INIT_PID_NAMESPACE: u64 = 0xEFFF_FFFC;
+
+/// Whether this process runs in a pid namespace other than the machine's first, where other pids aren't visible.
+fn pids_apart() -> bool {
+	#[cfg(target_os = "linux")]
+	{
+		use std::os::unix::fs::MetadataExt;
+		fs::metadata("/proc/self/ns/pid").is_ok_and(|meta| meta.ino() != INIT_PID_NAMESPACE)
+	}
+	#[cfg(not(target_os = "linux"))]
+	false
 }
 
 /// The one text wherever Jocasta's service isn't running (0581 UX-13).
@@ -122,7 +142,9 @@ mod tests {
 	fn a_file_naming_a_dead_process_is_not_a_running_service() {
 		let _j = temp_jocasta();
 		write_service_file(&ServiceFile { port: 1, token: "t".to_owned(), pid: 2_u32.pow(31) - 2 }, None).unwrap();
-		assert_eq!(running_service(), None);
+		assert_eq!(running_service_where(pid_alive), None);
+		// In a pid namespace of its own (a fenced pane) the pid can't be seen: the file is taken, the bridge decides.
+		assert_eq!(running_service_where(|_| true), Some(RunningService { port: 1, token: "t".to_owned() }));
 	}
 
 	#[test]

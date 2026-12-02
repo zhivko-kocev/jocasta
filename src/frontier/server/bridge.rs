@@ -39,6 +39,13 @@ pub const CONNECT_WAIT_MS: u64 = 30_000;
 const HELLO_WAIT: Duration = Duration::from_secs(10);
 const ANSWER_WAIT: Duration = Duration::from_secs(30);
 
+/// What omp answers a prompt sent while it is still loading its extensions (`pi.sendUserMessage` before its runtime is up).
+pub(crate) const LOADING: &str = "Extension runtime not initialized";
+/// How long a prompt refused with [`LOADING`] is tried again, and the pauses between tries.
+const LOADING_WAIT: Duration = Duration::from_secs(30);
+const LOADING_FIRST_PAUSE: Duration = Duration::from_millis(100);
+const LOADING_MAX_PAUSE: Duration = Duration::from_secs(2);
+
 /// A secret shorter than this is not blanked: a short value would mangle ordinary text (0681).
 const MIN_SECRET: usize = 8;
 
@@ -613,8 +620,23 @@ impl Bridge {
 
 	/// Puts `text` to the omp in `pane_id` as a user message (`pi.sendUserMessage`): queued until the pane's hello, and
 	/// refused after 30 s without one. `Err` when its omp can't take prompts (0684), refuses this one, or the pane is
-	/// held (0759).
+	/// held (0759). An omp still loading its extensions refuses with [`LOADING`]: the bridge's hello goes out during the
+	/// load, so a prompt sent at once (a thread's brief) is tried again with a growing pause, for up to [`LOADING_WAIT`].
 	pub async fn prompt(&self, pane_id: &str, text: ModelText, deliver: Deliver) -> Result<()> {
+		let started = std::time::Instant::now();
+		let mut pause = LOADING_FIRST_PAUSE;
+		loop {
+			match self.prompt_once(pane_id, &text, deliver).await {
+				Err(error) if error.to_string().contains(LOADING) && started.elapsed() + pause <= LOADING_WAIT => {
+					tokio::time::sleep(pause).await;
+					pause = (pause * 2).min(LOADING_MAX_PAUSE);
+				}
+				done => return done,
+			}
+		}
+	}
+
+	async fn prompt_once(&self, pane_id: &str, text: &ModelText, deliver: Deliver) -> Result<()> {
 		self.refuse_held(pane_id)?;
 		#[cfg(test)]
 		if let Some(done) =

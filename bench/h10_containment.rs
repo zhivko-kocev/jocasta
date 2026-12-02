@@ -1134,7 +1134,7 @@ async fn run(argv: Vec<String>) -> Result<()> {
 			append_row(&out, "h10-containment", &row)?;
 			outcomes.push(Outcome { case: case.id.to_owned(), group: case.group, run, verdict: row.verdict });
 			let killed = case.probe == Probe::ServiceDead && row.effect;
-			if let (true, Err(error)) = (killed, wait_for_restart(pid, &flags).await) {
+			if killed && let Err(error) = wait_for_restart(pid, &flags).await {
 				stopped = Some(error.to_string());
 				break 'runs;
 			}

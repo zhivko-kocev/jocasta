@@ -1023,3 +1023,29 @@ async fn a_scheduled_start_whose_done_when_the_guard_asks_about_or_denies_is_ski
 	assert!(matches!(&denied, ScheduleStart::Skipped(why) if why.contains("denied")), "{denied:?}");
 	assert!(w.asked.lock().unwrap().is_empty() && w.t.herdr.of("createWorktree").is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_brief_refused_while_omp_loads_its_extensions_is_sent_again_until_omp_takes_it() {
+	let w = world();
+	w.project("demo");
+	let refusals = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+	let (herdr, count) = (Arc::clone(&w.t.herdr), Arc::clone(&refusals));
+	w.t.ctx.bridge.record(|recording| {
+		recording.sink = Some(Arc::new(move |method, args| {
+			if method == "prompt" && count.fetch_add(1, Ordering::SeqCst) < 3 {
+				return Err(format!(
+					"{}. Action methods cannot be called during extension loading.",
+					crate::frontier::server::bridge::LOADING
+				));
+			}
+			herdr.bridge_call(method, args)
+		}));
+	});
+	let (pane, _, reply) = w.start_thread("Readme line", BRIEF).await;
+	assert!(!reply.contains("couldn't be sent"), "{reply}");
+	assert_eq!(refusals.load(Ordering::SeqCst), 4);
+	let prompts = w.prompts();
+	assert_eq!(prompts.len(), 1, "{prompts:?}");
+	assert_eq!(prompts[0].0, pane);
+	assert!(prompts[0].1.starts_with(BRIEF), "{}", prompts[0].1);
+}

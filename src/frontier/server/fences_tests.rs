@@ -233,7 +233,8 @@ fn bench_fence_is_read_only_as_off_and_only_outside_the_default_data_folder() {
 async fn a_fenced_thread_the_broker_serves_runs_from_its_own_agent_folder_holds_no_logins_and_reaches_the_gateway() {
 	let t = test_context(|_| {});
 	let fences = Fences { fixed: Some((true, false)), ..Fences::default() };
-	t.ctx.broker.pretend(41_234, &["anthropic"]);
+	let port = crate::frontier::server::broker::fake_gateway(std::time::Duration::ZERO).await;
+	t.ctx.broker.pretend(port, &["anthropic"]);
 	#[cfg(unix)]
 	t.ctx
 		.bridge
@@ -267,7 +268,7 @@ async fn a_fenced_thread_the_broker_serves_runs_from_its_own_agent_folder_holds_
 		task: "t1".to_owned(),
 		title: "Readme line".to_owned(),
 	};
-	assert_eq!(hooks.gateway(), Some(41_234), "a served thread reaches the gateway");
+	assert_eq!(hooks.gateway(), Some(port), "a served thread reaches the gateway");
 	let other = Hooks { task: "t2".to_owned(), ..hooks };
 	assert_eq!(other.gateway(), None, "a thread the broker doesn't serve has no way to it");
 }
