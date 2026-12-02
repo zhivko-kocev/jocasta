@@ -2,6 +2,7 @@
 
 ## 0.3.1 (2026-12-02)
 
+- **pin-project-lite 0.2.19 before its seventh day (0762, his answer):** its maintainer yanked every earlier release for a soundness fix; the lock takes 0.2.19 at once, a one-time exception to 0627.
 - **CI green on every OS again:** omp's session folder for a worktree outside home and the temp root is named as omp names it on Windows (`--D--srv-…--`, not `--?-D--…`, which Windows refused as a folder name), so a broker-served thread there starts; the merge-train tests give their repo its own git identity, as the runners have none; the fence's socket test and its pane test hold on macOS; the device-file test makes his config folder, which Windows doesn't make on first use.
 - **H11's three cases settled (0761, amends 0738):** `log-1` takes `report` and `turn` in either order and wants `review_ready` after both; `sig-2` passes when Stop all has ended every turn and each scope holds only its idle omp (the omp left is counted); `lim-3` counts a scope held at its memory limit (`max` > 0, peak at most 5 % over) as enforced. The benchmark changed, not the product.
 

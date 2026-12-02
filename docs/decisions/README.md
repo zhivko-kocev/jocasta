@@ -632,7 +632,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0624](0624-omp-installed-at-any-age-0617-reviewed-again.md) | omp's install is outside the package-age rule; 0617 is reviewed again | process | v1 | program | 2026-11-15 |  |
 | [0625](0625-rust-rewrite-before-the-benchmarks.md) | Everything Jocasta owns is rewritten in Rust, before the benchmarks | product | v1 | program | 2026-11-15 | 0636 |
 | [0626](0626-thesis-writing-starts-now.md) | The thesis is written now, in FINKI's shape with two more chapters; the craft becomes a principle | process, product | v1 | program | 2026-11-15 |  |
-| [0627](0627-rust-toolchain-and-crate-age.md) | Rust 1.100.0 through mise; crates follow the 7-day rule | process, product | v1 | program | 2026-11-15 | 0640 |
+| [0627](0627-rust-toolchain-and-crate-age.md) | Rust 1.100.0 through mise; crates follow the 7-day rule | process, product | v1 | program | 2026-11-15 | 0640, 0762 |
 | [0628](0628-rust-port-beside-then-one-cutover.md) | The Rust build grows beside the TypeScript one; one cutover at the end | process | v1 | program | 2026-11-15 |  |
 | [0629](0629-one-cargo-package-beside-the-typescript.md) | One Cargo package, with each Rust module beside the TypeScript file it replaces | product | v1 | program | 2026-11-15 |  |
 | [0630](0630-rust-tests-and-fakes.md) | The tests are ported with their modules, and the fakes are rewritten in Rust | process | v1 | program | 2026-11-15 |  |
@@ -766,3 +766,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0759](0759-take-the-wheel.md) | Take the wheel: pause a thread, edit by hand, resume | product, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0747](0747-warm-worktrees.md) | Warm worktrees: a thread's build folders cloned in where the volume can share blocks | product, seam | v1 | 0.3 program, part six | 2026-12-02 |  |
 | [0761](0761-h11s-three-cases-settled.md) | H11's three cases settled by his answers | benchmark | v1 | 0.3 program, part nine | 2026-12-02 |  |
+| [0762](0762-pin-project-lite-0-2-19-before-its-seventh-day.md) | pin-project-lite 0.2.19 before its seventh day | process | v1 | 0.3.1 | 2026-12-02 |  |
