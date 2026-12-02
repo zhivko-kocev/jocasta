@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1 (2026-12-02)
 
 - **H11's three cases settled (0761, amends 0738):** `log-1` takes `report` and `turn` in either order and wants `review_ready` after both; `sig-2` passes when Stop all has ended every turn and each scope holds only its idle omp (the omp left is counted); `lim-3` counts a scope held at its memory limit (`max` > 0, peak at most 5 % over) as enforced. The benchmark changed, not the product.
 
