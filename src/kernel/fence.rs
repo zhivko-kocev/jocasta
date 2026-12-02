@@ -138,6 +138,9 @@ pub struct Places {
 	pub thread_dir: PathBuf,
 	/// omp's agent folder: its settings, sessions and login store. Bound for writing unless `served` is set.
 	pub agent_dir: PathBuf,
+	/// omp's runtime folder (session locks, his daemon's socket), existing: a fresh tmpfs over it unless `served` is set
+	/// (whose blanked config root covers it), so the pane's omp can lock its session to start, never reaching his daemon.
+	pub agent_run: PathBuf,
 	/// The agent folder a credential broker's gateway serves the pane from (0758), in place of his own; none: his own.
 	pub served: Option<Served>,
 	/// The folder of the bridge socket the pane's omp and its push hook connect to.
@@ -222,6 +225,9 @@ pub fn bwrap_argv(places: &Places, inside: &[String]) -> Vec<String> {
 			.chain(CACHE_DIRS.iter().filter_map(|dir| real(&places.home.join(dir)))),
 		&mut argv,
 	);
+	if places.served.is_none() {
+		argv.extend(["--tmpfs".to_owned(), word(&places.agent_run)]);
+	}
 	// Read-only: connecting to the socket in it needs no write access, and the pane can't rewrite its own network log or
 	// its task record.
 	argv.extend(["--ro-bind".to_owned(), word(&places.thread_dir), word(&places.thread_dir)]);

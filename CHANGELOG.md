@@ -4,6 +4,8 @@
 
 - **The kernel folder (0740):** the kernel's 43 modules (`tests/kernel-modules.txt`) moved, with their tests, from `src/frontier/server/` and `src/shared/` into `src/kernel/` (`crate::kernel`), with no change of behaviour; `kernel_imports` now holds every `use` of `crate::frontier` and the pollers by a kernel module to `tests/kernel-imports.txt`, and `kernel_lines` holds the kernel under the ceiling in `tests/kernel-lines.txt` (21,441 lines).
 
+- **A fenced thread the credential broker can't serve starts again (0730, 0758):** its omp (19.4.1) must lock its session under omp's runtime folder (`~/.omp/run`) to start, and the fence left that folder read-only, so the pane died at once and the thread sat at `starting`. The fence now mounts a fresh empty folder over it, as a served thread's blanked config root already gives it; his own runtime folder (his omp's daemon socket) stays out of the fence, and his agent folder is bound as before. The kernel's line ceiling rises by the fix's 9 lines, to 21,450.
+
 ## 0.3.0 (2026-12-02)
 
 0.3.0 makes Jocasta a kernel for agents (0722): a thread is scheduled, kept apart, fenced, limited, billed and logged, its work leaves only through the doors on a passing check, and every seam it offers is written down in `docs/abi.md` under contract tests. Around that kernel the human stays at the bench: `HUMAN.md`, the decisions that are his, reserved work, taking the wheel and the craft pages. Linux is the machine of record (the fence, the scopes and frozen threads are Linux only); this release was last checked with omp 19.4.1.

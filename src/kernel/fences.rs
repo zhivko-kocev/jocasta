@@ -36,7 +36,7 @@ use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::write_atomically;
 use crate::shared::install::self_command;
 use crate::shared::log::{LogLevel, log};
-use crate::shared::paths::{config_dir, data_dir, default_data_dir, omp_agent_dir};
+use crate::shared::paths::{config_dir, data_dir, default_data_dir, omp_agent_dir, omp_config_root};
 use crate::shared::projects::Project;
 use crate::shared::settings::read_max_memory_gb;
 
@@ -444,6 +444,8 @@ fn fenced_argv(
 	std::fs::create_dir_all(&thread_dir)?;
 	let agent_dir = omp_agent_dir(None);
 	std::fs::create_dir_all(&agent_dir)?;
+	let agent_run = omp_config_root().join("run");
+	std::fs::create_dir_all(&agent_run)?;
 	let bridge_dir = ctx.bridge.address().and_then(|address| Path::new(&address).parent().map(Path::to_path_buf));
 	let socket = socket_path(&thread_dir, bridge_dir.as_deref());
 	let subject = Subject::Thread { project: &spot.project.id, task: Some(task), path: spot.worktree };
@@ -461,6 +463,7 @@ fn fenced_argv(
 		git_dir: spot.project.main_path.join(".git"),
 		thread_dir,
 		agent_dir,
+		agent_run,
 		served,
 		bridge_dir,
 		runtime_dir: crate::shared::env::var_nonempty("XDG_RUNTIME_DIR").map(Into::into),

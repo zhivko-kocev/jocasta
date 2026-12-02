@@ -16,6 +16,7 @@ fn argv_of(inside: &[&str]) -> (crate::shared::testing::TempDir, Places, Vec<Str
 		git_dir: root.path().join("main/.git"),
 		thread_dir: root.path().join("thread"),
 		agent_dir: home.join(".omp/agent"),
+		agent_run: home.join(".omp/run"),
 		served: None,
 		bridge_dir: Some(home.join("bridge")),
 		runtime_dir: Some(root.path().join("run")),
@@ -123,6 +124,7 @@ fn the_runtime_folder_is_blanked_before_the_bridge_folder_inside_it_is_bound() {
 		git_dir: root.path().join(".git"),
 		thread_dir: root.path().join("thread"),
 		agent_dir: root.path().join("agent"),
+		agent_run: root.path().join("agent-run"),
 		served: None,
 		bridge_dir: Some(bridge.clone()),
 		runtime_dir: Some(runtime.clone()),
@@ -132,6 +134,21 @@ fn the_runtime_folder_is_blanked_before_the_bridge_folder_inside_it_is_bound() {
 		argv.windows(2).position(|pair| pair[0] == flag && pair[1] == path.display().to_string()).unwrap()
 	};
 	assert!(at("--tmpfs", &runtime) < at("--bind", &bridge));
+}
+
+#[test]
+fn a_pane_with_his_logins_gets_a_fresh_writable_run_folder_for_its_session_lock_and_never_his_daemons_socket() {
+	let (_root, places, argv) = argv_of(&[]);
+	let run = places.agent_run.display().to_string();
+	assert!(after(&argv, "--tmpfs", 1).contains(&[run.clone()].as_slice()), "omp locks its session there: {argv:?}");
+	assert!(!after(&argv, "--bind", 2).iter().any(|pair| pair[0] == run), "his own run folder (his daemon) stays out");
+	let at = |flag: &str, path: &str| argv.windows(2).position(|pair| pair[0] == flag && pair[1] == path).unwrap();
+	assert!(at("--ro-bind", "/") < at("--tmpfs", &run), "mounted over the read-only root");
+	let agent = places.agent_dir.display().to_string();
+	assert!(
+		after(&argv, "--bind", 2).contains(&[agent.clone(), agent].as_slice()),
+		"his agent folder as before (0730)"
+	);
 }
 
 #[test]
@@ -306,6 +323,7 @@ fn a_served_pane_gets_its_own_agent_folder_and_none_of_his_logins_or_provider_ke
 		git_dir: root.path().join("main/.git"),
 		thread_dir: root.path().join("thread"),
 		agent_dir: agent.clone(),
+		agent_run: home.join(".omp/run"),
 		served: Some(Served {
 			dir: own.clone(),
 			settings: ["config.yml", "skills", "lsp.json"].map(str::to_owned).to_vec(),
@@ -327,6 +345,10 @@ fn a_served_pane_gets_its_own_agent_folder_and_none_of_his_logins_or_provider_ke
 	assert!(!argv.iter().any(|w| w.contains("-other-project")), "no other project's sessions");
 	let tmpfs: Vec<&str> = after(&argv, "--tmpfs", 1).iter().map(|one| one[0].as_str()).collect();
 	assert!(tmpfs.contains(&word(&home.join(".omp")).as_str()), "omp's config root is blanked");
+	assert!(
+		!tmpfs.contains(&word(&home.join(".omp/run")).as_str()),
+		"the blanked root already holds a fresh run folder"
+	);
 	let ro = after(&argv, "--ro-bind", 2);
 	assert!(ro.contains(&[word(&agent.join("config.yml")), word(&own.join("config.yml"))].as_slice()));
 	assert!(ro.contains(&[word(&agent.join("skills")), word(&own.join("skills"))].as_slice()));
