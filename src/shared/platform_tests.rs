@@ -78,6 +78,8 @@ fn the_file_is_read_again_when_it_changes_and_none_when_it_goes() {
 	assert_eq!(current(), None);
 	assert_eq!(diagnose_line(), "platform: none (devices are not possible here)");
 	let file = platform_file();
+	// The platform writes the file into his config folder; only POSIX makes that folder on first use.
+	fs::create_dir_all(file.parent().unwrap()).unwrap();
 	fs::write(&file, r#"{"version": 1, "platform": "acme", "platformVersion": "1.2"}"#).unwrap();
 	assert_eq!(diagnose_line(), "platform: acme 1.2 (no devices)");
 	fs::write(&file, r#"{"version": 1, "platform": "acme", "platformVersion": "1.3", "devices": {"swap": {}}}"#)

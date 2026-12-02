@@ -127,7 +127,8 @@ mod over_a_socket {
 	async fn a_fenced_pane_is_refused_a_host_off_the_list_and_tunnelled_to_one_he_allowed() {
 		let _jocasta = temp_jocasta();
 		let dir = temp_dir("fence");
-		let socket = dir.path().join("egress.sock");
+		// As the service places it: beside the bridge when the test folder is too deep for a Unix socket (macOS).
+		let socket = crate::kernel::fence::socket_path(dir.path(), Some(&crate::kernel::bridge_wire::bridge_dir()));
 		let hooks = Arc::new(Recorded::default());
 		let egress = Egress::default();
 		let path = dir.path().join("worktree");

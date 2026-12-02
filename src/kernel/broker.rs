@@ -24,6 +24,7 @@ use crate::shared::env;
 use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::write_atomically;
 use crate::shared::log::{LogLevel, log};
+use crate::shared::pathkey::real_path;
 use crate::shared::paths::{data_dir, omp_agent_dir, omp_config_root};
 
 #[cfg(test)]
@@ -352,9 +353,11 @@ pub fn provider_vars(names: impl IntoIterator<Item = String>) -> Vec<String> {
 }
 
 /// The name of omp's session folder for `cwd` (omp's `getDefaultSessionDirName`): under the temp root `-tmp-<rest>`,
-/// under home `-<rest>`, else `--<whole path>--`, the separators and `:` as `-`; every path made real first.
+/// under home `-<rest>`, else `--<whole path>--` without its first separator, the separators and `:` as `-`; every
+/// path made real first as omp's `realpath` spells it (on Windows a drive path without `\\?\`, a rooted one on the
+/// current drive), its longest existing part since a worktree is named before it is made.
 pub fn session_dir_name(cwd: &Path, home: &Path, tmp: &Path) -> String {
-	let (cwd, home, tmp) = (canonical(cwd), canonical(home), canonical(tmp));
+	let (cwd, home, tmp) = (real_path(cwd), real_path(home), real_path(tmp));
 	let encode = |path: &Path| path.to_string_lossy().replace(['/', '\\', ':'], "-");
 	if let Ok(rest) = cwd.strip_prefix(&tmp) {
 		let rest = encode(rest);
@@ -364,18 +367,8 @@ pub fn session_dir_name(cwd: &Path, home: &Path, tmp: &Path) -> String {
 		return format!("-{}", encode(rest));
 	}
 	let whole = cwd.to_string_lossy();
-	format!("--{}--", whole.trim_start_matches(['/', '\\']).replace(['/', '\\', ':'], "-"))
-}
-
-/// `path` with its longest existing part made real (a worktree is named before it is made).
-fn canonical(path: &Path) -> PathBuf {
-	if let Ok(real) = std::fs::canonicalize(path) {
-		return real;
-	}
-	match (path.parent(), path.file_name()) {
-		(Some(parent), Some(name)) => canonical(parent).join(name),
-		_ => path.to_path_buf(),
-	}
+	let whole = whole.strip_prefix(['/', '\\']).unwrap_or(&whole);
+	format!("--{}--", whole.replace(['/', '\\', ':'], "-"))
 }
 
 /// Copies his model catalog cache to `to` once, as one consistent file (`VACUUM INTO` reads through its write-ahead

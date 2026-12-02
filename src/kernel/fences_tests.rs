@@ -53,14 +53,16 @@ async fn a_thread_pane_runs_in_its_scope_fenced_on_linux_and_its_fence_json_says
 	let launched = read_launched(&task_dir("p1", "t1")).expect("fence.json");
 	assert_eq!(launched.unit.as_deref(), Some("jocasta-t1"));
 	let inner = &argv[argv.iter().position(|word| word == "--").unwrap() + 1..];
-	if cfg!(target_os = "linux") {
+	// The fence's proxy listens on a Unix socket (`Egress::fence`): where the system can fence (fixed here, probed as
+	// Linux only in the service) the pane is fenced on any Unix.
+	if cfg!(unix) {
 		assert_eq!(inner[0], "bwrap", "{argv:?}");
 		assert!(inner.iter().any(|word| word == "--unshare-net"), "{argv:?}");
 		assert!(inner.iter().any(|word| *word == worktree.display().to_string()), "the worktree is bound: {argv:?}");
 		assert_eq!(launched.fence, "fenced");
 		assert_eq!(launched.class, Some(ThreadClass::of(false, true)), "a plain fenced thread is `list`");
 	} else {
-		// The fence's proxy is Linux only: elsewhere the pane runs open, in its scope.
+		// Windows has no proxy socket: the pane runs open, in its scope.
 		assert_eq!(inner, command);
 		assert_eq!(launched.fence, "open");
 	}

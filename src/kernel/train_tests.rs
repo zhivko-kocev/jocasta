@@ -91,6 +91,9 @@ fn world(names: &[&str], options: impl FnOnce(&mut ServiceOptions)) -> World {
 	let main = root.path().join("demo");
 	fs::create_dir_all(&main).unwrap();
 	sh(&main, &["init", "-q", "-b", "main"]);
+	// The service's merge and squash commits run without `-c`: the repo has its own identity, as a runner has none.
+	sh(&main, &["config", "user.name", "Test"]);
+	sh(&main, &["config", "user.email", "test@example.com"]);
 	fs::write(main.join("README.md"), "demo\n").unwrap();
 	sh(&main, &["add", "."]);
 	sh(&main, &["commit", "-q", "-m", "init"]);

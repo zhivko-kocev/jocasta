@@ -60,7 +60,9 @@ fn the_session_folder_is_named_as_omp_names_it_under_home_the_temp_root_and_else
 	let tmp = Path::new("/nonexistent-tmp");
 	assert_eq!(session_dir_name(&home.join("Projects/app.wt/readme"), home, tmp), "-Projects-app.wt-readme");
 	assert_eq!(session_dir_name(&tmp.join("bench/wt"), home, tmp), "-tmp-bench-wt");
-	assert_eq!(session_dir_name(Path::new("/srv/work/app"), home, tmp), "--srv-work-app--");
+	// A rooted path elsewhere is on the current drive on Windows, as Node's `path.resolve` puts it: `--D--srv-work-app--`.
+	let root = std::path::absolute("/").unwrap().to_string_lossy().trim_start_matches('/').replace(['\\', ':'], "-");
+	assert_eq!(session_dir_name(Path::new("/srv/work/app"), home, tmp), format!("--{root}srv-work-app--"));
 }
 
 #[test]
