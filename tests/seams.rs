@@ -89,10 +89,27 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	("flag:--source", "live", ""),
 	("flag:--retire-when", "live", ""),
 	("flag:--whenever", "live", ""),
+	("flag:--from", "live", ""),
+	("flag:--set", "live", ""),
 	(
 		"setting:threads.quotaHoldAt",
 		"presence",
 		"read by the running service when a start is admitted; its effect needs real accounts' quota; the binary carries the name",
+	),
+	(
+		"setting:budget.dayUsd",
+		"presence",
+		"read by the running service when a start is admitted; its effect needs a day's real spend; the binary carries the name",
+	),
+	(
+		"setting:budget.projectUsd",
+		"presence",
+		"read by the running service when a start is admitted; its effect needs a project's real spend; the binary carries the name",
+	),
+	(
+		"setting:threads.maxWallMinutes",
+		"presence",
+		"read by the running service at a thread's turn end and on its refresh tick; its effect needs a thread that runs that long; the binary carries the name",
 	),
 	("flag:--window", "presence", "hidden flag of `board`: running it opens the board window"),
 	(
@@ -530,6 +547,11 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 		"written by the running service or by setup; the binary carries the name",
 	),
 	(
+		"file:<data>/projects/<pid>/units/<name>.yml",
+		"presence",
+		"written by him and read by the running service when a start names it; the binary carries the name",
+	),
+	(
 		"file:<thread dir>/review.json",
 		"presence",
 		"written by the running service or by setup; the binary carries the name",
@@ -848,7 +870,8 @@ fn every_live_flag_row_does_what_appendix_i_says() {
 				assert_eq!(out.code, Some(2), "{id}");
 				assert!(out.stderr.contains(flag), "{id}: {}", out.stderr);
 			}
-			flag @ ("--heavy" | "--title" | "--done-when" | "--whenever" | "--path" | "--mine") => {
+			flag
+			@ ("--heavy" | "--title" | "--done-when" | "--whenever" | "--path" | "--mine" | "--from" | "--set") => {
 				let out = sandbox.jocasta(&["thread", "new"]);
 				assert!(out.stderr.contains(flag), "{id}: {}", out.stderr);
 			}

@@ -125,8 +125,8 @@ enum Word {
 	/// Threads through the running service; changes ask you first
 	///
 	/// new <project> "<brief>" [--title <t>] [--done-when "<cmd>"]... [--heavy] [--whenever] [--path <glob>]...
-	/// [--mine <name>]... | list [<project>] | status <thread> | send <thread> "<text>" | stop <thread> |
-	/// finish <thread> merge|pr
+	/// [--mine <name>]... | new <project> --from <unit> [--set <name>=<value>]... | units <project> | list [<project>] |
+	/// status <thread> | send <thread> "<text>" | stop <thread> | finish <thread> merge|pr
 	#[command(disable_help_flag = true)]
 	Thread {
 		#[arg(trailing_var_arg = true, allow_hyphen_values = true, value_name = "ARGS")]

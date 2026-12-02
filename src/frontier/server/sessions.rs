@@ -1110,6 +1110,11 @@ impl SessionIndex {
 		}
 	}
 
+	/// The folder session `file` ran in, from its header; `None` when it has none.
+	pub fn cwd_of(&mut self, file: &Path) -> Option<String> {
+		self.header(file).map(|header| header.cwd)
+	}
+
 	/// Whether `file` was read already, so a `read` of it parses only what was appended.
 	pub fn follows(&self, file: &Path) -> bool {
 		self.followed.contains_key(file)

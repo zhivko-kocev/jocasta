@@ -5,8 +5,8 @@
 //! it, and the stepped read of the files a list found is [`spend_settled`], which the owner runs off the call (a task
 //! that holds the index while it steps); [`spend_today`] itself never parses a new file.
 
-use std::collections::HashSet;
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use crate::frontier::server::sessions::SessionIndex;
 use crate::shared::day::{day_start, local_day};
@@ -77,6 +77,64 @@ pub async fn spend_settled(tracker: &mut SpendTracker, sessions: &mut SessionInd
 	sessions.warm(&fresh, || false).await;
 	tracker.files.extend(fresh);
 	tracker.warming = None;
+}
+
+/// Who ran a session, by the folder it ran in (0750): the boss, a thread (in a project's worktree), a project pane (in
+/// its main checkout) or none of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Spender {
+	Boss,
+	Thread(String),
+	Project(String),
+	Other,
+}
+
+impl Spender {
+	/// The project it spent for, when it is a project's.
+	pub fn project(&self) -> Option<&str> {
+		match self {
+			Self::Thread(project) | Self::Project(project) => Some(project),
+			Self::Boss | Self::Other => None,
+		}
+	}
+}
+
+/// Who ran a session in `cwd`: the boss in `boss_home`; a thread under a project's worktree folder
+/// (`<main checkout's parent>/<folder>.wt/`, as `worktrees::thread_place` makes it); a project pane in or below its main
+/// checkout. `projects` are `(name, main checkout)`.
+pub fn spender_of(cwd: &str, boss_home: &Path, projects: &[(String, PathBuf)]) -> Spender {
+	let cwd = Path::new(cwd);
+	if cwd == boss_home {
+		return Spender::Boss;
+	}
+	for (name, main) in projects {
+		let folder = main.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+		let worktrees = main.parent().unwrap_or(Path::new("")).join(format!("{folder}.wt"));
+		if cwd.starts_with(&worktrees) {
+			return Spender::Thread(name.clone());
+		}
+		if cwd.starts_with(main) {
+			return Spender::Project(name.clone());
+		}
+	}
+	Spender::Other
+}
+
+/// Today's spend of the session files [`spend_today`] knows, summed per project (0750: a project's day budget) by
+/// `spender` over each file's folder; a file of no project is left out.
+pub fn spend_today_by_project(
+	tracker: &SpendTracker,
+	sessions: &mut SessionIndex,
+	spender: impl Fn(&str) -> Spender,
+) -> HashMap<String, f64> {
+	let mut spent: HashMap<String, f64> = HashMap::new();
+	for file in &tracker.files {
+		let Some(cwd) = sessions.cwd_of(file) else { continue };
+		let Some(project) = spender(&cwd).project().map(str::to_owned) else { continue };
+		let cost = sessions.read(file, false).cost_by_day.get(&tracker.day).copied().unwrap_or(0.0);
+		*spent.entry(project).or_insert(0.0) += cost;
+	}
+	spent
 }
 
 #[cfg(test)]

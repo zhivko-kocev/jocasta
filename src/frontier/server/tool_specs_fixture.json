@@ -669,9 +669,18 @@
 										"type": "string"
 									},
 									"description": "Names of parts he writes himself (one word each): the thread builds around each, leaves a stub between JOCASTA-MINE-BEGIN <name> and JOCASTA-MINE-END <name> with failing tests, and never fills it in"
+								},
+								"from": {
+									"type": "string",
+									"description": "A unit of the project to start from (jocasta thread units <project> lists them): its title, brief and the rest, each argument you give beside it over the unit's. Title and brief are needed only without it"
+								},
+								"set": {
+									"type": "object",
+									"additionalProperties": { "type": "string" },
+									"description": "With from: the value of each {{place}} in the unit, by its name; every place needs one"
 								}
 							},
-							"required": ["project", "title", "brief"],
+							"required": ["project"],
 							"additionalProperties": false
 						}
 					},

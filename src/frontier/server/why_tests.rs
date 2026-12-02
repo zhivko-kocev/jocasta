@@ -4,7 +4,7 @@
 use serde_json::json;
 
 use crate::frontier::server::helpers::{ThreadOptions, call, demo_project, start_thread, with_server};
-use crate::frontier::server::pending::{After, Pending, PendingArgs};
+use crate::frontier::server::pending::{After, Hold, Pending, PendingArgs};
 use crate::frontier::server::server::ServerOptions;
 use crate::frontier::server::why::{Wait, pending_phase, pending_wait, why_text};
 use crate::shared::testing::temp_jocasta;
@@ -73,6 +73,22 @@ fn the_text_is_the_phase_the_reason_and_the_move_with_a_spaced_title_quoted() {
 	] {
 		assert_eq!(why_text("acme/T", "idle", &wait, "T").lines().nth(1), Some(reason), "{wait:?}");
 	}
+}
+
+#[test]
+fn a_spent_budget_and_an_over_time_stop_say_what_moves_them_0750() {
+	let day = Wait::Held(Hold::DayBudget { spent: 41.2, budget: 40.0 });
+	assert_eq!(
+		why_text("acme/T", "queued", &day, "T"),
+		"acme/T: queued\nwaits: today's budget is spent ($41.20 of $40)\nTo move it: answer today's budget question with its raise, raise budget.dayUsd, or wait for tomorrow"
+	);
+	let project = Wait::Held(Hold::ProjectBudget { project: "acme".into(), spent: 5.0, budget: 5.0 });
+	assert!(
+		why_text("acme/T", "queued", &project, "T")
+			.contains("\nwaits: acme's budget for today is spent ($5.00 of $5)\nTo move it: answer the project's")
+	);
+	let late = why_text("acme/T", "stuck", &Wait::Stopped("over time: 125 min of 120 min".into()), "T");
+	assert!(late.contains("\nover time: 125 min of 120 min\nTo move it: give it more time"), "{late}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

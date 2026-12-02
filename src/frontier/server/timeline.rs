@@ -90,6 +90,7 @@ pub fn events(text: &str, project: &str, task: &str) -> Vec<Event> {
 			"ci" => format!("CI {}: {}", said("branch"), said("conclusion")),
 			"stuck" => format!("stuck: {} failed", gate_name(said("gate"))),
 			"over_budget" => "over budget".to_owned(),
+			"over_time" => "over time".to_owned(),
 			"rewound" => format!("rewound to turn {}", number("to")),
 			"finished" => format!("finished ({})", said("mode")),
 			"published" => "PR opened".to_owned(),

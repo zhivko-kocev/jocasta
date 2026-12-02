@@ -29,6 +29,8 @@ const STATUS_WAIT: Duration = Duration::from_secs(2);
 
 pub const THREAD_USAGE: &str = concat!(
 	"usage: jocasta thread new <project> \"<brief>\" [--title <t>] [--done-when \"<cmd>\"]... [--heavy] [--whenever] [--path <glob>]... [--mine <name>]...\n",
+	"       jocasta thread new <project> --from <unit> [--set <name>=<value>]... [\"<brief>\"] [the flags above]\n",
+	"       jocasta thread units <project>\n",
 	"       jocasta thread list [<project>]\n",
 	"       jocasta thread status <thread>\n",
 	"       jocasta thread send <thread> \"<text>\"\n",
@@ -78,14 +80,16 @@ fn request(command: &str, args: Value, asks: bool) -> CliRequest {
 	CliRequest { command: command.to_owned(), args, asks }
 }
 
-/// `thread new <project> <brief> [--title t] [--done-when c]… [--heavy] [--whenever] [--path g]… [--mine n]…` as a
-/// request; bad usage is `usage_error`.
+/// `thread new <project> <brief> [--title t] [--done-when c]… [--heavy] [--whenever] [--path g]… [--mine n]…`, or
+/// `thread new <project> --from <unit> [--set name=value]… [<brief>] …` (0755), as a request; bad usage is `usage_error`.
 fn new_thread_request(rest: &[String]) -> Result<CliRequest> {
 	let usage = || usage_error(CliWord::Thread);
 	let mut positional: Vec<&str> = Vec::new();
 	let mut done_when: Vec<&str> = Vec::new();
 	let (mut paths, mut mine): (Vec<&str>, Vec<&str>) = (Vec::new(), Vec::new());
 	let mut title: Option<&str> = None;
+	let mut from: Option<&str> = None;
+	let mut set = Map::new();
 	let mut heavy = false;
 	let mut whenever = false;
 	let mut words = rest.iter().map(String::as_str);
@@ -98,6 +102,18 @@ fn new_thread_request(rest: &[String]) -> Result<CliRequest> {
 				return Err(usage());
 			}
 			*flag = true;
+		} else if arg == "--from" || arg == "--set" {
+			let value = words.next().filter(|value| !blank(value)).ok_or_else(usage)?;
+			if arg == "--from" {
+				if from.replace(value).is_some() {
+					return Err(usage());
+				}
+			} else {
+				let (name, place) = value.split_once('=').filter(|(name, _)| !blank(name)).ok_or_else(usage)?;
+				if set.insert(name.to_owned(), json!(place)).is_some() {
+					return Err(usage());
+				}
+			}
 		} else if ["--title", "--done-when", "--path", "--mine"].contains(&arg) {
 			let value = words.next().filter(|value| !blank(value)).ok_or_else(usage)?;
 			match arg {
@@ -114,13 +130,23 @@ fn new_thread_request(rest: &[String]) -> Result<CliRequest> {
 			positional.push(arg);
 		}
 	}
-	let &[project, brief] = positional.as_slice() else { return Err(usage()) };
-	if blank(project) || blank(brief) {
+	let (project, brief) = match (positional.as_slice(), from) {
+		(&[project, brief], _) => (project, Some(brief)),
+		(&[project], Some(_)) => (project, None),
+		_ => return Err(usage()),
+	};
+	if blank(project) || brief.is_some_and(blank) || (from.is_none() && !set.is_empty()) {
 		return Err(usage());
 	}
 	let mut args = Map::new();
 	args.insert("project".to_owned(), json!(project));
-	args.insert("brief".to_owned(), json!(brief));
+	if let Some(brief) = brief {
+		args.insert("brief".to_owned(), json!(brief));
+	}
+	if let Some(from) = from {
+		args.insert("from".to_owned(), json!(from));
+		args.insert("set".to_owned(), Value::Object(set));
+	}
 	if let Some(title) = title.filter(|title| !title.is_empty()) {
 		args.insert("title".to_owned(), json!(title));
 	}
@@ -165,6 +191,9 @@ pub fn cli_request(word: CliWord, args: &[String]) -> Result<CliRequest> {
 	match (verb, rest) {
 		(Some("new"), _) => new_thread_request(rest),
 		(Some("list"), []) => Ok(request("thread list", json!({}), false)),
+		(Some("units"), [project]) if !blank(project) => {
+			Ok(request("thread units", json!({ "project": project }), false))
+		}
 		(Some("list"), [project]) => {
 			let args = if project.is_empty() { json!({}) } else { json!({ "project": project }) };
 			Ok(request("thread list", args, false))

@@ -5,6 +5,7 @@ use std::fs;
 use super::*;
 use crate::frontier::brief::model::Section;
 use crate::frontier::server::check_costs::CheckCost;
+use crate::frontier::server::spend::Spender;
 use crate::shared::testing::temp_jocasta;
 
 const HOUR: i64 = 3_600_000;
@@ -27,6 +28,7 @@ fn input() -> WeeklyInput {
 		leftovers: Vec::new(),
 		hosts: HostsWeek { contacted: 5, new: 2 },
 		friction: None,
+		spend_by_role: RoleSpend::default(),
 	}
 }
 
@@ -98,6 +100,28 @@ fn trouble_rows_are_the_weeks_stuck_and_over_budget_lines_named_after_their_thre
 	// A thread with no record is named by its ids.
 	let unknown = trouble_rows(&lines[..1], at - HOUR, at + HOUR, &HashMap::new());
 	assert_eq!(unknown[0].text, "p1/t-1: stuck: quick failed 3×");
+}
+
+#[test]
+fn a_days_and_a_projects_budget_and_a_thread_over_time_are_trouble_rows_too_0750() {
+	let at = 1_000 * HOUR;
+	let lines = [
+		serde_json::json!({ "at": at, "kind": "over_budget", "project": "", "scope": "day", "spent": 41.2, "budget": 40 }),
+		serde_json::json!({ "at": at, "kind": "over_budget", "project": "p1", "scope": "project", "spent": 5, "budget": 5 }),
+		serde_json::json!({ "at": at, "kind": "over_time", "project": "p1", "thread": "t-1", "spent_min": 125, "cap_min": 120 }),
+	]
+	.map(|line| line.to_string());
+	let names = HashMap::from([("p1/t-1".to_owned(), ("acme-api".to_owned(), "Retry".to_owned()))]);
+	let found = trouble_rows(&lines, at - HOUR, at + HOUR, &names);
+	let texts: Vec<&str> = found.iter().map(|row| row.text.as_str()).collect();
+	assert_eq!(
+		texts,
+		[
+			"today: over budget: $41.20 of $40",
+			"acme-api: over budget: $5.00 of $5",
+			"acme-api/Retry: over time: 125 min of 120 min"
+		]
+	);
 }
 
 #[test]
@@ -224,4 +248,22 @@ fn the_latest_dated_friction_file_gives_the_three_shares_and_a_file_without_them
 	// The newest folder with a readable file wins; one that isn't a friction file is passed over.
 	let found = latest_friction(&dir).unwrap();
 	assert_eq!((found.search_or_read, found.env_setup, found.failed), ((41.5, 100), (9.0, 100), (2.5, 400)));
+}
+
+#[test]
+fn spend_by_role_is_a_row_of_production_and_cost_reported_not_capped_0750() {
+	let mut spend = RoleSpend::default();
+	spend.add(&Spender::Boss, 1.2);
+	spend.add(&Spender::Thread("acme-api".to_owned()), 20.0);
+	spend.add(&Spender::Thread("acme-api".to_owned()), 10.0);
+	spend.add(&Spender::Project("acme-api".to_owned()), 2.0);
+	spend.add(&Spender::Other, 0.5);
+	let brief = build(&WeeklyInput { spend_by_role: spend, ..input() });
+	assert_eq!(
+		rows(&brief, 0).last().cloned(),
+		Some((
+			"Spend by role".to_owned(),
+			"boss $1.20 · threads $30.00 · project panes $2.00 · other $0.50".to_owned()
+		))
+	);
 }

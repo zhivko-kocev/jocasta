@@ -166,6 +166,20 @@ fn rule_of(key: &str) -> Option<KeyRule> {
 		"threads.quotaHoldAt" => {
 			rule("threads.quotaHoldAt must be a fraction from 0 to 1 (0 = no hold)", QUOTA_DEFAULT, false)
 		}
+		"threads.maxWallMinutes" => rule(
+			"threads.maxWallMinutes must be a number of minutes, 1 or more (leave it out for no limit)",
+			"no wall-time limit on a thread",
+			false,
+		),
+		"budget" => rule("budget must be a mapping", "no day or project budget", true),
+		"budget.dayUsd" => rule(
+			"budget.dayUsd must be a number of dollars above 0 (leave it out for no day budget)",
+			"no day budget",
+			false,
+		),
+		"budget.projectUsd" => {
+			rule("budget.projectUsd must map project names to dollars above 0", "no project budget", false)
+		}
 		"weekly" => rule("weekly must be a mapping", WEEKLY_OFF, true),
 		"weekly.projects" => rule("weekly.projects must be a list of project names", WEEKLY_OFF, false),
 		"review" => rule("review must be a mapping", REVIEW_DEFAULT, true),
@@ -310,6 +324,7 @@ fn validate(settings: &Map<String, Value>) -> Vec<Fault> {
 			"ntfy" => check_ntfy(value, &mut faults),
 			"checks" => check_checks(value, &mut faults),
 			"threads" => check_threads(value, &mut faults),
+			"budget" => check_budget(value, &mut faults),
 			"weekly" => check_weekly(value, &mut faults),
 			"review" => check_review(value, &mut faults),
 			_ => faults.push(fault(&[], name, true)),
@@ -422,7 +437,28 @@ fn check_threads(value: &Value, faults: &mut Vec<Fault>) {
 			"idle" => {}
 			"frozenMaxMinutes" if !is_minutes(value) => faults.push(fault(&["threads"], name, false)),
 			"frozenMaxMinutes" => {}
+			"maxWallMinutes" if !is_minutes(value) => faults.push(fault(&["threads"], name, false)),
+			"maxWallMinutes" => {}
 			_ => faults.push(fault(&["threads"], name, true)),
+		}
+	}
+}
+
+/// `budget` (0750): `dayUsd`, dollars above 0, and `projectUsd`, project names to dollars above 0.
+fn check_budget(value: &Value, faults: &mut Vec<Fault>) {
+	let Some(map) = value.as_object() else { return faults.push(fault(&[], "budget", false)) };
+	let dollars = |value: &Value| value.as_f64().is_some_and(|dollars| dollars > 0.0);
+	for (name, value) in map {
+		match name.as_str() {
+			"dayUsd" if !dollars(value) => faults.push(fault(&["budget"], name, false)),
+			"dayUsd" => {}
+			"projectUsd" => {
+				let good = value.as_object().is_some_and(|projects| projects.values().all(dollars));
+				if !good {
+					faults.push(fault(&["budget"], name, false));
+				}
+			}
+			_ => faults.push(fault(&["budget"], name, true)),
 		}
 	}
 }
@@ -751,6 +787,34 @@ pub fn read_frozen_max_minutes() -> f64 {
 		.and_then(Value::as_f64)
 		.filter(|minutes| *minutes >= 1.0)
 		.unwrap_or(DEFAULT)
+}
+
+/// `threads.maxWallMinutes` (0750): the minutes a thread may run from its start before it is stopped and he is asked;
+/// none when unset or bad.
+pub fn read_max_wall_minutes() -> Option<f64> {
+	let settings = read_settings().ok()?;
+	check_settings(&settings, "threads.maxWallMinutes").ok()?;
+	settings.get("threads")?.get("maxWallMinutes")?.as_f64().filter(|minutes| *minutes >= 1.0)
+}
+
+/// `budget.dayUsd` (0750): the dollars a local day may spend before new starts wait; none when unset or bad.
+pub fn read_day_budget_usd() -> Option<f64> {
+	let settings = read_settings().ok()?;
+	check_settings(&settings, "budget.dayUsd").ok()?;
+	settings.get("budget")?.get("dayUsd")?.as_f64().filter(|dollars| *dollars > 0.0)
+}
+
+/// `budget.projectUsd` (0750): each project's dollars a local day, by project name; none when unset or bad.
+pub fn read_project_budgets_usd() -> Vec<(String, f64)> {
+	let Ok(settings) = read_settings() else { return Vec::new() };
+	if check_settings(&settings, "budget.projectUsd").is_err() {
+		return Vec::new();
+	}
+	let Some(projects) = settings.get("budget").and_then(|budget| budget.get("projectUsd")).and_then(Value::as_object)
+	else {
+		return Vec::new();
+	};
+	projects.iter().filter_map(|(name, dollars)| Some((name.clone(), dollars.as_f64()?))).collect()
 }
 
 /// `weekly.projects` (0695): the project names the weekly big-picture review runs for; none when unset or bad.
@@ -1287,5 +1351,25 @@ mod tests {
 		assert_eq!(settings_problems().len(), 2);
 		assert_eq!(read_thread_idle(), ThreadIdle::Sleep);
 		assert_eq!(read_frozen_max_minutes(), 240.0);
+	}
+
+	#[test]
+	fn budgets_and_wall_minutes_are_off_unless_set_and_a_bad_value_turns_its_own_off_0750() {
+		let env = temp_jocasta();
+		assert_eq!((read_day_budget_usd(), read_project_budgets_usd(), read_max_wall_minutes()), (None, vec![], None));
+		write_settings(
+			&env,
+			"budget:\n  dayUsd: 40\n  projectUsd:\n    acme: 15.5\n    client-a: 5\nthreads:\n  maxWallMinutes: 90\n",
+		);
+		assert_eq!(settings_problems(), Vec::<String>::new());
+		assert_eq!(read_day_budget_usd(), Some(40.0));
+		assert_eq!(read_project_budgets_usd(), [("acme".to_owned(), 15.5), ("client-a".to_owned(), 5.0)]);
+		assert_eq!(read_max_wall_minutes(), Some(90.0));
+		write_settings(&env, "budget:\n  dayUsd: 0\n  projectUsd:\n    acme: lots\nthreads:\n  maxWallMinutes: 0\n");
+		assert_eq!(settings_problems().len(), 3);
+		assert_eq!((read_day_budget_usd(), read_project_budgets_usd(), read_max_wall_minutes()), (None, vec![], None));
+		write_settings(&env, "budget:\n  dayUsd: 10\n  weekUsd: 50\n");
+		assert_eq!(settings_problems(), ["jocasta.yaml:3: unknown key weekUsd in budget; ignored"]);
+		assert_eq!(read_day_budget_usd(), Some(10.0));
 	}
 }

@@ -16,6 +16,7 @@ use crate::frontier::protocol::ThreadState;
 use crate::frontier::server::board::log_phase_changes;
 use crate::frontier::server::boss::{DefaultClosed, close_herdr_default};
 use crate::frontier::server::context::{Finishing, Link, ServiceContext, Shared};
+use crate::frontier::server::cost_cap;
 use crate::frontier::server::day_briefs;
 use crate::frontier::server::pane_launch::{OmpBackoff, Respawn};
 use crate::frontier::server::surface::{AgentState, PaneInfo, SurfaceSnapshot};
@@ -292,6 +293,8 @@ impl Inner {
 			self.step("hand commits", c.lifecycle.hand_commits(by_id)).await;
 			self.step("spend", async {
 				c.status.spend_passed().await;
+				// A working thread at its wall time stops as at its turn's end (0750).
+				cost_cap::wall_tick(c);
 				Ok::<_, Error>(())
 			})
 			.await;

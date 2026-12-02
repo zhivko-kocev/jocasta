@@ -80,3 +80,20 @@ async fn today_s_spend_lists_the_sessions_folder_at_most_every_30_s_reads_today_
 	clock.fetch_add(2_000, Ordering::SeqCst);
 	close(spend_today(&mut tracker, &mut index, clock.load(Ordering::SeqCst)), 15.0);
 }
+
+#[test]
+fn a_session_is_the_bosses_a_threads_a_project_panes_or_other_by_the_folder_it_ran_in_0750() {
+	let projects =
+		vec![("acme".to_owned(), PathBuf::from("/src/acme")), ("client-a".to_owned(), PathBuf::from("/src/client-a"))];
+	let boss = Path::new("/home/me/.jocasta/boss");
+	let of = |cwd: &str| spender_of(cwd, boss, &projects);
+	assert_eq!(of("/home/me/.jocasta/boss"), Spender::Boss);
+	assert_eq!(of("/src/acme.wt/retry-login"), Spender::Thread("acme".to_owned()));
+	assert_eq!(of("/src/acme"), Spender::Project("acme".to_owned()));
+	assert_eq!(of("/src/acme/api"), Spender::Project("acme".to_owned()));
+	assert_eq!(of("/src/client-a.wt/x/y"), Spender::Thread("client-a".to_owned()));
+	assert_eq!(of("/src/acme-old"), Spender::Other);
+	assert_eq!(of("/tmp"), Spender::Other);
+	assert_eq!(Spender::Thread("acme".to_owned()).project(), Some("acme"));
+	assert_eq!(Spender::Boss.project(), None);
+}

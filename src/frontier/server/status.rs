@@ -21,6 +21,7 @@ use serde_json::json;
 use crate::frontier::protocol::{
 	Hud, Leftover, ServerMessage, ThreadState, ToastLevel, ToastPriority, ToastReason, Today, TopThread, Versioned,
 };
+use crate::frontier::server::boss::boss_home;
 use crate::frontier::server::bridge::PaneAgent;
 use crate::frontier::server::context::{Link, ServiceContext};
 use crate::frontier::server::day::DayThread;
@@ -29,7 +30,7 @@ use crate::frontier::server::native::{PIN_TOKEN, PIN_VALUE};
 use crate::frontier::server::pane_launch::thread_budget;
 use crate::frontier::server::report::report_line;
 use crate::frontier::server::sessions::SessionIndex;
-use crate::frontier::server::spend::{SpendTracker, spend_settled, spend_today};
+use crate::frontier::server::spend::{SpendTracker, spend_settled, spend_today, spend_today_by_project, spender_of};
 use crate::frontier::server::surface::{AgentState, PaneMetadata, STOP_PING_MS, SurfaceResult, Tokens, WorkspaceInfo};
 use crate::frontier::server::task_file::{save_task, task_file};
 use crate::frontier::server::thread::{Thread, ThreadRef, subject, thread_state};
@@ -39,6 +40,7 @@ use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
 use crate::shared::ledger::{ThreadLedger, ledger_line, thread_ledger};
 use crate::shared::projects::{Project, list_projects};
+use crate::shared::settings::read_project_budgets_usd;
 
 /// `jocasta status --json`'s document (0700, 0739), sent under its `schema`: `{running, version, needsYou, blocked,
 /// underway, spendToday, threads, front}`.
@@ -221,8 +223,13 @@ struct State {
 	ledgers: HashMap<String, LedgerKept>,
 	/// Today's spend as last counted, for a look while the index is busy.
 	last_spend: Option<f64>,
+	/// Today's spend per project name as last counted, while a project has a day budget (0750).
+	project_spend: HashMap<String, f64>,
 	/// A task that reads the sessions a list of today's files found is running.
 	settling: bool,
+	/// Tests: the spend [`StatusViews::counted`] set stays until the test ends.
+	#[cfg(test)]
+	pinned: bool,
 }
 
 /// `status.ts`'s `StatusViews`.
@@ -606,6 +613,20 @@ impl StatusViews {
 		self.st().last_spend
 	}
 
+	/// Today's spend of `project`'s sessions as last counted (0750); 0 when none was, or while no project has a budget.
+	pub fn project_spend_last(&self, project: &str) -> f64 {
+		self.st().project_spend.get(project).copied().unwrap_or(0.0)
+	}
+
+	/// Tests: today's spend as if just counted, all of it and by project.
+	#[cfg(test)]
+	pub fn counted(&self, spent: f64, by_project: &[(&str, f64)]) {
+		let mut st = self.st();
+		st.last_spend = Some(spent);
+		st.project_spend = by_project.iter().map(|(name, usd)| ((*name).to_owned(), *usd)).collect();
+		st.pinned = true;
+	}
+
 	/// `jocasta status --json` (0700, 0739): the HUD's counts, today's spend as last counted (0 until today's sessions
 	/// were read), every open thread and the tab in front, from what the service already holds, under the format's
 	/// `schema`: nothing is read from disk but the day's queue (and his projects, for a tab in front that is no
@@ -679,6 +700,10 @@ impl StatusViews {
 	/// Today's spend once the sessions were read; a new file the listing found is read in steps off this call, and a
 	/// busy index gives the figure last counted.
 	fn spend_today(&self, c: &std::sync::Arc<ServiceContext>) -> Option<f64> {
+		#[cfg(test)]
+		if self.st().pinned {
+			return self.st().last_spend;
+		}
 		if !c.warmed() {
 			return None;
 		}
@@ -687,15 +712,24 @@ impl StatusViews {
 			let mut tracker = self.spend.try_lock().ok();
 			match (sessions.as_deref_mut(), tracker.as_deref_mut()) {
 				(Some(sessions), Some(tracker)) => {
-					Some((spend_today(tracker, sessions, now_ms()), tracker.is_warming()))
+					let spent = spend_today(tracker, sessions, now_ms());
+					// A project's day budget (0750) needs its own share; counted only while one is set.
+					let by_project = (!read_project_budgets_usd().is_empty()).then(|| {
+						let projects: Vec<(String, PathBuf)> =
+							c.places.listed().into_iter().map(|p| (p.name, p.main_path)).collect();
+						let boss = boss_home();
+						spend_today_by_project(tracker, sessions, |cwd| spender_of(cwd, &boss, &projects))
+					});
+					Some((spent, tracker.is_warming(), by_project))
 				}
 				_ => None,
 			}
 		};
-		let Some((spent, warming)) = counted else { return self.st().last_spend };
+		let Some((spent, warming, by_project)) = counted else { return self.st().last_spend };
 		let settle = {
 			let mut st = self.st();
 			st.last_spend = Some(spent);
+			st.project_spend = by_project.unwrap_or_default();
 			let settle = warming && !st.settling && tokio::runtime::Handle::try_current().is_ok();
 			st.settling |= settle;
 			settle

@@ -12,7 +12,7 @@ use crate::shared::settings::read_max_running;
 mod tests;
 
 /// What a thread or a waiting start waits for.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Wait {
 	/// Stopped until he answers, as the thread holds it: `stuck: …` or `over budget: …` (0677, 0686).
 	Stopped(String),
@@ -20,7 +20,8 @@ pub enum Wait {
 	Parents(Vec<String>),
 	/// A waiting start that failed to start, or whose parent was stopped or closed unmerged.
 	Blocked,
-	/// A waiting start with room and its `after` met that a hold keeps (0744): `waits for quota: …`.
+	/// A waiting start with room and its `after` met that a hold keeps (0744, 0750): `waits for quota: …`, `waits:
+	/// today's budget is spent …`.
 	Held(Hold),
 	/// A waiting start with nothing left to wait on but room under `threads.maxRunning` (0 = no limit).
 	Room { running: usize, most: u64 },
@@ -98,6 +99,9 @@ fn reason_and_move(wait: &Wait, thread: &str) -> (String, String) {
 		Wait::Stopped(stopped) if stopped.starts_with("over budget") => {
 			(stopped.clone(), format!("raise its budget in its over-budget question, or {send} to go on as it is"))
 		}
+		Wait::Stopped(stopped) if stopped.starts_with("over time") => {
+			(stopped.clone(), format!("give it more time in its over-time question, or {send} to go on as it is"))
+		}
 		Wait::Stopped(stopped) => (stopped.clone(), format!("{send} with what to do next; your word ends the stop")),
 		Wait::Parents(names) => (
 			format!("waits on {}", names.join(", ")),
@@ -122,6 +126,15 @@ fn reason_and_move(wait: &Wait, thread: &str) -> (String, String) {
 		Wait::Held(hold @ Hold::Quota { .. }) => (
 			hold.why(),
 			"wait for an account's 5h window to fall under it, or raise threads.quotaHoldAt (0 turns the hold off)"
+				.to_owned(),
+		),
+		Wait::Held(hold @ Hold::DayBudget { .. }) => (
+			hold.why(),
+			"answer today's budget question with its raise, raise budget.dayUsd, or wait for tomorrow".to_owned(),
+		),
+		Wait::Held(hold @ Hold::ProjectBudget { .. }) => (
+			hold.why(),
+			"answer the project's budget question with its raise, raise budget.projectUsd, or wait for tomorrow"
 				.to_owned(),
 		),
 		Wait::Asleep => ("asleep".to_owned(), format!("a key in its tab, or {send}")),

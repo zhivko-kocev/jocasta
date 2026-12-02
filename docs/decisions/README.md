@@ -550,7 +550,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0541](0541-k7-k10-omp-covers-tools-models-and-budgets.md) | K7–K10: omp already covers tool lists and models per phase; prewalk and keep-alive pings are measured; each thread warns at $50 | product | v1 | program | 2026-11-08 | 0575, 0583, 0586 |
 | [0542](0542-k5-index-and-k6-checks-and-dev-servers.md) | K5 and K6: a shared code index behind graph_search, cached service-side checks, and dev servers, each tried and kept if it measures better | product | v1 | program | 2026-11-08 | 0546, 0571, 0577, 0582, 0604, 0605, 0610 |
 | [0543](0543-benchmark-design-for-harness-os-rerun.md) | The rerun's design: seven arms, a follow-up study of the layer's parts, H8 extended with four threads, a keep rule, and a pacer that waits for every account | process | decided | program | 2026-11-08 | 0545, 0567, 0571, 0574, 0575, 0576, 0577, 0587, 0605, 0620 |
-| [0544](0544-deterministic-thread-commands-and-buttons.md) | Thread work without a model turn: `jocasta thread` and `worktree` commands, and Finish and Stop buttons | product | v1 | program | 2026-11-08 | 0552, 0568, 0580, 0581, 0649, 0741, 0746 |
+| [0544](0544-deterministic-thread-commands-and-buttons.md) | Thread work without a model turn: `jocasta thread` and `worktree` commands, and Finish and Stop buttons | product | v1 | program | 2026-11-08 | 0552, 0568, 0580, 0581, 0649, 0741, 0746, 0755 |
 | [0545](0545-fresh-context-and-ponytail-if-measured.md) | Fresh context after the plan and Ponytail's conditional test block are measured in the follow-up study | process | decided | program | 2026-11-08 | 0575 |
 | [0546](0546-peak-context-and-gate-replies.md) | The ledger shows peak context, and checks answer as gates with a rerun command | product | v1 | program | 2026-11-08 | 0577, 0582, 0583 |
 | [0547](0547-thread-state-from-omp-first.md) | A thread's state comes from omp first, and the unused thread_runtime table is dropped | product | v1 | program | 2026-11-08 |  |
@@ -691,8 +691,8 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0683](0683-own-shell-on-alacritty-terminal.md) | Own shell on `alacritty_terminal`, gated by a spike | product | v1 | lightweight program | 2026-11-24 | 0702, 0717, 0737 |
 | [0684](0684-harness-contract-and-omp2-preparation.md) | Harness contract: omp's own screen, capabilities, no adapter layer | product | v1 | lightweight program | 2026-11-24 | 0740 |
 | [0685](0685-stage-setting-facts-and-precheck.md) | Stage setting: a facts block by code and the full check ahead of time | product | v1 | lightweight program | 2026-11-24 | 0734 |
-| [0686](0686-circuit-breakers.md) | Circuit breakers: loop cap, cost cap, pressure sleep, stop-all | product | v1 | lightweight program | 2026-11-24 |  |
-| [0687](0687-thread-dependencies-and-running-limit.md) | Thread dependencies (`after`) and a running limit of 4 | product | v1 | lightweight program | 2026-11-24 | 0744 |
+| [0686](0686-circuit-breakers.md) | Circuit breakers: loop cap, cost cap, pressure sleep, stop-all | product | v1 | lightweight program | 2026-11-24 || 0750 |
+| [0687](0687-thread-dependencies-and-running-limit.md) | Thread dependencies (`after`) and a running limit of 4 | product | v1 | lightweight program | 2026-11-24 | 0744, 0755 |
 | [0688](0688-the-journal.md) | The journal: one append-only file of events | product | v1 | lightweight program | 2026-11-24 | 0735, 0749 |
 | [0689](0689-sleeping-panes-in-process-and-footprint-count.md) | Sleeping panes drawn by the shell; the footprint counts Jocasta's own processes | product | v1 | lightweight program | 2026-11-25 |  |
 | [0690](0690-omp-19-2-0-pinned.md) | omp 19.2.0 is the pinned omp | product, benchmark | v1 | lightweight program | 2026-11-26 | 0693 |
@@ -750,7 +750,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0745](0745-human-md.md) | HUMAN.md: what he wants agents to know about him | product, file format | v1 | 0.3 program, part six | 2026-12-01 | 0746 |
 | [0748](0748-the-device-file.md) | The device file | product, seam, file format, security | v1 | 0.3 program, part seven | 2026-12-01 |  |
 | [0749](0749-journal-pointers.md) | Journal pointers: the session behind a line, and the time he made a thread wait | product, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
-| [0744](0744-quota-aware-admission.md) | Quota-aware admission and a start's priority | product, seam | v1 | 0.3 program, part five | 2026-12-01 |  |
+| [0744](0744-quota-aware-admission.md) | Quota-aware admission and a start's priority | product, seam | v1 | 0.3 program, part five | 2026-12-01 || 0750 |
 | [0743](0743-frozen-threads.md) | Frozen threads: a thread that would sleep is frozen in its scope where swap allows | product, seam | v1 | 0.3 program, part five | 2026-12-01 |  |
 | [0754](0754-the-bets-file.md) | The bets file: the policies that stand on a bet about today's models, and when each is due again | benchmark, file format, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0752](0752-review-by-risk.md) | Review by risk: a tier on every reviewed change, nothing skipped before M2 | product, seam, benchmark | v1 | 0.3 program, part eight | 2026-12-01 |  |
@@ -758,3 +758,5 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0746](0746-the-contract-block.md) | The contract block: paths, his parts and the decisions that are his | product, seam, file format | v1 | 0.3 program, part six | 2026-12-01 |  |
 | [0751](0751-the-merge-train.md) | The merge train: finishes land one at a time, each tested on trunk | product, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0758](0758-the-credential-broker.md) | The credential broker: a fenced thread's model calls without his logins in the fence | product, security, seam, file format | v1 | 0.3 program, the kernel | 2026-12-01 |  |
+| [0750](0750-budgets-in-a-tree.md) | Budgets in a tree: a day's, a project's and a thread's wall time | product, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
+| [0755](0755-thread-units.md) | Thread units: a thread start kept as a file | product, seam, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |

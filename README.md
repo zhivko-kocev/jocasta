@@ -189,6 +189,7 @@ Questions that need your permission appear in front of whatever you're doing, dr
 | `jocasta setup --refresh <file>` | Put `jocasta.json` or `mcp.json` back to the shipped version, keeping a backup |
 | `jocasta project list \| add <path> \| remove <name or id>` | Manage projects |
 | `jocasta thread new <project> "<brief>" [--done-when "<cmd>"] [--heavy] [--whenever] [--path <glob>] [--mine <name>]` | Start a thread from the command line (`--whenever` lets your other waiting starts go first; a heavy start waits while every account's 5-hour window is at 85% or more); `--path` keeps its changes inside the globs, `--mine` names a part you write yourself (it builds around it and waits for you) |
+| `jocasta thread new <project> --from <unit> [--set <name>=<value>]...` | Start a thread from a unit you wrote: a start you reuse, kept as a YAML file with `{{name}}` places that `--set` fills; `jocasta thread units <project>` lists them |
 | `jocasta thread list \| status \| send \| stop \| finish` | Inspect and steer threads (`send`, `stop` and `finish` ask for your permission) |
 | `jocasta worktree leftover \| remove <path>` | List or remove leftover worktrees |
 | `jocasta view <brief-id>` | Open a stored brief or review page in its own window *(0.2)* |

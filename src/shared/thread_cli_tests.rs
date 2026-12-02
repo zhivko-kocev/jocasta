@@ -126,6 +126,45 @@ fn thread_and_worktree_words_become_the_services_commands_the_changes_ask_him_05
 	}
 }
 
+#[test]
+fn a_start_from_a_unit_takes_from_and_each_set_and_units_lists_a_projects_0755() {
+	assert_eq!(
+		request(
+			CliWord::Thread,
+			&["new", "demo", "--from", "bump", "--set", "crate=serde", "--set", "note=a=b", "--heavy"]
+		),
+		expected(
+			"thread new",
+			json!({ "project": "demo", "from": "bump", "set": { "crate": "serde", "note": "a=b" }, "heavy": true }),
+			false
+		)
+	);
+	assert_eq!(
+		request(CliWord::Thread, &["new", "demo", "Also the docs.", "--from", "bump"]),
+		expected(
+			"thread new",
+			json!({ "project": "demo", "brief": "Also the docs.", "from": "bump", "set": {} }),
+			false
+		)
+	);
+	assert_eq!(
+		request(CliWord::Thread, &["units", "demo"]),
+		expected("thread units", json!({ "project": "demo" }), false)
+	);
+	for list in [
+		&["new", "demo", "--set", "crate=serde"][..],
+		&["new", "demo", "brief", "--set", "crate=serde"],
+		&["new", "demo", "--from", "bump", "--set", "crate"],
+		&["new", "demo", "--from", "bump", "--set", "=serde"],
+		&["new", "demo", "--from", "bump", "--set", "a=1", "--set", "a=2"],
+		&["new", "demo", "--from", "a", "--from", "b"],
+		&["units"],
+		&["units", "a", "b"],
+	] {
+		assert!(matches!(cli_request(CliWord::Thread, &words(list)), Err(Error::User { .. })), "{list:?}");
+	}
+}
+
 /// What a fake service read: the hello and each `cli` line, as sent.
 type Calls = Arc<Mutex<Vec<Value>>>;
 

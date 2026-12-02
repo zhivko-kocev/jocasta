@@ -422,7 +422,11 @@ impl ThreadStarts {
 		}
 		// With `after`, a hold (0744), or `threads.maxRunning` threads running already, nothing is made: the start waits
 		// (0687).
-		let admitted = if options.from_queue { Admission::Go(self.reserve()) } else { self.admit(&after, &options) };
+		let admitted = if options.from_queue {
+			Admission::Go(self.reserve())
+		} else {
+			self.admit(&project.name, &after, &options)
+		};
 		let slot = match admitted {
 			Admission::Go(slot) => slot,
 			Admission::Wait(running) => {
@@ -526,15 +530,17 @@ impl ThreadStarts {
 		self.finished_start(&thread, &request, &created, &key).await
 	}
 
-	/// The running limit's and the holds' say on a start (0687, 0744): it waits when it has `after`, when a hold keeps it
-	/// (a heavy start while every account's 5h window is at `threads.quotaHoldAt`), or `threads.maxRunning` threads run
-	/// already (open and not asleep, with the starts under way).
-	fn admit(&self, after: &[After], options: &StartOptions) -> Admission<'_> {
+	/// The running limit's and the holds' say on a start (0687, 0744, 0750): it waits when it has `after`, when a hold
+	/// keeps it (today's or its project's budget is spent; a heavy start while every account's 5h window is at
+	/// `threads.quotaHoldAt`), or `threads.maxRunning` threads run already (open and not asleep, with the starts under
+	/// way).
+	fn admit(&self, project: &str, after: &[After], options: &StartOptions) -> Admission<'_> {
 		let c = self.link.ctx();
+		let held = after.is_empty()
+			&& (c.pending.budget_hold(&c, project).is_some() || (options.heavy && heavy_hold(&c).is_some()));
 		let limit = read_max_running();
 		let mut st = self.st();
 		let running = running_threads(&c) + st.starting;
-		let held = options.heavy && heavy_hold(&c).is_some();
 		if !after.is_empty() || held || (limit > 0 && running as u64 >= limit) {
 			return Admission::Wait(running);
 		}

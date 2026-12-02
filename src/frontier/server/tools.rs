@@ -38,7 +38,7 @@ use crate::frontier::server::thread_start::{
 };
 use crate::frontier::server::turns;
 use crate::frontier::server::why::thread_why;
-use crate::frontier::server::wording::{Door, asker, asks, branch_slug, brief_title, person, quoted};
+use crate::frontier::server::wording::{Door, asker, asks, branch_slug, brief_title, person, quoted, start_prefix};
 use crate::frontier::server::works::{REVIEW_TRY, prove, review_try};
 use crate::frontier::server::worktrees::remove_checkout;
 use crate::shared::clock::now_ms;
@@ -47,6 +47,7 @@ use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::write_atomically;
 use crate::shared::pathkey::same_dir;
 use crate::shared::projects::Project;
+use crate::shared::units::{fill_unit, list_units, places_of, read_unit, units_dir};
 
 /// What an MCP tool call answers (`src/mcp/server.ts`'s HTTP contract).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -386,8 +387,18 @@ impl Tools {
 		self.history_search(&project, &args.text("query")?, limit)
 	}
 
-	/// `thread_start` and `jocasta thread new`: the options as given, read before the start.
+	/// `thread_start` and `jocasta thread new`: the options as given, read before the start. With `from` (0755), a
+	/// unit's filled arguments, any given beside it over them.
 	async fn start_tool(&self, args: &Args<'_>, door: Door) -> Result<String> {
+		let (unit_values, unit_args);
+		let args = match args.optional("from") {
+			Some(unit) => {
+				unit_values = self.unit_args(args, &unit, door)?;
+				unit_args = Args::new(&unit_values, args.named.clone());
+				&unit_args
+			}
+			None => args,
+		};
 		let (project, title, brief);
 		if door == Door::Cli {
 			brief = args.text("brief")?;
@@ -409,6 +420,57 @@ impl Tools {
 			StartOptions { door, done_when, heavy, budget, after, priority, paths, mine, ..StartOptions::new(door) };
 		let started = Box::pin(self.c.starts.start_with(&project, &title, &brief, options)).await?;
 		Ok(started.text)
+	}
+
+	/// The arguments of a start from unit `unit` (0755): the unit of `args`' project read and filled from `args`' `set`,
+	/// then every other argument given beside `from` over it. A problem is the start's refusal, named by the door.
+	fn unit_args(&self, args: &Args<'_>, unit: &str, door: Door) -> Result<Map<String, Value>> {
+		let prefix = start_prefix(door);
+		let project = self.c.places.find(&args.text("project")?)?;
+		let set = match args.values.get("set") {
+			None | Some(Value::Null) => Map::new(),
+			Some(Value::Object(set)) => set.clone(),
+			Some(_) => {
+				return Err(Error::user(format!("{prefix}: set is a mapping of each place's name to its value.")));
+			}
+		};
+		let refused = |error: String| Error::user(format!("{prefix}: {error}."));
+		let read = read_unit(&project.id, unit)
+			.map_err(|error| refused(format!("{error}; jocasta thread units {} lists the units", project.name)))?;
+		let mut filled = fill_unit(unit, &read, &set).map_err(refused)?;
+		for (key, value) in args.values {
+			if key != "from" && key != "set" {
+				filled.insert(key.clone(), value.clone());
+			}
+		}
+		Ok(filled)
+	}
+
+	/// `jocasta thread units <project>` (0755): each unit as `<name>: <title> (places: …)`, a unit that can't be read
+	/// with its problem.
+	fn units_text(&self, args: &Args<'_>) -> Result<String> {
+		let project = self.c.places.find(&args.text("project")?)?;
+		let units = list_units(&project.id);
+		if units.is_empty() {
+			let dir = units_dir(&project.id);
+			return Ok(format!("{} has no units: write one as {}.", project.name, dir.join("<name>.yml").display()));
+		}
+		let lines: Vec<String> = units
+			.into_iter()
+			.map(|(name, read)| match read {
+				Ok(unit) => {
+					let title = unit.get("title").and_then(Value::as_str).unwrap_or_default().to_owned();
+					let places = places_of(&unit);
+					if places.is_empty() {
+						format!("{name}: {title}")
+					} else {
+						format!("{name}: {title} (places: {})", places.join(", "))
+					}
+				}
+				Err(error) => format!("{name}: can't be used: {error}"),
+			})
+			.collect();
+		Ok(lines.join("\n"))
 	}
 
 	/// `show` (0679, 0714) and `jocasta brief open` (0716): a brief drawn from a spec, checked by `spec::read`, its
@@ -612,6 +674,7 @@ impl Tools {
 			// `jocasta diagnose` (0472): a read-only omp in a tab of the boss's workspace.
 			"diagnose tab" => self.diagnose_tab(&args).await,
 			"thread new" => self.start_tool(&args, Door::Cli).await,
+			"thread units" => self.units_text(&args),
 			"thread list" => {
 				let project = args.optional("project").map(|name| c.places.find(&name)).transpose()?;
 				c.status.thread_status(None, project.as_ref()).await

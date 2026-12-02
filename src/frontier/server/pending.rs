@@ -2,27 +2,30 @@
 //! creates nothing. Its checked arguments are stored as a [`Pending`] in `<data>/projects/<pid>/pending.json`, and
 //! [`PendingQueue::tick`] starts it through the normal start once every `after` is in trunk and there is room: no turn
 //! of the boss, and its branch is cut from trunk as it is then. A [`Hold`] keeps a start waiting beyond that (0744: a
-//! heavy start while every account's 5h window is at `threads.quotaHoldAt`), and `now` starts go before `whenever`
-//! ones.
+//! heavy start while every account's 5h window is at `threads.quotaHoldAt`; 0750: any start while today's or its
+//! project's budget is spent), and `now` starts go before `whenever` ones.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tokio::sync::Mutex as AsyncMutex;
 
-use crate::frontier::protocol::{PrCi, QuotaAccount, ToastPriority};
+use crate::frontier::protocol::{PrCi, QuotaAccount, ToastPriority, js_number_text};
 use crate::frontier::server::context::{Link, ServiceContext};
+use crate::frontier::server::cost_cap::ask_budget_raise;
 use crate::frontier::server::journal::About;
 use crate::frontier::server::pr_review::PrTarget;
 use crate::frontier::server::thread_start::StartOptions;
-use crate::frontier::server::wording::Door;
+use crate::frontier::server::wording::{Door, money};
 use crate::shared::clock::now_ms;
+use crate::shared::day::local_day;
 use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::write_atomically;
 use crate::shared::log::{LogLevel, log};
 use crate::shared::paths::{data_dir, project_dir};
-use crate::shared::settings::{read_max_running, read_quota_hold_at};
+use crate::shared::settings::{read_day_budget_usd, read_max_running, read_project_budgets_usd, read_quota_hold_at};
 
 /// The file in a project's folder.
 const PENDING_FILE: &str = "pending.json";
@@ -44,31 +47,80 @@ impl Priority {
 	}
 }
 
-/// Why a start with room, whose `after` are all met, still waits (0744). Each reason has its one line; the later
-/// holds (closing time, a spent budget, the night shift) join this enum.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Why a start with room, whose `after` are all met, still waits (0744, 0750). Each reason has its one line; the later
+/// holds (closing time, the night shift) join this enum.
+#[derive(Debug, Clone, PartialEq)]
 pub enum Hold {
 	/// Every account's 5h window is at `threads.quotaHoldAt` (as a whole percent) or more: a heavy start waits.
 	Quota { percent: u32 },
+	/// Today's spend is at `budget.dayUsd`, with today's raise, or more: every start waits (0750).
+	DayBudget { spent: f64, budget: f64 },
+	/// Today's spend of `project`'s sessions is at its `budget.projectUsd`, with today's raise, or more (0750).
+	ProjectBudget { project: String, spent: f64, budget: f64 },
 }
 
 impl Hold {
-	/// What it waits for, as `jocasta why` says it: `waits for quota: every account's 5h window is at 85% or more`.
-	pub fn why(self) -> String {
+	/// What it waits for, as `jocasta why` says it: `waits for quota: every account's 5h window is at 85% or more`,
+	/// `waits: today's budget is spent ($41.20 of $40)`.
+	pub fn why(&self) -> String {
 		match self {
 			Self::Quota { percent } => format!("waits for quota: every account's 5h window is at {percent}% or more"),
+			Self::DayBudget { spent, budget } => {
+				format!("waits: today's budget is spent ({} of ${})", money(*spent), js_number_text(*budget))
+			}
+			Self::ProjectBudget { project, spent, budget } => format!(
+				"waits: {project}'s budget for today is spent ({} of ${})",
+				money(*spent),
+				js_number_text(*budget)
+			),
 		}
 	}
 
-	/// The line `today` and the board list: `<title> waits for quota: …`.
-	pub fn line(self, title: &str) -> String {
+	/// The line `today` and the board list: `<title> waits for quota: …`, `<title> waits: today's budget is spent …`.
+	pub fn line(&self, title: &str) -> String {
 		format!("{title} {}", self.why())
 	}
 
+	/// When it lets go, as a queued start is told: `it starts when one falls under it`.
+	pub fn until(&self) -> &'static str {
+		match self {
+			Self::Quota { .. } => "it starts when one falls under it",
+			Self::DayBudget { .. } | Self::ProjectBudget { .. } => "it starts tomorrow, or once you raise the budget",
+		}
+	}
+
 	/// The `reason` of its `queued` journal line.
-	pub fn reason(self) -> &'static str {
+	pub fn reason(&self) -> &'static str {
 		match self {
 			Self::Quota { .. } => "quota",
+			Self::DayBudget { .. } => "day_budget",
+			Self::ProjectBudget { .. } => "project_budget",
+		}
+	}
+
+	/// The budget question's words and its raise in dollars, for a budget hold (0750): `Today's budget is spent. Raise
+	/// it by $10?`, the raise a quarter of the budget, to the cent, $1 at least.
+	pub fn raise_question(&self) -> Option<(String, f64)> {
+		let by = |budget: f64| ((budget * 25.0).round() / 100.0).max(1.0);
+		match self {
+			Self::Quota { .. } => None,
+			Self::DayBudget { budget, .. } => {
+				let n = by(*budget);
+				Some((format!("Today's budget is spent. Raise it by ${}?", js_number_text(n)), n))
+			}
+			Self::ProjectBudget { project, budget, .. } => {
+				let n = by(*budget);
+				Some((format!("{project}'s budget for today is spent. Raise it by ${}?", js_number_text(n)), n))
+			}
+		}
+	}
+
+	/// The `scope` of its `over_budget` journal line: `day` or `project`; none for the quota.
+	fn scope(&self) -> Option<&'static str> {
+		match self {
+			Self::Quota { .. } => None,
+			Self::DayBudget { .. } => Some("day"),
+			Self::ProjectBudget { .. } => Some("project"),
 		}
 	}
 }
@@ -84,14 +136,30 @@ pub fn quota_hold(accounts: &[QuotaAccount], hold_at: f64) -> Option<Hold> {
 	held.then(|| Hold::Quota { percent: (hold_at * 100.0).round() as u32 })
 }
 
+/// The budget hold (0750): today's spend `spent` at the day's budget `day` or more holds every start; else `project`'s
+/// spend today at its budget or more. A budget of none is off.
+pub fn budget_hold(
+	spent: f64,
+	day: Option<f64>,
+	project: &str,
+	project_spent: f64,
+	budget: Option<f64>,
+) -> Option<Hold> {
+	if let Some(day) = day.filter(|day| spent >= *day) {
+		return Some(Hold::DayBudget { spent, budget: day });
+	}
+	let budget = budget.filter(|budget| project_spent >= *budget)?;
+	Some(Hold::ProjectBudget { project: project.to_owned(), spent: project_spent, budget })
+}
+
 /// What holds a heavy start now: the quota, as the HUD's last `omp usage` read has the accounts (0669).
 pub fn heavy_hold(c: &ServiceContext) -> Option<Hold> {
 	quota_hold(&c.day.quota_accounts().0, read_quota_hold_at())
 }
 
-/// What holds this start now (0744): a heavy one waits for quota.
+/// What holds this start now: a spent budget (0750), then for a heavy one the quota (0744).
 pub fn start_hold(c: &ServiceContext, args: &PendingArgs) -> Option<Hold> {
-	if args.heavy { heavy_hold(c) } else { None }
+	c.pending.budget_hold(c, &args.project).or_else(|| args.heavy.then(|| heavy_hold(c)).flatten())
 }
 
 /// One thing a pending start waits for: a thread (its task id) or another pending start (its id, until it starts).
@@ -196,10 +264,33 @@ struct State {
 	loaded: bool,
 }
 
+/// Today's raises of the day's and the projects' budgets, and the budget questions already asked today (0750): a new
+/// local day starts with none.
+#[derive(Default)]
+struct Raises {
+	day: String,
+	day_usd: f64,
+	projects: HashMap<String, f64>,
+	/// `day`, or `project <name>`.
+	asked: HashSet<String>,
+}
+
+impl Raises {
+	/// Today's, the ones of another day dropped.
+	fn today(&mut self) -> &mut Self {
+		let today = local_day(now_ms());
+		if self.day != today {
+			*self = Self { day: today, ..Self::default() };
+		}
+		self
+	}
+}
+
 /// The pending starts of every project, and the rule that starts them.
 pub struct PendingQueue {
 	link: Link,
 	st: Mutex<State>,
+	raises: Mutex<Raises>,
 	/// One tick at a time: a start takes seconds and a second tick must not start the same item.
 	ticking: AsyncMutex<()>,
 }
@@ -221,7 +312,12 @@ fn read_project(project_id: &str) -> Vec<Pending> {
 impl PendingQueue {
 	/// An empty queue; the stored starts of every project are read on first use.
 	pub fn new(link: Link) -> Self {
-		Self { link, st: Mutex::new(State::default()), ticking: AsyncMutex::new(()) }
+		Self {
+			link,
+			st: Mutex::new(State::default()),
+			raises: Mutex::new(Raises::default()),
+			ticking: AsyncMutex::new(()),
+		}
 	}
 
 	/// The state, read from every project's file on first use.
@@ -263,17 +359,71 @@ impl PendingQueue {
 		self.st().items.iter().filter(|item| project_id.is_none_or(|id| item.project_id == id)).cloned().collect()
 	}
 
-	/// What `today` and the board list: each pending start's line, or its hold's when only a hold keeps it (0744).
+	/// What `today` and the board list: each pending start's line, or its hold's when only a hold keeps it (0744, 0750).
 	pub fn rows(&self) -> Vec<String> {
-		let quota = heavy_hold(&self.link.ctx());
-		self.st()
-			.items
+		let c = self.link.ctx();
+		self.list(None)
 			.iter()
-			.map(|item| match quota.filter(|_| item.args.heavy && !item.blocked && item.unmet().is_empty()) {
-				Some(hold) => hold.line(&item.title),
+			.map(|item| match Some(item).filter(|item| !item.blocked && item.unmet().is_empty()) {
+				Some(item) => start_hold(&c, &item.args).map_or_else(|| item.line(), |hold| hold.line(&item.title)),
 				None => item.line(),
 			})
 			.collect()
+	}
+
+	/// The budget that holds a start in `project` now (0750): today's spend at `budget.dayUsd` or more, else the
+	/// project's at its `budget.projectUsd`, each with today's raise; none while neither is set or spent.
+	pub fn budget_hold(&self, c: &ServiceContext, project: &str) -> Option<Hold> {
+		let day = read_day_budget_usd();
+		let mine = read_project_budgets_usd().into_iter().find(|(name, _)| name == project).map(|(_, usd)| usd);
+		if day.is_none() && mine.is_none() {
+			return None;
+		}
+		let (day_raise, project_raise) = {
+			let mut raises = self.raises.lock().unwrap_or_else(PoisonError::into_inner);
+			let raises = raises.today();
+			(raises.day_usd, raises.projects.get(project).copied().unwrap_or(0.0))
+		};
+		let spent = c.status.spend_last().unwrap_or(0.0);
+		budget_hold(
+			spent,
+			day.map(|usd| usd + day_raise),
+			project,
+			c.status.project_spend_last(project),
+			mine.map(|usd| usd + project_raise),
+		)
+	}
+
+	/// A budget hold of a start in `project_id` is told once a day (0750): `over_budget {scope, spent, budget}` is
+	/// journalled and he is asked whether to raise it, off this call.
+	fn ask_once(&self, c: &Arc<ServiceContext>, hold: &Hold, project_id: &str) {
+		let Some(scope) = hold.scope() else { return };
+		let key = match hold {
+			Hold::ProjectBudget { project, .. } => format!("project {project}"),
+			_ => scope.to_owned(),
+		};
+		if !self.raises.lock().unwrap_or_else(PoisonError::into_inner).today().asked.insert(key) {
+			return;
+		}
+		let (Hold::DayBudget { spent, budget } | Hold::ProjectBudget { spent, budget, .. }) = hold else { return };
+		let about = if scope == "day" { About::project("") } else { About::project(project_id) };
+		c.journal.append("over_budget", about, json!({ "scope": scope, "spent": spent, "budget": budget }));
+		let (ctx, hold) = (Arc::clone(c), hold.clone());
+		c.calls.spawn(async move { ask_budget_raise(&ctx, hold).await });
+	}
+
+	/// His raise of the budget behind `hold` by `usd`, for the rest of today (0750); what it held goes on the next tick.
+	pub fn raise(&self, hold: &Hold, usd: f64) {
+		{
+			let mut raises = self.raises.lock().unwrap_or_else(PoisonError::into_inner);
+			let raises = raises.today();
+			match hold {
+				Hold::DayBudget { .. } => raises.day_usd += usd,
+				Hold::ProjectBudget { project, .. } => *raises.projects.entry(project.clone()).or_insert(0.0) += usd,
+				Hold::Quota { .. } => return,
+			}
+		}
+		self.tick_soon();
 	}
 
 	/// A pending start by its id or title.
@@ -335,15 +485,16 @@ impl PendingQueue {
 		let said = if !after.is_empty() {
 			let names: Vec<&str> = after.iter().map(|a| a.name.as_str()).collect();
 			format!("Waiting: {} starts after {}.", args.title, names.join(", "))
-		} else if let Some(hold) = hold {
-			format!("Queued: {}; it starts when one falls under it.", hold.line(&args.title))
+		} else if let Some(hold) = &hold {
+			format!("Queued: {}; {}.", hold.line(&args.title), hold.until())
 		} else {
 			format!("Queued: {} ({running} running); it starts when one finishes or sleeps.", args.title)
 		};
 		let ids: Vec<&str> = after.iter().map(|a| a.thread.as_str()).collect();
 		let mut fields = json!({ "after": ids });
-		if let Some(hold) = hold {
+		if let Some(hold) = &hold {
 			fields["reason"] = json!(hold.reason());
+			self.ask_once(&c, hold, project_id);
 		}
 		c.journal.append("queued", About { project: project_id, thread: Some(&id) }, fields);
 		st.items.push(Pending {
@@ -508,19 +659,26 @@ impl PendingQueue {
 	}
 
 	/// The start that may go now, when there is room for it: the oldest `now` one, else the oldest `whenever` one, that
-	/// isn't blocked, has its `after` met and isn't held (a heavy one waits for quota, 0744).
-	fn next(&self, c: &ServiceContext) -> Option<Pending> {
+	/// isn't blocked, has its `after` met and isn't held (a spent budget holds any, 0750; the quota a heavy one, 0744). A
+	/// budget that holds one is told once a day.
+	fn next(&self, c: &Arc<ServiceContext>) -> Option<Pending> {
 		let limit = read_max_running();
 		if limit > 0 && (running_threads(c) + c.starts.starting()) as u64 >= limit {
 			return None;
 		}
 		let quota = heavy_hold(c);
-		self.st()
-			.items
-			.iter()
-			.filter(|item| !item.blocked && item.after.iter().all(|a| a.met) && !(item.args.heavy && quota.is_some()))
+		self.list(None)
+			.into_iter()
+			.filter(|item| !item.blocked && item.after.iter().all(|a| a.met))
+			.filter(|item| {
+				let hold =
+					self.budget_hold(c, &item.args.project).or_else(|| quota.clone().filter(|_| item.args.heavy));
+				if let Some(hold) = &hold {
+					self.ask_once(c, hold, &item.project_id);
+				}
+				hold.is_none()
+			})
 			.min_by_key(|item| !item.args.priority.is_now())
-			.cloned()
 	}
 
 	/// `item` started as the thread with task `task_id`: it leaves the queue, and what waited for it waits for the

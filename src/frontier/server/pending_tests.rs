@@ -13,7 +13,8 @@ use crate::frontier::server::day::DayOptions;
 use crate::frontier::server::helpers::{
 	TestServer, ThreadOptions, boss_pane, call, commit_in, demo_project, sh, start_thread, until, with_server,
 };
-use crate::frontier::server::pending::{After, Hold, Pending, PendingArgs, quota_hold};
+use crate::frontier::server::pending::{After, Hold, Pending, PendingArgs, budget_hold, quota_hold};
+use crate::frontier::server::popups::Popup;
 use crate::frontier::server::server::ServerOptions;
 use crate::frontier::server::surface::AgentState;
 use crate::shared::paths::{config_dir, data_dir, project_dir};
@@ -388,6 +389,104 @@ async fn a_waiting_now_start_goes_before_an_older_whenever_one() {
 		ctx.pending.tick().await;
 		assert!(ctx.threads.find("Later").is_err(), "one room, and the now start took it");
 		assert_eq!(ctx.pending.list(None)[0].title, "Later");
+	})
+	.await;
+}
+
+// ---- budgets in a tree (0750) ----
+
+#[test]
+fn a_spent_day_budget_holds_before_a_projects_and_none_is_off() {
+	let day = |spent, budget| Some(Hold::DayBudget { spent, budget });
+	assert_eq!(budget_hold(10.0, Some(10.0), "acme", 9.0, Some(5.0)), day(10.0, 10.0));
+	let project = Hold::ProjectBudget { project: "acme".to_owned(), spent: 5.5, budget: 5.0 };
+	assert_eq!(budget_hold(9.0, Some(10.0), "acme", 5.5, Some(5.0)), Some(project.clone()));
+	assert_eq!(budget_hold(9.0, Some(10.0), "acme", 4.0, Some(5.0)), None, "neither is spent");
+	assert_eq!(budget_hold(99.0, None, "acme", 99.0, None), None, "none set");
+	let held = budget_hold(12.0, Some(10.0), "acme", 0.0, None).unwrap();
+	assert_eq!(held.line("Fix"), "Fix waits: today's budget is spent ($12.00 of $10)");
+	assert_eq!(held.raise_question(), Some(("Today's budget is spent. Raise it by $2.5?".to_owned(), 2.5)));
+	let held = project;
+	assert_eq!(held.line("Fix"), "Fix waits: acme's budget for today is spent ($5.50 of $5)");
+	assert_eq!(held.raise_question(), Some(("acme's budget for today is spent. Raise it by $1.25?".to_owned(), 1.25)));
+	assert_eq!(Hold::DayBudget { spent: 3.0, budget: 2.0 }.raise_question().unwrap().1, 1.0, "$1 at least");
+	assert_eq!(Hold::Quota { percent: 85 }.raise_question(), None);
+}
+
+/// A server that keeps every question it shows.
+fn asking_options(shown: &Arc<Mutex<Vec<Popup>>>) -> ServerOptions {
+	let told = Arc::clone(shown);
+	ServerOptions {
+		on_question: Some(Arc::new(move |popup| told.lock().unwrap().push(popup.clone()))),
+		..wait_options()
+	}
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_spent_day_budget_holds_every_start_asks_once_to_raise_it_and_a_raise_lets_them_go() {
+	let j = temp_jocasta();
+	let project = demo_project(j.root(), "demo").await;
+	fs::write(config_dir().join("jocasta.yaml"), "budget:\n  dayUsd: 10\n").unwrap();
+	let shown: Arc<Mutex<Vec<Popup>>> = Arc::default();
+	with_server(asking_options(&shown), |server| async move {
+		let ctx = server.service.context().clone();
+		ctx.status.counted(12.0, &[]);
+		let reply = call(&server, "thread_start", &start_args("Fix", &[])).await;
+		let line = "Fix waits: today's budget is spent ($12.00 of $10)";
+		assert_eq!(reply.text, format!("Queued: {line}; it starts tomorrow, or once you raise the budget."));
+		assert!(server.herdr.of("createWorktree").is_empty());
+		assert_eq!(ctx.pending.rows(), [line]);
+		assert_eq!(journal_line("queued")["reason"], "day_budget");
+		let over = journal_line("over_budget");
+		assert_eq!(
+			(over["scope"].clone(), over["spent"].clone(), over["budget"].clone()),
+			(json!("day"), json!(12.0), json!(10.0))
+		);
+		let why = server.service.cli_call("thread why", json!({ "thread": "Fix" }).as_object().unwrap()).await;
+		assert!(
+			why.text.starts_with(&format!("demo/Fix: queued\n{}\nTo move it: answer today's", &line[4..])),
+			"{}",
+			why.text
+		);
+
+		// A second start waits too, and he is asked once.
+		assert!(call(&server, "thread_start", &start_args("Docs", &[])).await.text.starts_with("Queued: Docs waits"));
+		ctx.pending.tick().await;
+		until(|| !shown.lock().unwrap().is_empty()).await;
+		let popup = shown.lock().unwrap()[0].clone();
+		assert_eq!(popup.view().message, "Today's budget is spent. Raise it by $2.5?");
+		assert_eq!(popup.view().choices, ["Raise by $2.5", "Keep it"]);
+		assert_eq!(shown.lock().unwrap().len(), 1);
+		assert_eq!(journal_kinds().iter().filter(|kind| *kind == "over_budget").count(), 1);
+
+		server.herdr.state().omp_up_on_create = Some(AgentState::Idle);
+		server.answer(popup.code(), &json!({ "choice": "Raise by $2.5" }));
+		until(|| ctx.threads.find("Fix").is_ok() && ctx.threads.find("Docs").is_ok()).await;
+		until(|| !pending_file(&project).exists()).await;
+	})
+	.await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_spent_project_budget_holds_only_that_projects_starts() {
+	let j = temp_jocasta();
+	demo_project(j.root(), "demo").await;
+	fs::write(config_dir().join("jocasta.yaml"), "budget:\n  projectUsd:\n    demo: 4\n    other: 100\n").unwrap();
+	with_server(wait_options(), |server| async move {
+		let ctx = server.service.context().clone();
+		ctx.status.counted(30.0, &[("demo", 4.5)]);
+		let reply = call(&server, "thread_start", &start_args("Fix", &[])).await;
+		assert!(
+			reply.text.starts_with("Queued: Fix waits: demo's budget for today is spent ($4.50 of $4);"),
+			"{}",
+			reply.text
+		);
+		assert_eq!(journal_line("queued")["reason"], "project_budget");
+		assert_eq!(journal_line("over_budget")["scope"], "project");
+		ctx.status.counted(30.0, &[("demo", 3.0)]);
+		server.herdr.state().omp_up_on_create = Some(AgentState::Idle);
+		ctx.pending.tick().await;
+		until(|| ctx.threads.find("Fix").is_ok()).await;
 	})
 	.await;
 }

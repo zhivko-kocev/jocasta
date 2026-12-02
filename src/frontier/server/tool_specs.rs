@@ -335,8 +335,22 @@ fn boss_thread_tools() -> Vec<ToolSpec> {
 							"description": "Names of parts he writes himself (one word each): the thread builds around each, leaves a stub between JOCASTA-MINE-BEGIN <name> and JOCASTA-MINE-END <name> with failing tests, and never fills it in",
 						}),
 					),
+					(
+						"from",
+						string(
+							"A unit of the project to start from (jocasta thread units <project> lists them): its title, brief and the rest, each argument you give beside it over the unit's. Title and brief are needed only without it",
+						),
+					),
+					(
+						"set",
+						json!({
+							"type": "object",
+							"additionalProperties": { "type": "string" },
+							"description": "With from: the value of each {{place}} in the unit, by its name; every place needs one",
+						}),
+					),
 				],
-				&["project", "title", "brief"],
+				&["project"],
 			),
 		),
 		tool(

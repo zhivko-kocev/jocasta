@@ -184,6 +184,41 @@ pub fn over_budget_question(name: &str, said: &str, raise_by: f64) -> PopupView 
 	}
 }
 
+/// The budget question's other answer (0750), the default: nothing new starts until tomorrow.
+pub const KEEP_BUDGET: &str = "Keep it";
+
+/// Today's or a project's budget is spent (0750): `question` is `Today's budget is spent. Raise it by $10?`; raise it
+/// by `raise_by` dollars for today, or keep it.
+pub fn budget_question(question: &str, said: &str, raise_by: f64) -> PopupView {
+	PopupView {
+		title: "Jocasta: a budget is spent".to_owned(),
+		message: question.to_owned(),
+		detail: Some(format!("{said}. Nothing new starts until it is raised or the day ends; running threads go on.")),
+		choices: vec![raise_label(raise_by), KEEP_BUDGET.to_owned()],
+		fallback: KEEP_BUDGET.to_owned(),
+		code: None,
+		form: None,
+	}
+}
+
+/// The label of the over-time raise (0750): `Give it 60 minutes more`.
+pub fn more_time_label(minutes: f64) -> String {
+	format!("Give it {} minutes more", crate::frontier::protocol::js_number_text(minutes))
+}
+
+/// A thread that reached `threads.maxWallMinutes` (0750): give it `minutes` more and carry on, or stop it.
+pub fn over_time_question(name: &str, said: &str, minutes: f64) -> PopupView {
+	PopupView {
+		title: format!("Jocasta: {name} is over time"),
+		message: format!("{name} has run as long as a thread may. Give it more time, or stop the thread?"),
+		detail: Some(said.to_owned()),
+		choices: vec![more_time_label(minutes), STOP_THREAD.to_owned()],
+		fallback: STOP_THREAD.to_owned(),
+		code: None,
+		form: None,
+	}
+}
+
 /// How a question ended (0578): his answer (`Answered`, his Deny or Cancel included), three wrong codes
 /// (`WrongCodes`), the terminal it showed in left without an answer (`Closed`), or the asker stopped waiting
 /// (`Withdrawn`: the wait ran out, Jocasta is closing).

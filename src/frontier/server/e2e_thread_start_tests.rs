@@ -782,3 +782,46 @@ fn the_compaction_and_privacy_settings_agree_wherever_they_are_written_the_proje
 	assert_eq!(shared(&boss), shared(&overlay));
 	assert_eq!(shared(&a1), shared(&overlay));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_from_a_unit_fills_its_places_lets_given_arguments_win_and_refuses_an_unset_place_0755() {
+	let j = temp_jocasta();
+	let project = demo_project(j.root(), "demo").await;
+	let units = project_dir(&project.id).join("units");
+	fs::create_dir_all(&units).unwrap();
+	let unit = "title: Bump {{crate}}\nbrief: Bump {{crate}} to {{version}}.\ndone_when: [\"echo {{crate}}\"]\npaths: [\"crates/{{crate}}/**\"]\nmine: [retry]\n";
+	fs::write(units.join("bump.yml"), unit).unwrap();
+	with_server(ServerOptions { agent_wait_ms: Some(10_000), ..ServerOptions::default() }, |server| async move {
+		let listed = cli(&server, "thread units", &json!({ "project": "demo" })).await;
+		assert_eq!(listed.text, "bump: Bump {{crate}} (places: crate, version)");
+
+		let unset = json!({ "project": "demo", "from": "bump", "set": { "crate": "serde" } });
+		let refused = call(&server, "thread_start", &unset).await;
+		assert_eq!(refused.is_error, Some(true));
+		assert_eq!(
+			refused.text,
+			"thread_start: unit bump has a place {{version}} that isn't set; give it with set (--set version=<value>)."
+		);
+		let gone = cli(&server, "thread new", &json!({ "project": "demo", "from": "nope", "set": {} })).await;
+		assert!(gone.text.starts_with("jocasta thread new: there is no unit nope: "), "{}", gone.text);
+		assert!(gone.text.ends_with("; jocasta thread units demo lists the units."), "{}", gone.text);
+		assert!(server.herdr.of("createWorktree").is_empty());
+
+		server.herdr.state().omp_up_on_create = Some(AgentState::Idle);
+		let from = json!({
+			"project": "demo", "from": "bump", "set": { "crate": "serde", "version": "1.0.230" }, "done_when": ["echo given"],
+		});
+		let started = call(&server, "thread_start", &from).await;
+		assert_eq!(started.is_error, None, "{}", started.text);
+		let thread = server.service.context().threads.find("Bump serde").expect("the unit's title");
+		let task = thread.with(|t| t.task.clone()).expect("its task");
+		assert_eq!(
+			(task.brief.as_str(), task.done_when.as_slice()),
+			("Bump serde to 1.0.230.", &["echo given".to_owned()][..])
+		);
+		// The unit's contract goes through as the start's own `paths` and `mine` (0746).
+		let contract = task.contract.expect("its contract");
+		assert_eq!((contract.paths, contract.mine), (vec!["crates/serde/**".to_owned()], vec!["retry".to_owned()]));
+	})
+	.await;
+}

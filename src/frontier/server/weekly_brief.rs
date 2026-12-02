@@ -5,7 +5,7 @@
 //! asks a model.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -13,6 +13,7 @@ use serde_json::Value;
 use crate::frontier::brief::layout::lay_out;
 use crate::frontier::brief::model::{Brief, Fact, ListRow, Section};
 use crate::frontier::brief::store;
+use crate::frontier::server::boss::boss_home;
 use crate::frontier::server::check_costs::{CheckCost, CheckCosts};
 use crate::frontier::server::checks::checks_dir;
 use crate::frontier::server::context::ServiceContext;
@@ -21,8 +22,10 @@ use crate::frontier::server::egress::EGRESS_LOG;
 use crate::frontier::server::egress_list::{Allowlist, EgressLine, host_uses, read_log};
 use crate::frontier::server::journal::JOURNAL_FILE;
 use crate::frontier::server::production::{WeeklyNumbers, production_lines, weekly_numbers};
+use crate::frontier::server::sessions::{Clock, SessionIndex};
+use crate::frontier::server::spend::{Spender, spender_of};
 use crate::frontier::server::task_file::{TaskRecord, project_tasks, task_dir};
-use crate::shared::day::{DayRef, day_label, hhmm, weekday};
+use crate::shared::day::{DayRef, day_label, day_start, hhmm, local_day, weekday};
 use crate::shared::errors::{Error, Result};
 use crate::shared::paths::{data_dir, project_dir};
 use crate::shared::projects::Project;
@@ -61,6 +64,55 @@ pub struct Friction {
 	pub failed: (f64, u64),
 }
 
+/// The week's spend by who spent it (0750), in dollars: the boss, the threads (in worktrees), the project panes (in
+/// main checkouts) and the rest. Reported, never capped.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct RoleSpend {
+	pub boss: f64,
+	pub threads: f64,
+	pub projects: f64,
+	pub other: f64,
+}
+
+impl RoleSpend {
+	/// Adds `usd` to whoever `spender` is.
+	pub fn add(&mut self, spender: &Spender, usd: f64) {
+		match spender {
+			Spender::Boss => self.boss += usd,
+			Spender::Thread(_) => self.threads += usd,
+			Spender::Project(_) => self.projects += usd,
+			Spender::Other => self.other += usd,
+		}
+	}
+
+	/// `boss $1.20 · threads $30.00 · project panes $2.00 · other $0.50`.
+	pub fn line(&self) -> String {
+		format!(
+			"boss ${:.2} · threads ${:.2} · project panes ${:.2} · other ${:.2}",
+			self.boss, self.threads, self.projects, self.other
+		)
+	}
+}
+
+/// The spend of the 7 local days up to `now`'s in every omp session under `sessions_dir`, by who ran it (0750): read
+/// through a throwaway index, as the 7-day average's backfill reads (0668). `projects` are `(name, main checkout)`.
+pub async fn spend_by_role(sessions_dir: &Path, now: i64, boss: &Path, projects: &[(String, PathBuf)]) -> RoleSpend {
+	let today = local_day(now);
+	let days: Vec<String> = (0..7).map(|back| local_day(day_start(&today, -back))).collect();
+	let clock: Clock = Arc::new(move || now);
+	let mut index = SessionIndex::with_horizon(sessions_dir.to_path_buf(), 7, clock);
+	let files: Vec<PathBuf> = index.list(day_start(&today, -6)).into_iter().map(|session| session.file).collect();
+	index.warm(&files, || false).await;
+	let mut spend = RoleSpend::default();
+	for file in &files {
+		let Some(cwd) = index.cwd_of(file) else { continue };
+		let by_day = &index.read(file, true).cost_by_day;
+		let usd: f64 = days.iter().filter_map(|day| by_day.get(day)).sum();
+		spend.add(&spender_of(&cwd, boss, projects), usd);
+	}
+	spend
+}
+
 /// What the weekly brief is built from.
 pub struct WeeklyInput {
 	pub id: String,
@@ -74,6 +126,8 @@ pub struct WeeklyInput {
 	pub hosts: HostsWeek,
 	/// The latest friction run's shares; none when the weekly review has written none.
 	pub friction: Option<Friction>,
+	/// The week's spend by role (0750).
+	pub spend_by_role: RoleSpend,
 }
 
 /// The brief, its flows laid out (it has none).
@@ -90,6 +144,7 @@ pub fn build(input: &WeeklyInput) -> Brief {
 	if production.is_empty() {
 		production.push(Fact { label: "Projects".to_owned(), value: "no thread records yet".to_owned(), url: None });
 	}
+	production.push(Fact { label: "Spend by role".to_owned(), value: input.spend_by_role.line(), url: None });
 	let mut journal: Vec<Fact> =
 		input.numbers.rows().into_iter().map(|(label, value)| Fact { label, value, url: None }).collect();
 	let hosts = format!("{} ({} new)", input.hosts.contacted, input.hosts.new);
@@ -149,8 +204,9 @@ pub fn build(input: &WeeklyInput) -> Brief {
 	}
 }
 
-/// The journal's `stuck` and `over_budget` lines of the window as rows, oldest first: `acme-api/Retry: stuck: quick
-/// failed 3×` and when it happened. `names` maps `<project id>/<task id>` to the project's and the thread's names.
+/// The journal's `stuck`, `over_budget` and `over_time` lines of the window as rows, oldest first: `acme-api/Retry:
+/// stuck: quick failed 3×` and when it happened; a day's or a project's budget (0750) is `today: over budget: …` or
+/// `acme-api: over budget: …`. `names` maps `<project id>/<task id>` to the project's and the thread's names.
 pub fn trouble_rows<S: AsRef<str>>(
 	lines: impl IntoIterator<Item = S>,
 	from_ms: i64,
@@ -170,10 +226,21 @@ pub fn trouble_rows<S: AsRef<str>>(
 				let number = |key: &str| value.get(key).and_then(Value::as_f64).unwrap_or_default();
 				format!("over budget: ${:.2} of ${}", number("spent"), number("budget"))
 			}
+			"over_time" => {
+				let number = |key: &str| value.get(key).and_then(Value::as_f64).unwrap_or_default();
+				format!("over time: {} min of {} min", number("spent_min"), number("cap_min"))
+			}
 			_ => continue,
 		};
 		let key = format!("{}/{}", text("project"), text("thread"));
-		let who = names.get(&key).map_or_else(|| key.clone(), |(project, title)| format!("{project}/{title}"));
+		let who = match text("scope") {
+			"day" => "today".to_owned(),
+			"project" => names
+				.iter()
+				.find(|(known, _)| known.split_once('/').is_some_and(|(project, _)| project == text("project")))
+				.map_or_else(|| text("project").to_owned(), |(_, (project, _))| project.clone()),
+			_ => names.get(&key).map_or_else(|| key.clone(), |(project, title)| format!("{project}/{title}")),
+		};
 		rows.push(ListRow {
 			text: format!("{who}: {what}"),
 			url: None,
@@ -294,6 +361,9 @@ async fn refresh(c: &Arc<ServiceContext>, monday: &str) -> Result<()> {
 	let now = c.day.now_ms();
 	let (from, to) = (now - WEEK_MS, now + 1);
 	let journal = std::fs::read_to_string(data_dir().join(JOURNAL_FILE)).unwrap_or_default();
+	let sessions_dir = c.sessions.lock().await.dir.clone();
+	let mains: Vec<(String, PathBuf)> = c.places.listed().into_iter().map(|p| (p.name, p.main_path)).collect();
+	let spend_by_role = spend_by_role(&sessions_dir, now, &boss_home(), &mains).await;
 	let mut projects = Vec::new();
 	let mut all_records: Vec<(String, Vec<TaskRecord>)> = Vec::new();
 	let mut names: HashMap<String, (String, String)> = HashMap::new();
@@ -334,6 +404,7 @@ async fn refresh(c: &Arc<ServiceContext>, monday: &str) -> Result<()> {
 		leftovers,
 		hosts: hosts_week(&egress_lines(&all_records), from, to, &Allowlist::load()),
 		friction: latest_friction(&data_dir().join("friction")),
+		spend_by_role,
 	};
 	let mut brief = build(&input);
 	lay_out(&mut brief).map_err(Error::other)?;

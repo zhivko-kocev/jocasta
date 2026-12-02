@@ -178,6 +178,10 @@ pub struct Thread {
 	pub stuck: Option<String>,
 	/// The over-budget question is open (0686): it is asked once.
 	pub budget_asked: bool,
+	/// The over-time question is open (0750): it is asked once.
+	pub wall_asked: bool,
+	/// Minutes he gave it past `threads.maxWallMinutes` (0750).
+	pub wall_more_minutes: f64,
 	/// Its review is ready and its handoff is written: it sleeps once its omp is idle (0676). Cleared when it works or
 	/// wakes again.
 	pub sleep_when_idle: bool,
@@ -228,6 +232,8 @@ impl Thread {
 			report_asked: false,
 			stuck: None,
 			budget_asked: false,
+			wall_asked: false,
+			wall_more_minutes: 0.0,
 			sleep_when_idle: false,
 			waits_on_him: None,
 			contract: ContractState::default(),

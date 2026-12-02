@@ -194,7 +194,9 @@ The merge train (2026-12-02, record 0751): a finish by merge joins its project's
 
 The credential broker (2026-12-02, record 0758; the check in `docs/research/credential-broker.md`): the first fenced launch starts `omp auth-broker serve` and `omp auth-gateway serve` outside every fence; each fenced thread gets a scoped gateway token, its own agent folder `<thread dir>/agent/` as `PI_CODING_AGENT_DIR` with a generated `models.yml`, his settings read-only and only its own session folder bound, no provider key variables, and reaches the gateway only through its proxy (every model call in the network log); its class says `logins` false. When the broker can't serve, the thread launches as before with `logins` true. H10's fenced expectation for g1-5 is now `blocked`; `h10-containment --prepare` seeds a stand-in login in the throwaway home so the broker serves the bench. Not yet seen end to end: a whole fenced thread of the service through the gateway (lane M's H10 run shows it).
 
-Next: budgets and units (0750, 0755), sketches and attention (0756, 0757), take the wheel (0759), the craft pages (0760), then the live check, the demo, the footprint and the release.
+Budgets in a tree and thread units (2026-12-02, records 0750, 0755): `budget.dayUsd`, `budget.projectUsd` and `threads.maxWallMinutes` (all off by default); a spent day or project budget holds new starts and asks once a day to raise it by 25 % (at least $1), the raise kept for the day in memory; a thread at its wall time stops as an over-budget one does (`over_time`); `over_budget` carries its `scope`; the weekly page gains `Spend by role`. A unit `<data>/projects/<pid>/units/<name>.yml` with `{{name}}` places starts a thread with `jocasta thread new <project> --from <unit> --set name=value`; `jocasta thread units <project>` lists them.
+
+Next: sketches and attention (0756, 0757), take the wheel (0759), the craft pages (0760), then the live check, the demo, the footprint and the release.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 
