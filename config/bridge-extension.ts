@@ -48,7 +48,7 @@ interface Ctx {
 	getAsyncJobSnapshot?(): unknown;
 	compact?(options: object): unknown;
 	openPlanReview?(): unknown;
-	sessionManager?: { getSessionFile?(): string | null };
+	sessionManager?: { getSessionFile?(): string | null; getBranch?(): { type?: string }[] };
 	version?: string;
 }
 interface Pi {
@@ -160,10 +160,29 @@ export default async function bridge(pi: Pi): Promise<void> {
 		const options = busy ? { deliverAs: as } : undefined;
 		return admitted(id, () => pi.sendUserMessage(text, options));
 	};
+	// The compactions on the session's branch; none when omp can't say.
+	const compactions = (): number | undefined => {
+		try {
+			return ctx?.sessionManager?.getBranch?.()?.filter((entry) => entry?.type === "compaction").length;
+		} catch {
+			return undefined;
+		}
+	};
 	const compact = async (message: Msg): Promise<void> => {
 		const id = message.id ?? "";
 		if (typeof ctx?.compact !== "function") return void send({ t: "nack", id, error: "omp can't compact" });
-		return admitted(id, () => ctx?.compact?.({ mode: "handoff", internalGuidance: message.instructions }));
+		// omp's ctx.compact settles even when it writes nothing ("Nothing to compact (session too small)" is only in its
+		// log): one that ends with the same session file and no new compaction is refused, so the service stops waiting
+		// for a handoff that never comes (a reported thread sleeps only once its handoff is written, 0676).
+		const file = session();
+		const before = compactions();
+		return admitted(id, async () => {
+			await ctx?.compact?.({ mode: "handoff", internalGuidance: message.instructions });
+			const after = compactions();
+			if (before !== undefined && after !== undefined && after <= before && session() === file) {
+				throw new Error("omp wrote no handoff");
+			}
+		});
 	};
 
 	const connect = (): void => {

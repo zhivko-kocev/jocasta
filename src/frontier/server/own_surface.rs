@@ -9,9 +9,11 @@
 //! replaces (`respawn`) or closes has its whole process tree ended first (0486).
 
 use std::collections::HashMap;
+use std::panic::AssertUnwindSafe;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
@@ -37,6 +39,34 @@ const WORKTREE_MS: i64 = 120_000;
 
 fn failed(what: &str, error: impl std::fmt::Display) -> SurfaceError {
 	SurfaceError::new("error", format!("{what}: {error}"))
+}
+
+/// A job for the pane starter thread.
+type StartJob = Box<dyn FnOnce() + Send>;
+
+/// Runs `job` on the one thread that starts pane processes, made at the first start and kept for the process's life
+/// (opening a ConPTY takes tens of milliseconds, so it never runs on the runtime's threads). Not tokio's blocking
+/// pool: a child's parent-death signal (`PR_SET_PDEATHSIG`, which `bwrap --die-with-parent` sets for a fenced pane,
+/// 0730) fires when the thread that forked it ends, not the process, and tokio ends a blocking thread after 10 idle
+/// seconds, which killed every fenced pane's sandbox about 10 s after its start. A job that panics ends only itself.
+pub(crate) async fn on_starter<T: Send + 'static>(job: impl FnOnce() -> T + Send + 'static) -> std::io::Result<T> {
+	static STARTER: LazyLock<Option<Sender<StartJob>>> = LazyLock::new(|| {
+		let (jobs, inbox) = channel::<StartJob>();
+		let body = move || {
+			for job in inbox {
+				let _ = std::panic::catch_unwind(AssertUnwindSafe(job));
+			}
+		};
+		std::thread::Builder::new().name("pane-starter".to_owned()).spawn(body).ok()?;
+		Some(jobs)
+	});
+	let gone = || std::io::Error::other("the pane starter thread isn't running");
+	let (done, answer) = tokio::sync::oneshot::channel();
+	let job: StartJob = Box::new(move || {
+		let _ = done.send(job());
+	});
+	STARTER.as_ref().ok_or_else(gone)?.send(job).map_err(|_| gone())?;
+	answer.await.map_err(|_| std::io::Error::other("the pane's start ended without an answer"))
 }
 
 /// The surface over the shell's `Hub`.
@@ -74,7 +104,7 @@ impl OwnSurface {
 		}
 		let hub = Arc::clone(&self.hub);
 		let start = Start { argv: command.to_vec(), cwd: cwd.to_path_buf(), env: env.cloned().unwrap_or_default() };
-		tokio::task::spawn_blocking(move || hub.start(&start))
+		on_starter(move || hub.start(&start))
 			.await
 			.map_err(|error| failed("the pane's process didn't start", error))?
 			.map_err(|error| {

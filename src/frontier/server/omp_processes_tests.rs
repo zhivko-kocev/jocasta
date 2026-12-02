@@ -349,3 +349,15 @@ async fn a_report_for_a_pane_that_is_no_thread_is_ignored_and_a_stopping_service
 	t.ctx.omps.host_reports("p1", Some(AgentState::Working));
 	assert_eq!(host_of(&thread), None);
 }
+
+/// A short turn's two reports, `working` then `idle`, both reach the lifecycle though the first isn't handled yet:
+/// the thread ends idle. Compared with the handled state alone, the `idle` was dropped and the thread stayed working,
+/// so a fast review never became ready and its pane never slept (H11's sig-1).
+#[tokio::test]
+async fn a_short_turns_idle_right_after_its_working_still_reaches_the_lifecycle() {
+	let (t, thread, _folder) = bridged();
+	t.ctx.omps.host_reports("p1", Some(AgentState::Working));
+	t.ctx.omps.host_reports("p1", Some(AgentState::Idle));
+	t.ctx.lifecycle.settled().await;
+	assert_eq!(thread.with(|thread| thread.state), AgentState::Idle);
+}

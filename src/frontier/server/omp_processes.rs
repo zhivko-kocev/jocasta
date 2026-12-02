@@ -230,10 +230,14 @@ impl OmpTracker {
 			}
 			return;
 		};
-		if Some(state) != was {
+		let changed = Some(state) != was;
+		if changed {
 			log(LogLevel::Info, "threads", &format!("{name}: omp reports {}", state.as_str()), None);
 		}
-		if state != settled(now_state) {
+		// Compared with its last report too, not only the thread's state: that is the state handled so far, which lags
+		// the lifecycle's queue, so a short turn's `idle` right after its queued `working` would be dropped and the
+		// thread left working (its review never ready, its pane never asleep).
+		if changed || state != settled(now_state) {
 			c.lifecycle.state_changed(pane_id, state, StateSource::Host);
 		}
 	}

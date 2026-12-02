@@ -59,3 +59,28 @@ fn a_notification_with_a_link_offers_the_click_and_waits_for_it() {
 		["notify-send", "--app-name=Jocasta", "-A", "default=Open", "--wait", "--", "demo/Readme line", "done"]
 	);
 }
+
+/// A pane's process lives on while the service runs: a fenced pane's `bwrap --die-with-parent` (0730) is killed when
+/// the thread that forked it ends, and a pane started from tokio's blocking pool died as soon as that thread idled out
+/// (10 s in the service; 50 ms here).
+#[cfg(target_os = "linux")]
+#[test]
+fn a_pane_process_outlives_the_thread_that_started_it() {
+	if on_path("setpriv", None).is_none() {
+		eprintln!("skipped: setpriv isn't installed; it sets the parent-death signal as bwrap does");
+		return;
+	}
+	let runtime = tokio::runtime::Builder::new_multi_thread()
+		.thread_keep_alive(Duration::from_millis(50))
+		.build()
+		.expect("a runtime");
+	let started = runtime.block_on(on_starter(|| {
+		std::process::Command::new("setpriv").args(["--pdeathsig", "KILL", "--", "sleep", "30"]).spawn()
+	}));
+	let mut child = started.expect("the starter").expect("sleep starts");
+	std::thread::sleep(Duration::from_millis(1000));
+	let alive = child.try_wait().expect("its state").is_none();
+	let _ = child.kill();
+	let _ = child.wait();
+	assert!(alive, "the pane's process died with the thread that started it");
+}

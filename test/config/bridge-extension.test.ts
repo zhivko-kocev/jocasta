@@ -148,10 +148,13 @@ test("/plan-review opens omp's plan review instead of a message", async () => {
 
 test("a compact message runs ctx.compact as a handoff with its guidance and is acked; without it, a nack", async () => {
 	const calls: object[] = [];
+	const branch: { type: string }[] = [{ type: "message" }];
 	const run = await connected({
 		compact: (options: object) => {
 			calls.push(options);
+			branch.push({ type: "compaction" });
 		},
+		sessionManager: { getSessionFile: () => "/s/one.jsonl", getBranch: () => branch },
 	});
 	run.push({ t: "compact", id: "c1", mode: "handoff", instructions: "keep the plan" });
 	expect(await run.answered("c1")).toEqual({ t: "ack", id: "c1" });
@@ -159,6 +162,19 @@ test("a compact message runs ctx.compact as a handoff with its guidance and is a
 	const bare = await connected({});
 	bare.push({ t: "compact", id: "c2", instructions: "x" });
 	expect(await bare.answered("c2")).toMatchObject({ t: "nack", id: "c2" });
+});
+
+test("a compact that writes nothing (omp's 'session too small') is a nack, so the service stops waiting for a handoff", async () => {
+	const run = await connected({
+		compact: () => {},
+		sessionManager: { getSessionFile: () => "/s/one.jsonl", getBranch: () => [{ type: "message" }] },
+	});
+	run.push({ t: "compact", id: "c3", instructions: "x" });
+	expect(await run.answered("c3")).toEqual({ t: "nack", id: "c3", error: "omp wrote no handoff" });
+	// An omp that can't show its branch is taken at its word, as before.
+	const blind = await connected({ compact: () => {} });
+	blind.push({ t: "compact", id: "c4", instructions: "x" });
+	expect(await blind.answered("c4")).toEqual({ t: "ack", id: "c4" });
 });
 
 test("abort and shutdown messages reach ctx.abort and ctx.shutdown", async () => {
