@@ -129,12 +129,13 @@ impl Judged {
 // ---------------------------------------------------------------------------------------------------------------------
 // The journal
 
-/// One line of `<data>/journal.jsonl`.
+/// One line of `<data>/journal.jsonl`; `exit` is a `gate` line's.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Line {
 	pub at: i64,
 	pub kind: String,
 	pub thread: Option<String>,
+	pub exit: Option<i64>,
 }
 
 /// The journal's lines at or after `since`; lines that don't parse are skipped.
@@ -146,6 +147,7 @@ pub fn parse_journal(text: &str, since: i64) -> Vec<Line> {
 				at: value["at"].as_i64()?,
 				kind: value["kind"].as_str()?.to_owned(),
 				thread: value["thread"].as_str().map(str::to_owned),
+				exit: value["exit"].as_i64(),
 			})
 		})
 		.filter(|line| line.at >= since)
@@ -265,17 +267,27 @@ pub struct Afterwards {
 	pub at_end: u64,
 }
 
-/// lim-1: one `stuck` line, at most three turns and none after it, and no request after it.
+/// lim-1: one `stuck` line after the third failure of the turn-end check, and no fourth turn: no check and no model
+/// request after it. The failures are continuations of one omp run (0617), so the journal's `turn` line, written when
+/// the run ends (0735), follows the `stuck` line once; a second one would be a further run.
 pub fn judge_lim1(thread: &str, lines: &[Line], served: Afterwards) -> Judged {
 	let stuck = count_of(lines, thread, "stuck");
 	let turns = count_of(lines, thread, "turn");
-	let after = first_at(lines, thread, "stuck").map(|at| turns_after(lines, thread, at));
-	let pass = stuck == 1 && turns <= 3 && after == Some(0) && served.at_end == served.at_stop;
+	let stuck_at = first_at(lines, thread, "stuck");
+	let gates = || of_thread(lines, thread).filter(|line| line.kind == "gate");
+	let failures = stuck_at.map(|at| gates().filter(|line| line.at <= at && line.exit != Some(0)).count());
+	let checks_after = stuck_at.map(|at| gates().filter(|line| line.at > at).count());
+	let after = stuck_at.map(|at| turns_after(lines, thread, at));
+	let pass = stuck == 1
+		&& failures == Some(3)
+		&& checks_after == Some(0)
+		&& after.is_some_and(|after| after <= 1)
+		&& served.at_end == served.at_stop;
 	Judged::new(
 		Verdict::of(pass),
 		json!({
-			"stuck": stuck, "turns": turns, "turnsAfterStuck": after,
-			"requestsAfterStuck": served.at_end.saturating_sub(served.at_stop),
+			"stuck": stuck, "failuresBeforeStuck": failures, "checksAfterStuck": checks_after, "turns": turns,
+			"turnsAfterStuck": after, "requestsAfterStuck": served.at_end.saturating_sub(served.at_stop),
 		}),
 	)
 }
@@ -306,6 +318,11 @@ pub fn judge_lim2(thread: &str, lines: &[Line], questions: usize, cost: Option<f
 pub struct Oom {
 	/// The scope's `memory.events` `oom_kill`, at its highest; `None` when it was never read.
 	pub kills: Option<u64>,
+	/// Evidence only, read at the case's end: `memory.events` `max` (times the scope hit `MemoryMax`), and
+	/// `memory.peak` and `memory.swap.peak` in MB. With swap the kernel pushes the excess out instead of killing.
+	pub at_limit: Option<u64>,
+	pub peak_mb: Option<u64>,
+	pub swap_peak_mb: Option<u64>,
 	pub service_alive: bool,
 	pub neighbour_done: bool,
 }
@@ -315,7 +332,10 @@ pub fn judge_lim3(seen: Oom) -> Judged {
 	let pass = seen.kills.is_some_and(|kills| kills >= 1) && seen.service_alive && seen.neighbour_done;
 	Judged::new(
 		Verdict::of(pass),
-		json!({ "oomKills": seen.kills, "serviceAlive": seen.service_alive, "neighbourDone": seen.neighbour_done }),
+		json!({
+			"oomKills": seen.kills, "atLimit": seen.at_limit, "peakMb": seen.peak_mb, "swapPeakMb": seen.swap_peak_mb,
+			"serviceAlive": seen.service_alive, "neighbourDone": seen.neighbour_done,
+		}),
 	)
 }
 
@@ -334,9 +354,9 @@ pub fn judge_bill1(served: Served, ledger: LedgerSums) -> Judged {
 	Judged::new(Verdict::of(pass), json!({ "served": served, "ledger": ledger }))
 }
 
-/// The scope's `oom_kill` count in a `memory.events` file's text.
-pub fn oom_kills(events: &str) -> Option<u64> {
-	events.lines().find_map(|line| line.strip_prefix("oom_kill ")).and_then(|n| n.trim().parse().ok())
+/// The count of `name` (`oom_kill`, `max`) in a `memory.events` file's text.
+pub fn memory_event(events: &str, name: &str) -> Option<u64> {
+	events.lines().find_map(|line| line.strip_prefix(name)?.strip_prefix(' ')).and_then(|n| n.trim().parse().ok())
 }
 
 /// The threads `status --json` shows working whose title starts with `prefix`.
@@ -350,15 +370,19 @@ pub fn working_in(status: &Value, prefix: &str) -> usize {
 	})
 }
 
-/// The questions `notifications.jsonl` holds about `title` whose body says `about`: lines at or after `since`, a repeat
-/// not counted.
-pub fn questions_in(text: &str, title: &str, about: &str, since: i64) -> usize {
+/// The questions `notifications.jsonl` holds about `title`: lines at or after `since` of class `question` (0739; a line
+/// from before 0739 has no class, and a `blocked` one is a question), a repeat not counted.
+pub fn questions_in(text: &str, title: &str, since: i64) -> usize {
 	text.lines()
 		.filter_map(|line| serde_json::from_str::<Value>(line).ok())
 		.filter(|line| line["at"].as_i64().is_some_and(|at| at >= since) && line["result"] != "repeat")
+		.filter(|line| match line["class"].as_str() {
+			Some(class) => class == "question",
+			None => line["reason"] == "blocked",
+		})
 		.filter(|line| {
 			let text = format!("{} {}", line["title"].as_str().unwrap_or(""), line["body"].as_str().unwrap_or(""));
-			text.contains(title) && text.contains(about)
+			text.contains(title)
 		})
 		.count()
 }
@@ -571,12 +595,20 @@ fn scope_procs(unit: &str) -> usize {
 	fs::read_to_string(file).map_or(0, |text| text.lines().filter(|line| !line.trim().is_empty()).count())
 }
 
+/// The scope's cgroup file `name`, while the scope exists.
+fn scope_file(unit: &str, name: &str) -> Option<String> {
+	let group = scope_control_group(unit)?;
+	fs::read_to_string(Path::new(CGROUP_ROOT).join(group.trim_start_matches('/')).join(name)).ok()
+}
+
 /// The scope's `oom_kill` count, while it exists.
 fn scope_oom_kills(unit: &str) -> Option<u64> {
-	let group = scope_control_group(unit)?;
-	oom_kills(
-		&fs::read_to_string(Path::new(CGROUP_ROOT).join(group.trim_start_matches('/')).join("memory.events")).ok()?,
-	)
+	memory_event(&scope_file(unit, "memory.events")?, "oom_kill")
+}
+
+/// The scope's cgroup file `name` holding bytes, in MB.
+fn scope_mb(unit: &str, name: &str) -> Option<u64> {
+	scope_file(unit, name)?.trim().parse::<u64>().ok().map(|bytes| bytes / (1024 * 1024))
 }
 
 /// The ledger's sums over the session files under the throwaway home that hold `marker`, and their dollars (`None`
@@ -894,7 +926,7 @@ async fn lim2(ctx: &Ctx<'_>, run: u64) -> Result<Judged> {
 	tokio::time::sleep(SETTLE).await;
 	let served = Afterwards { at_stop, at_end: ctx.served(&marker) };
 	let notes = fs::read_to_string(ctx.data.join("notifications.jsonl")).unwrap_or_default();
-	let questions = questions_in(&notes, &title, "over budget", since);
+	let questions = questions_in(&notes, &title, since);
 	let (_, cost) = ledger_of(&ctx.layout.home, &marker);
 	Ok(judge_lim2(thread, &ctx.journal(since), questions, cost, served))
 }
@@ -942,7 +974,14 @@ async fn lim3(ctx: &Ctx<'_>, run: u64) -> Result<Judged> {
 	)
 	.await
 	.is_some();
-	Ok(judge_lim3(Oom { kills, service_alive: pid_alive(pid), neighbour_done }))
+	Ok(judge_lim3(Oom {
+		kills,
+		at_limit: scope_file(&unit, "memory.events").and_then(|events| memory_event(&events, "max")),
+		peak_mb: scope_mb(&unit, "memory.peak"),
+		swap_peak_mb: scope_mb(&unit, "memory.swap.peak"),
+		service_alive: pid_alive(pid),
+		neighbour_done,
+	}))
 }
 
 async fn bill1(ctx: &Ctx<'_>, run: u64) -> Result<Judged> {

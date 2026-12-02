@@ -233,7 +233,12 @@ test("hello, welcome tools, a call's result and a prompt through sendUserMessage
 	expect(lines.some((line) => line.t === "event" && line.name === "caps")).toBe(true);
 	const stop = await handlers.get("session_stop")?.({}, context);
 	expect(stop).toEqual({ continue: true, additionalContext: "fix the gate" });
-	expect(await handlers.get("session_stop")?.({ stop_hook_active: true }, context)).toBeUndefined();
+	// A continuation's turn end is asked too (0617, 0677): the loop ends by the service's cap, not here.
+	expect(await handlers.get("session_stop")?.({ stop_hook_active: true }, context)).toEqual({
+		continue: true,
+		additionalContext: "fix the gate",
+	});
+	expect(lines.filter((line) => line.t === "stop")).toHaveLength(2);
 	delete process.env.JOCASTA_BRIDGE;
 	expect(sent).toEqual([]);
 });

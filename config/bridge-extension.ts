@@ -37,7 +37,6 @@ interface Ev {
 	toolName?: string;
 	result?: { details?: Details };
 	details?: Details;
-	stop_hook_active?: boolean;
 	signal?: AbortSignal;
 }
 interface Ctx {
@@ -300,7 +299,9 @@ export default async function bridge(pi: Pi): Promise<void> {
 	pi.on("plan_review_resolved", () => event("input", { open: false, kind: "plan" }));
 	pi.on("session_stop", async (e: Ev, context: Ctx) => {
 		ctx = context;
-		if (e.stop_hook_active || e.signal?.aborted || !up) return undefined;
+		// Every turn end is asked, a continuation's too: the service decides (once per tree, 0617) and ends the loop
+		// by its loop cap (0677); omp's own cap on continuations stays the backstop.
+		if (e.signal?.aborted || !up) return undefined;
 		try {
 			const answer = await request({ t: "stop" }, e.signal);
 			const text = String(answer.context ?? "");

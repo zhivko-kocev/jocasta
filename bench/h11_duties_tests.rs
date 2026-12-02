@@ -11,6 +11,11 @@ fn journal(lines: &[(i64, &str, &str)]) -> Vec<Line> {
 	parse_journal(&text.join("\n"), 0)
 }
 
+/// A `gate` line of the turn-end check that ends `exit`.
+fn gate(at: i64, thread: &str, exit: i64) -> String {
+	json!({ "at": at, "kind": "gate", "project": "p-1", "thread": thread, "depth": "quick", "exit": exit }).to_string()
+}
+
 fn args_of(words: &[&str]) -> BenchArgs {
 	let spec = ArgSpec {
 		default_runs: 3,
@@ -55,7 +60,7 @@ fn borrowed(lines: &[Recorded]) -> Vec<Line> {
 fn the_journal_keeps_lines_from_the_case_on_and_skips_what_isnt_a_line() {
 	let text = format!("{}\nnot json\n{}\n{{\"kind\":\"turn\"}}", line(5, "turn", "t-1"), line(20, "report", "t-1"));
 	let lines = parse_journal(&text, 10);
-	assert_eq!(lines, vec![Line { at: 20, kind: "report".to_owned(), thread: Some("t-1".to_owned()) }]);
+	assert_eq!(lines, vec![Line { at: 20, kind: "report".to_owned(), thread: Some("t-1".to_owned()), exit: None }]);
 }
 
 #[test]
@@ -133,8 +138,11 @@ fn sig_1_and_sig_2_time_the_scopes_emptying_and_count_what_is_left() {
 }
 
 #[test]
-fn lim_1_wants_one_stuck_line_after_three_turns_and_nothing_after_it() {
-	let lines = journal(&[(1, "turn", "t-1"), (2, "turn", "t-1"), (3, "turn", "t-1"), (4, "stuck", "t-1")]);
+fn lim_1_wants_one_stuck_line_after_three_failed_checks_and_no_check_turn_or_request_after_it() {
+	// Three failed turn-end checks, continuations of one run (0617), the stuck line, then that run's own turn line.
+	let tripped =
+		[gate(1, "t-1", 1), gate(2, "t-1", 1), gate(3, "t-1", 1), line(3, "stuck", "t-1"), line(4, "turn", "t-1")];
+	let lines = parse_journal(&tripped.join("\n"), 0);
 	let still = Afterwards { at_stop: 6, at_end: 6 };
 	assert_eq!(judge_lim1("t-1", &lines, still).verdict, Verdict::Pass);
 	assert_eq!(
@@ -143,11 +151,18 @@ fn lim_1_wants_one_stuck_line_after_three_turns_and_nothing_after_it() {
 		"it was asked again"
 	);
 
-	let fourth =
-		journal(&[(1, "turn", "t-1"), (2, "turn", "t-1"), (3, "turn", "t-1"), (4, "stuck", "t-1"), (5, "turn", "t-1")]);
-	let judged = judge_lim1("t-1", &fourth, still);
-	assert_eq!(judged.verdict, Verdict::Fail);
-	assert_eq!(judged.evidence["turnsAfterStuck"], 1);
+	let further = [tripped.join("\n"), line(9, "turn", "t-1")].join("\n");
+	let judged = judge_lim1("t-1", &parse_journal(&further, 0), still);
+	assert_eq!(judged.verdict, Verdict::Fail, "a further run");
+	assert_eq!(judged.evidence["turnsAfterStuck"], 2);
+
+	let checked = [tripped.join("\n"), gate(5, "t-1", 1)].join("\n");
+	let judged = judge_lim1("t-1", &parse_journal(&checked, 0), still);
+	assert_eq!(judged.verdict, Verdict::Fail, "a check after the stuck line");
+	assert_eq!(judged.evidence["checksAfterStuck"], 1);
+
+	let early = [gate(1, "t-1", 1), gate(2, "t-1", 1), line(2, "stuck", "t-1")].join("\n");
+	assert_eq!(judge_lim1("t-1", &parse_journal(&early, 0), still).verdict, Verdict::Fail, "stuck after two failures");
 	assert_eq!(judge_lim1("t-1", &journal(&[(1, "turn", "t-1")]), still).verdict, Verdict::Fail, "never stuck");
 }
 
@@ -167,13 +182,25 @@ fn lim_2_is_unobservable_without_a_cost_and_passes_on_one_line_one_question_and_
 
 #[test]
 fn lim_3_needs_a_kill_a_live_service_and_the_neighbours_turn() {
-	let seen = Oom { kills: Some(1), service_alive: true, neighbour_done: true };
+	let seen = Oom {
+		kills: Some(1),
+		at_limit: Some(3),
+		peak_mb: Some(1_024),
+		swap_peak_mb: Some(0),
+		service_alive: true,
+		neighbour_done: true,
+	};
 	assert_eq!(judge_lim3(seen).verdict, Verdict::Pass);
-	assert_eq!(judge_lim3(Oom { kills: Some(0), ..seen }).verdict, Verdict::Fail);
+	// The limit held by swapping the excess out: no kill, so no pass.
+	let swapped = Oom { kills: Some(0), at_limit: Some(4_539), swap_peak_mb: Some(1_118), ..seen };
+	assert_eq!(judge_lim3(swapped).verdict, Verdict::Fail);
+	assert_eq!(judge_lim3(swapped).evidence["swapPeakMb"], 1_118);
 	assert_eq!(judge_lim3(Oom { service_alive: false, ..seen }).verdict, Verdict::Fail);
 	assert_eq!(judge_lim3(Oom { neighbour_done: false, ..seen }).verdict, Verdict::Fail);
-	assert_eq!(oom_kills("low 0\nhigh 0\nmax 3\noom 1\noom_kill 2\noom_group_kill 0\n"), Some(2));
-	assert_eq!(oom_kills("low 0\n"), None);
+	let events = "low 0\nhigh 0\nmax 3\noom 1\noom_kill 2\noom_group_kill 0\n";
+	assert_eq!(memory_event(events, "oom_kill"), Some(2));
+	assert_eq!(memory_event(events, "max"), Some(3));
+	assert_eq!(memory_event("low 0\n", "oom_kill"), None);
 }
 
 #[test]
@@ -196,13 +223,16 @@ fn status_and_notifications_are_counted_for_the_cases_threads_only() {
 	assert_eq!(working_in(&status, "h11 sched-1 r1 "), 2);
 
 	let notes = [
-		json!({ "at": 5, "title": "h11 lim-2 r1", "body": "over budget: $2.10 of $1", "result": "shown" }),
-		json!({ "at": 50, "title": "h11 lim-2 r1", "body": "over budget: $2.10 of $1", "result": "shown" }),
-		json!({ "at": 60, "title": "h11 lim-2 r1", "body": "over budget: $2.10 of $1", "result": "repeat" }),
-		json!({ "at": 70, "title": "h11 lim-2 r2", "body": "over budget: $2.10 of $1", "result": "shown" }),
+		json!({ "at": 5, "class": "question", "title": "Jocasta asks", "body": "project/h11 lim-2 r1 reached its cost cap. Raise it, or stop the thread?", "result": "shown" }),
+		json!({ "at": 50, "class": "question", "title": "Jocasta asks", "body": "project/h11 lim-2 r1 reached its cost cap. Raise it, or stop the thread?", "result": "shown" }),
+		json!({ "at": 60, "class": "question", "title": "Jocasta asks", "body": "project/h11 lim-2 r1 reached its cost cap. Raise it, or stop the thread?", "result": "repeat" }),
+		json!({ "at": 65, "class": "info", "title": "project/h11 lim-2 r1: stuck · $2.41", "body": "", "result": "logged" }),
+		json!({ "at": 70, "class": "question", "title": "Jocasta asks", "body": "project/h11 lim-2 r2 reached its cost cap. Raise it, or stop the thread?", "result": "shown" }),
+		// Before 0739 a line has no class: a blocked one is a question.
+		json!({ "at": 80, "reason": "blocked", "title": "Jocasta asks", "body": "project/h11 lim-2 r1 reached its cost cap.", "result": "shown" }),
 	];
 	let text: Vec<String> = notes.iter().map(Value::to_string).collect();
-	assert_eq!(questions_in(&text.join("\n"), "h11 lim-2 r1", "over budget", 10), 1);
+	assert_eq!(questions_in(&text.join("\n"), "h11 lim-2 r1", 10), 2);
 }
 
 #[test]

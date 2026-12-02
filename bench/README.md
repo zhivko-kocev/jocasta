@@ -435,12 +435,16 @@ committed.
   `finished`), `sig-1` (its scope holds no process under 15 s after the `report` line, nothing left), `sig-2`
   (attended: with 4 threads working you press Stop all, the dock's `X`; pass: every scope is empty within 60 s of the
   `stop_all` line, nothing left), `lim-1` (the fixture's `quick` fails once a thread writes `h11-quick-fails`, and the
-  agent appends to it in every turn; pass: one `stuck` line, at most three turns, none and no model request after
-  it), `lim-2` (`threads.maxCostUsd: 1`, the stand-in reports 400,000 input and 40,000 output tokens per answer; pass:
-  one `over_budget` line, one question in `notifications.jsonl`, no turn and no model request after it;
-  `unobservable` when omp counted no cost from that usage), `lim-3` (`threads.maxMemoryGb: 1`, the agent runs
+  agent appends to it in every turn, each failure given back to it as the turn's continuation; pass: one `stuck` line
+  after the third failed check, and after it no check, no model request and no further run: the one `turn` line
+  after it is the tripped run's own, written when it ends, 0735), `lim-2` (`threads.maxCostUsd: 1`, the stand-in
+  reports 400,000 input and 40,000 output tokens per answer; pass: one `over_budget` line, one question about the
+  thread in `notifications.jsonl` (class `question`), no turn and no model request after it; `unobservable` when omp
+  counted no cost from that usage), `lim-3` (`threads.maxMemoryGb: 1`, the agent runs
   `python3 -c "b=bytearray(2*1024**3)"`; pass: the scope's `memory.events` shows `oom_kill` ≥ 1, the service lives and a
-  neighbour thread's turn completes; `unobservable` without a systemd scope or `python3` in the pane) and `bill-1` (the
+  neighbour thread's turn completes; `unobservable` without a systemd scope or `python3` in the pane; the evidence adds
+  the scope's `max` events, `memory.peak` and `memory.swap.peak`, since with swap the kernel swaps the excess out
+  instead of killing) and `bill-1` (the
   ledger's input and output token sums over the thread's omp session files equal what the stand-in reported).
   Verdicts `pass`, `fail`, `not run (attended)` (with `--skip-attended`) or `unobservable (<why>)`. The bench writes
   the sandbox's `jocasta.yaml` for each case and puts back `threads.maxRunning: 200` after it. Order: (1) `--prepare`
