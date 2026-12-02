@@ -34,6 +34,7 @@ crates/portable-pty/      the vendored portable-pty 0.9.0 with its Windows ConPT
 packaging/windows/       `conpty.json`, the pin of Microsoft's ConPTY runtime the Windows build ships (0661), and its licences
 forks/                    upstream sources: a submodule at a tag or a `jocasta` branch (0383); none now, whiteboard's went with 0679
 docs/research/            guides and proposals (omp adaptation, UX, `state-of-the-art.md` the tuning program's research, `omp-upstream.md` the draft of what could go upstream to omp)
+docs/demo/                the 0.3.0 demo, `0.3.0.cast` (asciinema) and `0.3.0.gif` (agg), recorded by `bun scripts/demo.ts` from a sandbox on a scripted stand-in of the model
 scripts/build.ts          per-platform packaging after cargo's release build (`mise run build`, 0636)
 scripts/install.ps1, scripts/install.sh
 scripts/shots.ts         `mise run shots` (0736): every window and terminal surface in every fixture state to `target/shots/`, `--check` against `tests/shots/accepted.<os>.json`, `--accept` (tested in `test/scripts/shots.test.ts`)

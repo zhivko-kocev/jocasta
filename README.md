@@ -6,6 +6,8 @@
 
 <sub>Jocasta 0.2's review windows, recorded in the test VM of [ultron](https://github.com/zhivko-kocev/ultron). [Full-quality video](docs/media/review-page.mp4).</sub>
 
+**Jocasta 0.3.0 in two minutes** ([the terminal demo](docs/demo/0.3.0.gif), [asciinema cast](docs/demo/0.3.0.cast)): a thread starts, its untested push is refused at the door, a host off the list gets the fence's 403, a turn is rewound, and the thread's proof card says what the change can do. The model is a scripted stand-in; everything else is real.
+
 ## Why
 
 Coding agents now run for minutes or hours, and one at a time is too slow. Run five in five terminals and you become their dispatcher: you track which one waits on you, which one broke the build, which branch is whose, and you review diffs whose author says "done" without having run anything.

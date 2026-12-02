@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **The 0.3.0 demo:** `docs/demo/0.3.0.cast` and `0.3.0.gif` (77 s, 3.0 MB; linked from the README), recorded by `bun scripts/demo.ts` with asciinema 3.2.0 and agg 1.9.0 from a fenced sandbox on a scripted stand-in of the model: a thread starts, its push of an untested commit is refused at the door, its `curl` to a host off the list gets the fence's 403 (`X-Jocasta-Fence`), a turn is rewound, and `jocasta brief export --md` prints the proof card (`What this change can do`). Every beat is shown.
 - **The bench's stand-in on omp 19.4:** omp 19.4 announces Jocasta's bridge tools as tool commands in the conversation instead of listing them in a request's tools; the stand-in then hands in a scripted report as `report_result -j '<json>'` inside `bash`, so H10's and H11's reports land again (the tool call stays for an omp that lists it).
 - **A thread's first brief while omp loads:** a prompt omp refuses with "Extension runtime not initialized" (its extensions still loading) is sent again with a growing pause for up to 30 s, so a fast start no longer leaves the thread idle with "the brief couldn't be sent".
 - **The credential gateway takes a thread's token before its pane starts:** a fenced thread's launch waits (up to 15 s) until the gateway answers with the thread's new token, so its first model call no longer gets the gateway's `401` while the gateway has yet to re-read its clients.
