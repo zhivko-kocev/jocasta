@@ -132,6 +132,7 @@ pub mod tool_specs;
 pub mod tools;
 pub mod train;
 pub mod turns;
+pub mod warm;
 pub mod watcher;
 pub mod weekly_brief;
 pub mod weekly_craft;

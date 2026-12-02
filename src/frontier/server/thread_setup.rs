@@ -1,7 +1,8 @@
 //! A thread starts ready (0734): before its first prompt the service sets the worktree up, `mise install` and the
 //! project's `mise run setup` when it has that task, each under a check's time limit, and gives the thread the project
 //! card with its facts (`project_card.rs`). A failing step is said in the facts and the thread starts anyway; each step
-//! is one `setup` line of the journal (0688): `{step: install|setup, exit, ms}`.
+//! is one `setup` line of the journal (0688): `{step: install|setup, exit, ms}`. Before the steps the main checkout's
+//! build folders are cloned in (`warm.rs`, 0747).
 
 use std::collections::HashMap;
 
@@ -19,6 +20,7 @@ use crate::frontier::server::review_flow::mise_of;
 use crate::frontier::server::task_file::task_dir;
 use crate::frontier::server::thread::ThreadRef;
 use crate::frontier::server::thread_facts::{StartCard, start_facts};
+use crate::frontier::server::warm::{WARM, clone_dir};
 use crate::shared::paths::data_dir;
 
 /// The tasks the card's `Checks:` line looks for.
@@ -71,6 +73,12 @@ pub async fn ready_facts(c: &ServiceContext, thread: &ThreadRef, brief: &str) ->
 	let t = thread.get();
 	let mise = mise_of(c);
 	let env = c.panes.check_env();
+	// Warm worktrees (0747): the main checkout's build folders cloned in before setup, so setup finds them.
+	if cfg!(not(windows))
+		&& let Some(warmed) = WARM.warm(&t.project.main_path, &t.path, clone_dir).await
+	{
+		thread.with(|t| c.journal.thread("warm", t, json!({ "dirs": warmed.dirs, "ms": warmed.ms })));
+	}
 	let mut setup = None;
 	let mut tools = String::new();
 	if !matches!(mise, Mise::Absent) {

@@ -738,7 +738,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0730](0730-the-fence.md) | The fence: a thread's pane in a sandbox with one way out | product, security, dependency | v1 | 0.3 program, part one | 2026-12-01 | 0742, 0758 |
 | [0732](0732-terminal-motion.md) | Terminal motion: the windows' tokens in the shell, four effects on tachyonfx | product, dependency | v1 | 0.3 program, part three | 2026-12-01 |  |
 | [0733](0733-review-rules.md) | Review rules: a project's own, read from trunk | product, file format | v1 | 0.3 program, part two | 2026-12-01 |  |
-| [0734](0734-a-thread-starts-ready.md) | A thread starts ready: setup, the project card and delivered CI results | product, seam | v1 | 0.3 program, part two | 2026-12-01 | 0745 |
+| [0734](0734-a-thread-starts-ready.md) | A thread starts ready: setup, the project card and delivered CI results | product, seam | v1 | 0.3 program, part two | 2026-12-01 | 0745, 0747 |
 | [0735](0735-the-timeline.md) | The timeline, checkpoints and what he opened | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 | 0759 |
 | [0736](0736-instruments.md) | Instruments: friction, seam contracts and shots | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
 | [0737](0737-the-jump-box-and-the-export.md) | The jump box and the export | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 | 0760 |
@@ -764,3 +764,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0756](0756-sketches.md) | Sketches: a quick, rough try of an idea, never merged | product, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0757](0757-presence-and-attention.md) | Presence and attention: the attention budget, closing time and the night shift | product, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0759](0759-take-the-wheel.md) | Take the wheel: pause a thread, edit by hand, resume | product, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
+| [0747](0747-warm-worktrees.md) | Warm worktrees: a thread's build folders cloned in where the volume can share blocks | product, seam | v1 | 0.3 program, part six | 2026-12-02 |  |

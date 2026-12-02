@@ -204,6 +204,8 @@ His answers built (2026-12-02): a `deliberate:` mark settles a finding only when
 
 Take the wheel (2026-12-02, record 0759): `Ctrl+B Alt+W` on a thread's tab, or `jocasta thread pause | resume <thread>` (each asks your Allow), pauses the thread at its turn end (at once when idle): it takes no prompt, its tree is kept, and the platform's `bench` device opens on its worktree; the resume journals `by_hand {files, added, deleted}` and tells the agent which files you edited. The e2e test of the CLI words had outgrown a test thread's stack; the test helpers now box their service calls.
 
+Warm worktrees (2026-12-02, record 0747): M6 on this PC's Btrfs volume gave a warm start 38.6 % faster than a cold one (medians 120.2 s and 73.8 s, three runs each, under a model benchmark's load; 0734's Measured section), over the 30 % rule, so a thread's start now clones the main checkout's `target`, `node_modules` and `.venv` into its worktree before setup (`cp -a --reflink=always`; `cp -ac` on APFS), journal `warm {dirs, ms}`. A volume that refuses is remembered for the service's run and nothing is copied for real; Windows makes no clone.
+
 The 60 trials (0738) run on F (with the bench-only fix of Python setups in `sh`, f6a98de on the frozen worktree): 27 of the 30 main tasks validate on this PC, and the three that do not (a gold patch failing on Linux twice, a Windows-only bug once) are swapped for valid spares of the same language (`~/thesis/data/linux-pc/2026-12-02/tasks-swap.md`). Open: the test suites leave their sandboxes in `/tmp/jocasta-sandboxes` (175,000 folders after a day of checks filled the tmpfs's inodes).
 
 Next: the live check, the demo, the footprint and the release, then the measurements by kernel duty.
