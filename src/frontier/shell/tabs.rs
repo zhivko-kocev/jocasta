@@ -2,6 +2,7 @@
 //! tab is in front. The UI thread reads it to draw; the service changes it through `own_surface::OwnSurface`. Agent
 //! state is not kept here: it comes from the bridge (0675) through the lookup the service sets.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
@@ -121,6 +122,8 @@ pub struct Hub {
 	changed: Mutex<Vec<std::sync::Weak<tokio::sync::Notify>>>,
 	lookup: OnceLock<AgentLookup>,
 	next: AtomicU64,
+	/// Panes whose clean exit keeps their tab: the service ends them to start something else there.
+	kept: Mutex<HashSet<u64>>,
 }
 
 fn default_shell() -> String {
@@ -153,6 +156,7 @@ impl Hub {
 			changed: Mutex::new(Vec::new()),
 			lookup: OnceLock::new(),
 			next: AtomicU64::new(1),
+			kept: Mutex::new(HashSet::new()),
 		})
 	}
 
@@ -294,8 +298,26 @@ impl Hub {
 	}
 
 	/// A pane's process ended cleanly (omp's `/exit`): its tab goes, and its workspace with its last tab; a thread
-	/// closed that way is a leftover (0405). A pane a respawn already replaced is not in any tab.
+	/// closed that way is a leftover (0405). A pane a respawn already replaced is not in any tab, and one the service
+	/// ends on purpose to start something else there ([`Self::keep_on_exit`]) keeps its tab.
 	pub fn exited(&self, uid: u64) {
+		if locked(&self.kept).remove(&uid) {
+			self.touched();
+			return;
+		}
+		self.exited_now(uid);
+	}
+
+	/// The pane's process is about to be ended so its tab can run something else (a sleep's shutdown, 0676): its clean
+	/// exit keeps the tab for the respawn, as a killed one's does.
+	pub fn keep_on_exit(&self, pane_id: &str) {
+		if let Some(pane) = self.pane(pane_id) {
+			locked(&self.kept).insert(pane.uid);
+		}
+	}
+
+	/// Its tab's pane process ended cleanly: see [`Self::exited`].
+	fn exited_now(&self, uid: u64) {
 		let gone = {
 			let mut model = self.model();
 			let mut gone = false;

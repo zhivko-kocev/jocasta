@@ -272,6 +272,9 @@ pub trait Surface: Send + Sync {
 	/// The pane's processes are frozen (0743): with `key`, its first key asks for its wake with that pane key, as a
 	/// sleeper's does; `None` once it is thawed. A surface that doesn't see his keys does nothing.
 	fn mark_frozen(&self, _pane_id: &str, _key: Option<&str>) {}
+	/// The pane's process is about to be ended so its tab runs something else (a sleep, 0676): its clean exit keeps the
+	/// tab. A surface whose tabs outlive their process does nothing.
+	fn keep_on_exit(&self, _pane_id: &str) {}
 	/// A system notification (0554): title and body as given, with the request sound or none. Resolves `Shown`, or why
 	/// not.
 	fn notify<'a>(&'a self, note: &'a Note) -> BoxFuture<'a, SurfaceResult<NotificationResult>>;

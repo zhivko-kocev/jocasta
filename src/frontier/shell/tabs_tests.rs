@@ -49,3 +49,20 @@ fn a_pane_whose_process_was_killed_keeps_its_tab_for_the_service_to_start_omp_ag
 	assert!(hub.pane(&killed_id).is_some() && hub.pane(&quit_id).is_none());
 	assert_eq!(hub.workspaces().iter().map(|ws| ws.label.as_str()).collect::<Vec<_>>(), ["Readme line"]);
 }
+
+/// A pane the service ends on purpose to start the sleeper in (0676) keeps its tab through its clean exit; the next
+/// clean exit of that tab's process closes it as before.
+#[test]
+fn a_pane_ended_to_sleep_keeps_its_tab_through_its_clean_exit() {
+	let (ui, _rx) = std::sync::mpsc::channel();
+	let hub = Hub::new(ui);
+	let wake: Wake = Arc::new(|_done| {});
+	let pane = hub.start_still("demo/Readme line", wake);
+	let uid = pane.uid;
+	let (_, _, pane_id) = hub.add_workspace("Readme line", Path::new("."), pane);
+	hub.keep_on_exit(&pane_id);
+	hub.exited(uid);
+	assert!(hub.pane(&pane_id).is_some(), "the sleeping pane's tab went with its omp");
+	hub.exited(uid);
+	assert!(hub.pane(&pane_id).is_none());
+}

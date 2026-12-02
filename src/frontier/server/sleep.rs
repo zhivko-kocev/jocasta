@@ -341,6 +341,16 @@ impl PaneSleeps {
 		self.rest(pane_id, May::Freeze).await
 	}
 
+	/// One sleep check now, on a fresh snapshot, once the state changes being handled are done: a thread that just
+	/// became due (its review ready and its handoff written or refused) sleeps at once (0676), not at the next full
+	/// refresh up to a minute later.
+	pub async fn now(&self) -> Result<()> {
+		let c = self.link.ctx();
+		c.lifecycle.settled().await;
+		let snapshot = c.herdr.snapshot().await?;
+		self.tick(&snapshot).await
+	}
+
 	async fn rest(&self, pane_id: &str, may: May) -> Result<()> {
 		let c = self.link.ctx();
 		let Some(mut claim) = self.claim(pane_id) else { return Ok(()) };
@@ -365,6 +375,8 @@ impl PaneSleeps {
 			.or_else(|| c.bridge.session(pane_id))
 			.or_else(|| c.launched.paused(pane_id));
 		let processes = self.processes_of(&c, pane_id, thread.as_ref()).await;
+		// Its omp's clean end would otherwise close the tab the sleeper is started in.
+		c.herdr.keep_on_exit(pane_id);
 		self.end_omp(&c, pane_id, processes).await;
 		let new_pane = c.panes.respawn_asleep(pane_id, &cwd, &text, session.as_deref()).await?;
 		claim.also(&new_pane);

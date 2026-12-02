@@ -114,6 +114,9 @@ impl Surface for Hooked {
 	fn mark_frozen(&self, pane_id: &str, key: Option<&str>) {
 		self.inner.mark_frozen(pane_id, key);
 	}
+	fn keep_on_exit(&self, pane_id: &str) {
+		self.inner.keep_on_exit(pane_id);
+	}
 	fn notify<'a>(&'a self, note: &'a Note) -> BoxFuture<'a, SurfaceResult<NotificationResult>> {
 		self.inner.notify(note)
 	}

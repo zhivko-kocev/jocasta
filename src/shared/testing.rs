@@ -12,8 +12,9 @@ use crate::shared::env::overlay;
 /// The variables that name Jocasta's and omp's roots, as `test/preload.ts` sets them.
 const ROOT_VARS: [&str; 4] = ["JOCASTA_CODING_AGENT_DIR", "JOCASTA_DATA_DIR", "PI_CODING_AGENT_DIR", "PI_CONFIG_DIR"];
 
-/// A sandbox older than this is a finished run's: the next process removes it.
-const SANDBOX_KEPT: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+/// A sandbox older than this is a finished run's: the next process removes it. An hour keeps the last runs' folders to
+/// look at; a day's (2026-12-02) filled a 7 GB tmpfs's inodes, as nextest makes one sandbox per test.
+const SANDBOX_KEPT: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
 /// Every test process's sandbox sits in `<temp>/jocasta-sandboxes`, named by the process id and the start time:
 /// Windows reuses a process id soon, and nextest starts one process per test, so a name by the id alone met an

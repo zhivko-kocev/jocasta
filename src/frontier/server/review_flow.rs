@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use futures_util::FutureExt;
@@ -1377,6 +1377,13 @@ impl ReviewFlow {
 			thread.with(|t| set_phase(t, Phase::Task, "it didn't take /handoff"));
 			c.warn(error);
 		}
+		// It may be due for sleep now (a handoff omp refused or wrote at once): checked once its turn's handling ends.
+		let sleeps = Arc::clone(&c);
+		c.calls.spawn(async move {
+			if let Err(error) = sleeps.sleep.now().await {
+				sleeps.warn(error);
+			}
+		});
 		Ok(())
 	}
 

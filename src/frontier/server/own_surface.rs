@@ -388,6 +388,10 @@ impl Surface for OwnSurface {
 		})
 	}
 
+	fn keep_on_exit(&self, pane_id: &str) {
+		self.hub.keep_on_exit(pane_id);
+	}
+
 	fn mark_frozen(&self, pane_id: &str, key: Option<&str>) {
 		let Some(pane) = self.hub.pane(pane_id) else { return };
 		let wake = key.map(|key| -> Wake {
