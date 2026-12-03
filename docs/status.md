@@ -218,7 +218,9 @@ Settled (H11 on `main`, one run, stand-in model; record 0761): six of nine cases
 
 Measured on the PC (2026-12-02/03): H10 on R fenced held 0758's expectation; H11 on R passes every case under 0761; F reruns with the mise fix replace the first F runs (kept as `*-mise-artifact`). The PC is the one machine of record (2026-12-03, record 0763, his answer): the Windows rows are not run for 0.3. `v0.3.1` is tagged on `cc66c29` (v0.3.0's release build failed on the train tests' missing git identity; v0.3.1 is the first 0.3 with downloads).
 
-Next: the timing instruments on the quiet PC (footprint, H5, H6 with sleep and freeze), his look at the frozen-thread numbers (0743), why a sleeping fenced thread takes 4.8 s to come back after a crash (H3 on R), then the thesis's final copy.
+Frozen threads deleted and a report with nothing to review sleeps (2026-12-03, records 0743 and 0764, his answers): on the quiet PC, 8 resting threads held 2,747 MB frozen against 897 MB asleep, a frozen pane 235–236 MB against the rule's 60 MB, and a sleeping thread woke in 800.5 ms against the rule's "over 3 s", so 0743 failed its keep rule and its code is deleted (0743's Measured section); `h6-memory --asleep` measures sleep only. A thread that reports with no new commit, which gets no review, now sleeps at once after its report (0764), so H6's threads rest without an operator prompt.
+
+Next: why a sleeping fenced thread takes 4.8 s to come back after a crash (H3 on R, addressed by 0765), then the thesis's final copy.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

@@ -1,2 +1,2 @@
 # 0740: the ceiling on the kernel's lines, every line of the files of tests/kernel-modules.txt as `mise run kernel-lines` counts them (tests/tree_checks.rs `kernel_lines`). Lower it when the kernel shrinks; raising it takes a commit that says why.
-21479
+21164

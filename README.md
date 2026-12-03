@@ -27,7 +27,7 @@ Jocasta is to agents what a kernel is to processes: it schedules them, gives eac
 | Lock a bad process in | namespaces | the fence (Linux, bubblewrap): only the worktree writable, no network but the allowlist, no logins inside; each thread's class | `fences.rs`, `egress_fence.rs`, `broker.rs`, `fence.rs` |
 | Keep processes apart | an address space | a worktree and branch per thread, its own memory scope | `worktrees.rs`, `fence.rs` |
 | Schedule | a scheduler | the queue, the running limit, `after`, quota and budget holds, the merge train | `pending.rs`, `thread_start.rs`, `train.rs` |
-| Stop and restart | signals | abort, sleep, freeze, wake, pause, stop all; threads resume after a restart | `sleep.rs`, `thread_lifecycle.rs`, `wheel.rs` |
+| Stop and restart | signals | abort, sleep, wake, pause, stop all; threads resume after a restart | `sleep.rs`, `thread_lifecycle.rs`, `wheel.rs` |
 | Limits and the bill | limits and accounting | cost cap, loop cap, wall time, day and project budgets, memory scope, the ledger | `cost_cap.rs`, `ledger.rs` |
 | Decide "done" | permissions | Allow, the checks and the doors: no push, merge or PR without a passing check on its exact tree; the proof card | `doors.rs`, `checks.rs`, `push_gate.rs`, `allow.rs`, `src/frontier/server/change_surface.rs` |
 | A written interface | system calls and a stable ABI | the bridge's tools, a command-line word for each, `docs/abi.md` under contract tests | `bridge.rs`, `tool_specs.rs`, `bridge_wire.rs`, `tests/seams.rs` |

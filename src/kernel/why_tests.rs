@@ -68,7 +68,6 @@ fn the_text_is_the_phase_the_reason_and_the_move_with_a_spaced_title_quoted() {
 	assert!(review.contains("jocasta thread finish \"Retry login\" merge|pr"), "{review}");
 	for (wait, reason) in [
 		(Wait::Asleep, "asleep"),
-		(Wait::Frozen, "frozen"),
 		(Wait::Plan, "awaiting your plan approval"),
 		(Wait::Answer, "awaiting your answer"),
 		(Wait::Review, "awaiting your review"),

@@ -168,8 +168,6 @@ pub struct ServiceOptions {
 	/// Asks him a question through the service's question API (0686: the over-budget question): the server's own by
 	/// default; without it nothing is asked (test seam).
 	pub ask: Option<Ask>,
-	/// Where the freeze (0743) reads and writes, and `threads.idle`: the machine's own by default (test seam).
-	pub freeze: Option<crate::kernel::sleep::FreezeHost>,
 }
 
 impl ServiceOptions {
@@ -214,7 +212,6 @@ impl ServiceOptions {
 			pane_idle_minutes: None,
 			available_memory: None,
 			ask: None,
-			freeze: None,
 		}
 	}
 
@@ -667,8 +664,6 @@ impl JocastaService {
 	async fn stop_once(&self) {
 		let c = &self.ctx;
 		c.set_stopping();
-		// A frozen process takes no signal but SIGKILL: every frozen scope is thawed before anything ends (0743).
-		c.sleep.thaw_all();
 		self.found.send_replace(true);
 		c.allow.withdraw_all();
 		c.review.end_pane_waits();

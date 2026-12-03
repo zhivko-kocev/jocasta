@@ -50,26 +50,6 @@ fn a_sleeping_pane_shows_its_text_and_asks_one_wake_at_a_time_saying_why_one_fai
 	assert_eq!(asked.load(Ordering::SeqCst), 2, "after a failed wake a key asks again");
 }
 
-#[test]
-fn the_first_key_into_a_frozen_pane_asks_its_wake_once_and_a_focus_report_asks_nothing_0743() {
-	let (pane, _asked, _held) = sleeper("demo/Retry");
-	let thaws = Arc::new(AtomicUsize::new(0));
-	let count = Arc::clone(&thaws);
-	pane.set_frozen(Some(Arc::new(move |done: Done| {
-		count.fetch_add(1, Ordering::SeqCst);
-		done(Ok(()));
-	})));
-	pane.send(b"\x1b[I");
-	assert_eq!(thaws.load(Ordering::SeqCst), 0, "his focus moving is no key");
-	pane.send(b"a");
-	pane.send(b"b");
-	assert_eq!(thaws.load(Ordering::SeqCst), 1, "one wake per freeze");
-	pane.set_frozen(Some(Arc::new(|done: Done| done(Ok(())))));
-	pane.set_frozen(None);
-	pane.send(b"c");
-	assert_eq!(thaws.load(Ordering::SeqCst), 1, "a thawed pane asks nothing");
-}
-
 /// The `Ui::Exit` a pane running `argv` sends, waited for up to 10 s.
 fn exit_of(argv: &[&str], kill: bool) -> bool {
 	let (ui, rx) = channel();

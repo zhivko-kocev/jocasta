@@ -385,9 +385,9 @@ pub struct PendingQueue {
 	ticking: AsyncMutex<()>,
 }
 
-/// How many threads run: open, and neither asleep (0687) nor frozen (0743).
+/// How many threads run: open, and not asleep (0687).
 pub fn running_threads(c: &ServiceContext) -> usize {
-	c.threads.entries().iter().filter(|(pane_id, _)| !c.launched.asleep(pane_id) && !c.sleep.frozen(pane_id)).count()
+	c.threads.entries().iter().filter(|(pane_id, _)| !c.launched.asleep(pane_id)).count()
 }
 
 fn read_project(project_id: &str) -> Vec<Pending> {

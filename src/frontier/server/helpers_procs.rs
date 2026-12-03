@@ -111,9 +111,6 @@ impl Surface for Hooked {
 	fn send_keys<'a>(&'a self, pane_id: &'a str, keys: &'a [String]) -> BoxFuture<'a, SurfaceResult<()>> {
 		self.inner.send_keys(pane_id, keys)
 	}
-	fn mark_frozen(&self, pane_id: &str, key: Option<&str>) {
-		self.inner.mark_frozen(pane_id, key);
-	}
 	fn keep_on_exit(&self, pane_id: &str) {
 		self.inner.keep_on_exit(pane_id);
 	}

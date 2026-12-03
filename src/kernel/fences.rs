@@ -102,7 +102,7 @@ pub const FENCE_FILE: &str = "fence.json";
 const MISS_WAIT: Duration = Duration::from_secs(15);
 
 /// The cgroup file system's root.
-pub const CGROUP_ROOT: &str = "/sys/fs/cgroup";
+const CGROUP_ROOT: &str = "/sys/fs/cgroup";
 
 /// What `fence.json` holds: `fenced` or `open`, the scope's unit when the omp runs in one, and the thread's class (0742;
 /// absent in files written before it).
@@ -367,7 +367,7 @@ impl Fences {
 
 	/// The cgroup of the thread's scope (`fence.json`'s unit, asked of systemd once and kept); none without a scope or
 	/// while systemd doesn't know the unit.
-	pub fn control_group(&self, project_id: &str, task: &str) -> Option<String> {
+	fn control_group(&self, project_id: &str, task: &str) -> Option<String> {
 		let unit = read_launched(&task_dir(project_id, task))?.unit?;
 		let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
 		if let Some(group) = cache.groups.get(&unit) {

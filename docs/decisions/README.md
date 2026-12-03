@@ -681,7 +681,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0673](0673-scheduled-threads.md) | Scheduled threads | product | v1 | HUD round | 2026-11-23 |  |
 | [0674](0674-the-lightweight-program-and-its-order.md) | The lightweight program, its order and its footprint budget | product, process | v1 | lightweight program | 2026-11-24 | 0689, 0720 |
 | [0675](0675-the-bridge-one-extension-one-pipe.md) | The bridge: one omp extension and one local pipe | product | v1 | lightweight program | 2026-11-24 | 0683, 0702 |
-| [0676](0676-process-diet.md) | Process diet: panes start on demand and sleep; a footprint that only goes down | product | v1 | lightweight program | 2026-11-24 | 0689, 0743, 0744 |
+| [0676](0676-process-diet.md) | Process diet: panes start on demand and sleep; a footprint that only goes down | product | v1 | lightweight program | 2026-11-24 | 0689, 0743, 0744, 0764 |
 | [0677](0677-deterministic-loops.md) | Deterministic validation loops | product | v1 | lightweight program | 2026-11-24 | 0726, 0746 |
 | [0678](0678-briefs-as-html-pages.md) | Briefs: animated HTML pages served on loopback | product | v1 | lightweight program | 2026-11-24 | 0698, 0699, 0706, 0707, 0710, 0712, 0713, 0721, 0727, 0733, 0735, 0737, 0745, 0752, 0760 |
 | [0679](0679-whiteboard-and-hunk-removed.md) | Whiteboard and hunk removed; `show` draws a brief | product | v1 | lightweight program | 2026-11-24 | 0714 |
@@ -751,7 +751,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0748](0748-the-device-file.md) | The device file | product, seam, file format, security | v1 | 0.3 program, part seven | 2026-12-01 |  |
 | [0749](0749-journal-pointers.md) | Journal pointers: the session behind a line, and the time he made a thread wait | product, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0744](0744-quota-aware-admission.md) | Quota-aware admission and a start's priority | product, seam | v1 | 0.3 program, part five | 2026-12-01 || 0750, 0757 |
-| [0743](0743-frozen-threads.md) | Frozen threads: a thread that would sleep is frozen in its scope where swap allows | product, seam | v1 | 0.3 program, part five | 2026-12-01 |  |
+| [0743](0743-frozen-threads.md) | Frozen threads: a thread that would sleep is frozen in its scope where swap allows (deleted 2026-12-03) | product, seam | dropped | 0.3 program, part five | 2026-12-01 |  |
 | [0754](0754-the-bets-file.md) | The bets file: the policies that stand on a bet about today's models, and when each is due again | benchmark, file format, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0752](0752-review-by-risk.md) | Review by risk: a tier on every reviewed change, nothing skipped before M2 | product, seam, benchmark | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0753](0753-mutants.md) | Mutants: how strong the tests are on the lines a thread changed | product, seam, dependency | v1 | 0.3 program, part eight | 2026-12-01 |  |
@@ -769,3 +769,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0762](0762-pin-project-lite-0-2-19-before-its-seventh-day.md) | pin-project-lite 0.2.19 before its seventh day | process | v1 | 0.3.1 | 2026-12-02 |  |
 | [0763](0763-one-machine-of-record.md) | One machine of record: the PC | benchmark | v1 | 0.3 program, part nine | 2026-12-03 |  |
 | [0765](0765-a-relaunch-keeps-its-gateway-token.md) | A relaunch keeps its gateway token | security | v1 | 0.3.2 | 2026-12-03 |  |
+| [0764](0764-a-report-with-nothing-to-review-sleeps.md) | A report with nothing to review sleeps | product | v1 | 0.3 program, part nine | 2026-12-03 |  |

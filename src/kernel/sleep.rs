@@ -4,23 +4,16 @@
 //!
 //! The pane id changes with every respawn, so the sleeper's and the wake's registry updates run under one claim of the
 //! pane (`busy`), which keeps the refresh tick from reading the gap as a crash (`omp_ended`) or a closed thread.
-//!
-//! Frozen threads (0743, Linux): with `threads.idle: freeze`, a thread the rule would put to sleep whose omp runs in a
-//! live scope (0730), on a machine with swap, is frozen instead: its scope's processes stop where they are and their
-//! memory goes out to swap. The pane keeps its id and its omp; it counts as `busy` while frozen, so its silence is no
-//! crash. Every wake thaws it first; frozen past `threads.frozenMaxMinutes`, it is thawed and put to sleep.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use futures_util::future::join_all;
 use serde_json::json;
 
 use crate::kernel::context::{Link, ServiceContext};
-use crate::kernel::fence::{freezable, freeze, reclaim, swap_present, thaw};
-use crate::kernel::fences::CGROUP_ROOT;
 use crate::kernel::journal::About;
 use crate::kernel::pane_launch::Respawn;
 use crate::kernel::pending::Priority;
@@ -30,13 +23,7 @@ use crate::kernel::thread::{Phase, ThreadRef, subject};
 use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
 use crate::shared::pollers::machine::available_memory_bytes;
-use crate::shared::settings::{
-	ThreadIdle, read_check_reserve_gb, read_frozen_max_minutes, read_pane_idle_minutes, read_thread_idle,
-};
-
-#[cfg(test)]
-#[path = "sleep_tests.rs"]
-mod tests;
+use crate::shared::settings::{read_check_reserve_gb, read_pane_idle_minutes};
 
 /// How long the omp that was asked to shut down is waited for before its process tree is ended.
 const SHUTDOWN_WAIT_MS: u64 = 10_000;
@@ -78,125 +65,30 @@ struct Candidate {
 	whenever: bool,
 }
 
-/// A thread's scope cgroup by project id and task id.
-pub type ScopeGroup = Arc<dyn Fn(&str, &str) -> Option<String> + Send + Sync>;
-
-/// Where the freeze (0743) reads and writes, and what it was told to do; the machine's own and the settings by default.
-#[derive(Clone)]
-pub struct FreezeHost {
-	/// The cgroup file system's root.
-	pub cgroup_root: PathBuf,
-	/// `/proc`, whose `swaps` says whether the machine has swap.
-	pub proc_root: PathBuf,
-	/// `threads.idle`; the setting when `None`.
-	pub idle: Option<ThreadIdle>,
-	/// `threads.frozenMaxMinutes`; the setting when `None`.
-	pub frozen_max_minutes: Option<f64>,
-	/// A thread's scope cgroup; `Fences::control_group` when `None`.
-	pub group: Option<ScopeGroup>,
-}
-
-impl Default for FreezeHost {
-	fn default() -> Self {
-		Self {
-			cgroup_root: PathBuf::from(CGROUP_ROOT),
-			proc_root: PathBuf::from("/proc"),
-			idle: None,
-			frozen_max_minutes: None,
-			group: None,
-		}
-	}
-}
-
-/// What the sleep rule does to a pane that is due (0743).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Rest {
-	/// Its omp ends and the pane shows the sleeper (0676).
-	Sleep,
-	/// Its scope, the cgroup named, is frozen.
-	Freeze(String),
-}
-
-/// The decision: a thread's pane is frozen when `threads.idle` is `freeze`, its scope's cgroup can be frozen (`group`,
-/// none without a live scope) and the machine has swap; anything else sleeps.
-pub fn rest_for(idle: ThreadIdle, group: Option<String>, swap: bool) -> Rest {
-	match (idle, group, swap) {
-		(ThreadIdle::Freeze, Some(group), true) => Rest::Freeze(group),
-		_ => Rest::Sleep,
-	}
-}
-
-/// Whether a due pane may be frozen (the sleep rule) or only sleeps (one thawed past `threads.frozenMaxMinutes`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum May {
-	Freeze,
-	OnlySleep,
-}
-
-/// A frozen pane: its scope's cgroup and since when.
-struct Frozen {
-	group: String,
-	since_ms: i64,
-}
-
-/// Puts panes to sleep and wakes them (0676), freezes and thaws them (0743); the panes under way, and the frozen ones,
-/// are `busy`.
+/// Puts panes to sleep and wakes them (0676); the panes under way are `busy`.
 pub struct PaneSleeps {
 	link: Link,
 	busy: Mutex<HashSet<String>>,
-	frozen: Mutex<HashMap<String, Frozen>>,
 }
 
 impl PaneSleeps {
 	/// The sleep rule's state for the context behind `link`.
 	pub fn new(link: Link) -> Self {
-		Self { link, busy: Mutex::new(HashSet::new()), frozen: Mutex::new(HashMap::new()) }
+		Self { link, busy: Mutex::new(HashSet::new()) }
 	}
 
 	fn busy_set(&self) -> std::sync::MutexGuard<'_, HashSet<String>> {
 		self.busy.lock().unwrap_or_else(PoisonError::into_inner)
 	}
 
-	fn frozen_set(&self) -> std::sync::MutexGuard<'_, HashMap<String, Frozen>> {
-		self.frozen.lock().unwrap_or_else(PoisonError::into_inner)
-	}
-
-	/// Whether `pane_id` is being put to sleep or woken now, or is frozen (0743).
+	/// Whether `pane_id` is being put to sleep or woken now.
 	pub fn busy(&self, pane_id: &str) -> bool {
-		self.busy_set().contains(pane_id) || self.frozen(pane_id)
-	}
-
-	/// Whether `pane_id`'s processes are frozen (0743).
-	pub fn frozen(&self, pane_id: &str) -> bool {
-		let frozen = self.frozen_set();
-		frozen.contains_key(pane_id)
+		let busy = self.busy_set();
+		busy.contains(pane_id)
 	}
 
 	pub(crate) fn claim(&self, pane_id: &str) -> Option<Claim<'_>> {
 		self.busy_set().insert(pane_id.to_owned()).then(|| Claim { sleeps: self, ids: vec![pane_id.to_owned()] })
-	}
-
-	fn host(&self, c: &ServiceContext) -> FreezeHost {
-		c.options.freeze.clone().unwrap_or_default()
-	}
-
-	/// What the rule does to `thread`'s pane (a project pane always sleeps): [`rest_for`] over the setting, the
-	/// thread's live scope and the machine's swap.
-	fn rest_of(&self, c: &ServiceContext, thread: Option<&ThreadRef>) -> Rest {
-		let Some(thread) = thread else { return Rest::Sleep };
-		let host = self.host(c);
-		let idle = host.idle.unwrap_or_else(read_thread_idle);
-		if idle == ThreadIdle::Sleep {
-			return Rest::Sleep;
-		}
-		let group = thread
-			.with(|t| t.task.as_ref().map(|task| (t.project.id.clone(), task.id.clone())))
-			.and_then(|(project, task)| match &host.group {
-				Some(group) => group(&project, &task),
-				None => c.fences.control_group(&project, &task),
-			})
-			.filter(|group| freezable(&host.cgroup_root, group));
-		rest_for(idle, group, swap_present(&host.proc_root))
 	}
 
 	/// What a pane's omp reports as idle enough to end: its turn ended with nothing running, no dialog of omp's open,
@@ -222,7 +114,6 @@ impl PaneSleeps {
 		if c.allow.open() > 0 {
 			return Ok(());
 		}
-		self.tend_frozen(&c, snapshot).await;
 		let minutes = c.options.pane_idle_minutes.unwrap_or_else(read_pane_idle_minutes);
 		let boss_id = c.boss().map(|boss| boss.with(|boss| boss.pane_id.clone()));
 		let mut candidates = Vec::new();
@@ -334,13 +225,6 @@ impl PaneSleeps {
 		Ok((cwd, format!("{name} · asleep"), None))
 	}
 
-	/// Puts the omp in `pane_id` to sleep: its session is kept, its omp asked to end (its process tree ended when it
-	/// can't be asked, 0684, or didn't go within 10 s), what it left ended, and the pane starts the sleeper. A thread
-	/// the setting and the machine allow is frozen instead (0743).
-	pub async fn sleep(&self, pane_id: &str) -> Result<()> {
-		self.rest(pane_id, May::Freeze).await
-	}
-
 	/// One sleep check now, on a fresh snapshot, once the state changes being handled are done: a thread that just
 	/// became due (its review ready and its handoff written or refused) sleeps at once (0676), not at the next full
 	/// refresh up to a minute later.
@@ -351,21 +235,15 @@ impl PaneSleeps {
 		self.tick(&snapshot).await
 	}
 
-	async fn rest(&self, pane_id: &str, may: May) -> Result<()> {
+	/// Puts the omp in `pane_id` to sleep: its session is kept, its omp asked to end (its process tree ended when it
+	/// can't be asked, 0684, or didn't go within 10 s), what it left ended, and the pane starts the sleeper.
+	pub async fn sleep(&self, pane_id: &str) -> Result<()> {
 		let c = self.link.ctx();
 		let Some(mut claim) = self.claim(pane_id) else { return Ok(()) };
-		if c.launched.asleep(pane_id) || self.frozen(pane_id) {
+		if c.launched.asleep(pane_id) {
 			return Ok(());
 		}
 		let (cwd, text, thread) = self.place_of(&c, pane_id)?;
-		if may == May::Freeze
-			&& let (Rest::Freeze(group), Some(thread)) = (self.rest_of(&c, thread.as_ref()), thread.as_ref())
-		{
-			match self.freeze_pane(&c, pane_id, &group, thread).await {
-				Ok(()) => return Ok(()),
-				Err(error) => c.warn(format!("{pane_id} wasn't frozen, so it sleeps: {error}")),
-			}
-		}
 		// A thread's session is the one herdr's integration reported (it follows a handoff); a project's, the one its
 		// omp said last.
 		let session = thread
@@ -394,90 +272,6 @@ impl PaneSleeps {
 		// A sleeping thread isn't running: room for a start that waits (0687).
 		c.pending.tick_soon();
 		Ok(())
-	}
-
-	/// Freezes the thread's scope (`1` into `cgroup.freeze`), then asks its memory back (`memory.reclaim`), and journals
-	/// `frozen {before_mb, after_mb, pane}` (0743). The pane is marked so his first key in it asks for the wake.
-	async fn freeze_pane(&self, c: &ServiceContext, pane_id: &str, group: &str, thread: &ThreadRef) -> Result<()> {
-		let (root, named) = (self.host(c).cgroup_root, group.to_owned());
-		// A reclaim of hundreds of megabytes takes the kernel a while: not on the runtime's threads.
-		let (before, after) = tokio::task::spawn_blocking(move || {
-			freeze(&root, &named)?;
-			Ok::<_, std::io::Error>(reclaim(&root, &named).unwrap_or_default())
-		})
-		.await
-		.map_err(|error| Error::other(format!("the freeze didn't run: {error}")))?
-		.map_err(|error| Error::other(format!("{group} wasn't frozen: {error}")))?;
-		self.frozen_set().insert(pane_id.to_owned(), Frozen { group: group.to_owned(), since_ms: now_ms() });
-		c.herdr.mark_frozen(pane_id, c.launched.key_of(pane_id).as_deref());
-		let fields = json!({ "before_mb": megabytes(before), "after_mb": megabytes(after), "pane": pane_id });
-		thread.with(|t| c.journal.thread("frozen", t, fields));
-		// A frozen thread isn't running: room for a start that waits (0687), as a sleeping one.
-		c.pending.tick_soon();
-		Ok(())
-	}
-
-	/// Thaws `pane_id` when it is frozen (`0` into its scope's `cgroup.freeze`); with `thread`, journals `woke {from:
-	/// "frozen", ms}`. Whether it was frozen.
-	fn thaw_pane(&self, c: &ServiceContext, pane_id: &str, thread: Option<&ThreadRef>) -> bool {
-		let Some(frozen) = self.frozen_set().remove(pane_id) else { return false };
-		let started = Instant::now();
-		if let Err(error) = thaw(&self.host(c).cgroup_root, &frozen.group) {
-			c.warn(format!("{pane_id}'s scope {} wasn't thawed: {error}", frozen.group));
-		}
-		c.herdr.mark_frozen(pane_id, None);
-		let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-		if let Some(thread) = thread {
-			thread.with(|t| c.journal.thread("woke", t, json!({ "from": "frozen", "ms": ms })));
-		}
-		true
-	}
-
-	/// Every frozen scope thawed, with no journal line: the service is stopping, and a frozen process takes no signal but
-	/// SIGKILL (0743).
-	pub fn thaw_all(&self) {
-		let root = self.host(&self.link.ctx()).cgroup_root;
-		for (pane_id, frozen) in self.frozen_set().drain() {
-			if let Err(error) = thaw(&root, &frozen.group) {
-				crate::shared::log::log(
-					crate::shared::log::LogLevel::Warn,
-					"sleep",
-					&format!("{pane_id}'s scope {} wasn't thawed: {error}", frozen.group),
-					None,
-				);
-			}
-		}
-	}
-
-	/// On the tick (0743): a frozen pane that is gone is thawed (what it left can end); one frozen longer than
-	/// `threads.frozenMaxMinutes` is thawed and put to sleep.
-	async fn tend_frozen(&self, c: &ServiceContext, snapshot: &SurfaceSnapshot) {
-		let max_ms = self.host(c).frozen_max_minutes.unwrap_or_else(read_frozen_max_minutes) * 60_000.0;
-		let now = now_ms();
-		let (gone, due): (Vec<String>, Vec<String>) = {
-			let frozen = self.frozen_set();
-			let gone = frozen
-				.keys()
-				.filter(|pane_id| !snapshot.panes.iter().any(|pane| &pane.pane_id == *pane_id))
-				.cloned()
-				.collect();
-			let due = frozen
-				.iter()
-				.filter(|(_, frozen)| (now - frozen.since_ms) as f64 >= max_ms)
-				.map(|(pane_id, _)| pane_id.clone())
-				.collect();
-			(gone, due)
-		};
-		for pane_id in gone {
-			self.thaw_pane(c, &pane_id, None);
-		}
-		for pane_id in due {
-			if self.thaw_pane(c, &pane_id, None)
-				&& let Err(error) = self.rest(&pane_id, May::OnlySleep).await
-			{
-				c.warn(format!("a thawed pane didn't go to sleep: {error}"));
-			}
-		}
 	}
 
 	/// What runs under the omp in `pane_id`: a thread's as it was remembered, else read from the pane's process now.
@@ -509,27 +303,18 @@ impl PaneSleeps {
 		}
 	}
 
-	/// Brings a sleeping thread's omp back with `--restore` (the session the pane kept), before anything is sent to it;
-	/// a frozen one is thawed (0743). A thread that is awake only stops being due for sleep. Returns once the new pane
-	/// runs omp; what is sent to it waits in the bridge for its hello.
+	/// Brings a sleeping thread's omp back with `--restore` (the session the pane kept), before anything is sent to it.
+	/// A thread that is awake only stops being due for sleep. Returns once the new pane runs omp; what is sent to it
+	/// waits in the bridge for its hello.
 	pub async fn wake_thread(&self, thread: &ThreadRef) -> Result<()> {
 		let c = self.link.ctx();
 		thread.with(|t| t.sleep_when_idle = false);
 		let pane_id = thread.with(|t| t.pane_id.clone());
-		if self.thaw_pane(&c, &pane_id, Some(thread)) {
-			c.pending.tick_soon();
-			return Ok(());
-		}
 		if !c.launched.asleep(&pane_id) && !self.busy(&pane_id) {
 			return Ok(());
 		}
 		let Some(_claim) = self.claim_waiting(&pane_id).await else { return Ok(()) };
 		let pane_id = thread.with(|t| t.pane_id.clone());
-		// Frozen while this waited for the claim (a sleep under way chose the freeze): thawed now.
-		if self.thaw_pane(&c, &pane_id, Some(thread)) {
-			c.pending.tick_soon();
-			return Ok(());
-		}
 		if !c.launched.asleep(&pane_id) {
 			return Ok(());
 		}
@@ -566,12 +351,12 @@ impl PaneSleeps {
 		}
 	}
 
-	/// A key was pressed in a sleeper, or in a frozen pane (its pane key, 0578): its omp starts again, or is thawed. A
-	/// key for a pane that is awake, or not known, is nothing to do (the sleeper is gone with its pane).
+	/// A key was pressed in a sleeper (its pane key, 0578): its omp starts again. A key for a pane that is awake, or not
+	/// known, is nothing to do (the sleeper is gone with its pane).
 	pub async fn wake_by_key(&self, key: &str) -> Result<String> {
 		let c = self.link.ctx();
 		let Some(pane_id) = c.launched.pane_of_key(Some(key)) else { return Ok("not asleep".to_owned()) };
-		if !c.launched.asleep(&pane_id) && !self.frozen(&pane_id) {
+		if !c.launched.asleep(&pane_id) {
 			return Ok("not asleep".to_owned());
 		}
 		match c.threads.get(&pane_id) {
@@ -614,9 +399,4 @@ impl PaneSleeps {
 			waited += 50;
 		}
 	}
-}
-
-/// Bytes as whole megabytes, for the journal.
-fn megabytes(bytes: u64) -> u64 {
-	(bytes + 524_288) / 1_048_576
 }

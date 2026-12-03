@@ -345,12 +345,11 @@ committed.
   the one Jocasta process tree (service, shell and the panes with their omp and MCP processes), and each thread pane alone; each
   competitor in a bench pane after idle, and with `--turn` after one prompt. opencode runs unsigned (0506: its
   Anthropic sign-in takes only an API key), so it gets no prompt and `skipped` says why. With `--asleep` (0743), after
-  the largest count it waits (up to 30 minutes) until every thread of the run has reported and rests, by the journal's
-  `slept` and `frozen` lines, then sums the tree again (condition `<n> threads asleep` or `<n> threads frozen`, as
-  `threads.idle` in the sandbox's `jocasta.yaml` chose) and wakes the last to rest with its pane key, as a key in its
-  tab does, timing it until omp is idle in its pane (`wakeMs`). Keep another tab in front: a focused pane never rests.
-  Run it once with `threads.idle: sleep` and once with `threads.idle: freeze` for 0743's keep-or-delete rule. Writes
-  `h6-memory.jsonl` and `h6-memory.json`.
+  the largest count it waits (up to 30 minutes) until every thread of the run has reported and sleeps, by the journal's
+  `slept` lines, then sums the tree again (condition `<n> threads asleep`) and wakes the last to sleep with its pane
+  key, as a key in its tab does, timing it until omp is idle in its new pane (`wakeMs`). Keep another tab in front: a
+  focused pane never sleeps. A thread that reports with no new commit sleeps at once (0764), so H6's brief needs no
+  commit. Writes `h6-memory.jsonl` and `h6-memory.json`.
 - **H7, `jocasta-bench h7-longpath --out <dir> [--lengths 100,…,240] [--root <dir>] [--home <dir>]
   [--location name=<template>]`.** Fixture repos whose deepest file has a relative path of L characters, checked out
   with `git worktree add` at Jocasta's `<parent>/<name>.wt/<slug>` and herdr's `<home>/.herdr/worktrees/<name>/<slug>` (a competitor's, kept as a label)

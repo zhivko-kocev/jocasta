@@ -242,55 +242,6 @@ fn a_scopes_memory_is_read_from_its_cgroup_in_gigabytes() {
 	assert_eq!(cgroup_memory_gb(root.path(), "/user.slice/gone.scope"), None);
 }
 
-#[test]
-fn freeze_thaw_and_reclaim_write_the_scopes_cgroup_files_0743() {
-	let root = temp_dir("cgroup");
-	let group = root.path().join("user.slice/jocasta-t1.scope");
-	fs::create_dir_all(&group).unwrap();
-	fs::write(group.join("cgroup.freeze"), "0\n").unwrap();
-	fs::write(group.join("memory.current"), "314572800\n").unwrap();
-	let named = "/user.slice/jocasta-t1.scope";
-	assert!(freezable(root.path(), named));
-	assert!(!freezable(root.path(), "/user.slice/gone.scope"));
-	freeze(root.path(), named).unwrap();
-	assert_eq!(fs::read_to_string(group.join("cgroup.freeze")).unwrap(), "1");
-	assert_eq!(reclaim(root.path(), named), Some((314_572_800, 314_572_800)));
-	assert_eq!(fs::read_to_string(group.join("memory.reclaim")).unwrap(), "314572800", "all it uses is asked back");
-	thaw(root.path(), named).unwrap();
-	assert_eq!(fs::read_to_string(group.join("cgroup.freeze")).unwrap(), "0");
-	assert_eq!(reclaim(root.path(), "/user.slice/gone.scope"), None);
-	assert!(thaw(root.path(), "/user.slice/gone.scope").is_err(), "a scope that is gone can't be written");
-}
-
-#[test]
-fn swap_is_present_when_proc_swaps_lists_a_device_under_its_header_0743() {
-	let proc = temp_dir("proc");
-	assert!(!swap_present(proc.path()), "no file");
-	fs::write(proc.path().join("swaps"), "Filename\tType\tSize\tUsed\tPriority\n").unwrap();
-	assert!(!swap_present(proc.path()), "the header alone");
-	fs::write(proc.path().join("swaps"), "Filename\tType\tSize\tUsed\tPriority\n/dev/zram0 partition 8388604 0 100\n")
-		.unwrap();
-	assert!(swap_present(proc.path()));
-}
-
-#[test]
-fn the_diagnose_line_says_whether_a_thread_can_be_frozen_and_why_not_0743() {
-	let root = temp_dir("cgroup");
-	let proc = temp_dir("proc");
-	let possible = |missing| freeze_possible(missing, root.path(), proc.path());
-	let why = "freezing is Linux only";
-	assert_eq!(freeze_line(&possible(Some(why)), "sleep"), "freeze: not possible (freezing is Linux only)");
-	assert!(freeze_line(&possible(None), "sleep").starts_with("freeze: not possible (no cgroup v2 at "));
-	fs::write(root.path().join("cgroup.controllers"), "cpu memory\n").unwrap();
-	let no_swap = freeze_line(&possible(None), "sleep");
-	assert!(
-		no_swap.starts_with("freeze: not possible (")
-			&& no_swap.ends_with("lists no swap device; add zram or a swap file)")
-	);
-	fs::write(proc.path().join("swaps"), "Filename\n/swap/swapfile file 1024 0 -2\n").unwrap();
-	assert_eq!(freeze_line(&possible(None), "freeze"), "freeze: possible (threads.idle: freeze)");
-}
-
 #[cfg(unix)]
 #[test]
 fn a_secret_folder_that_is_a_symlink_is_blanked_at_its_target_since_bubblewrap_cant_mount_over_a_link() {

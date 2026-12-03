@@ -56,9 +56,6 @@ pub struct DiagnoseDeps {
 	/// The device file's line (`platform: acme 1.2 (presence, secrets)`, 0748), printed after the fence's; none
 	/// prints nothing.
 	pub platform: Option<String>,
-	/// The freeze's line (`freeze: possible (threads.idle: sleep)` or `freeze: not possible (<why>)`, 0743), printed after
-	/// the fence's; none prints nothing.
-	pub freeze: Option<String>,
 }
 
 /// What `recent_log` read: the text and the files it came from.
@@ -203,7 +200,7 @@ pub async fn run_diagnose(deps: &DiagnoseDeps, print: &(dyn Fn(&str) + Send + Sy
 		"Jocasta's state and recent log, attached, go to the model provider with this message. Diagnose Jocasta with the diagnose skill from them. Change nothing.".to_owned(),
 	]);
 	print(&diagnose_line(&deps.data_dir));
-	for line in [&deps.fence, &deps.freeze].into_iter().flatten() {
+	if let Some(line) = &deps.fence {
 		print(line);
 	}
 	if let Some(line) = &deps.platform {

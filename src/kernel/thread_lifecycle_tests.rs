@@ -956,6 +956,29 @@ async fn a_run_end_with_no_new_commit_is_a_turn_said_with_its_last_line() {
 }
 
 #[tokio::test]
+async fn a_report_with_no_new_commit_gets_no_review_and_the_thread_is_due_to_sleep_at_once_0764() {
+	let w = reviewing(|_| {}).await;
+	w.change(Working).await;
+	w.change(Idle).await;
+	assert!(!w.thread.with(|t| t.sleep_when_idle), "a turn without a report stays awake");
+	let value = crate::frontier::server::report::parse_report(&json!({
+		"outcome": "done", "summary": "Nothing to change", "files": [], "tests": [], "decisions": [], "questions": [],
+		"followUps": []
+	}))
+	.unwrap();
+	let report = crate::frontier::server::task_file::TaskReport { at: now(), value };
+	w.thread.with(|t| t.task.get_or_insert_with(TaskRecord::default).report = Some(report));
+	w.change(Working).await;
+	w.change(Idle).await;
+	assert!(w.thread.with(|t| t.sleep_when_idle), "reported with nothing to review: it sleeps as a reviewed one does");
+	assert!(w.prompts_to("p-1").iter().all(|prompt| !prompt.contains("main...")), "no review turn");
+	assert_eq!((w.thread.with(|t| t.phase), w.shown()), (Phase::Task, ThreadState::Idle));
+	// At work again (his message woke it), it is no longer due.
+	w.change(Working).await;
+	assert!(!w.thread.with(|t| t.sleep_when_idle));
+}
+
+#[tokio::test]
 async fn states_are_handled_one_after_another_in_the_order_herdr_sent_them() {
 	// CR-09
 	let w = world(|_| {});

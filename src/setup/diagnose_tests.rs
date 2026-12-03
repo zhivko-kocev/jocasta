@@ -71,7 +71,6 @@ impl Fixture {
 			now: Some(1_792_751_400_000),
 			fence: None,
 			platform: None,
-			freeze: None,
 		}
 	}
 }
@@ -241,21 +240,16 @@ fn the_phone_line_names_the_server_the_mode_and_the_main_topic_never_the_token_a
 }
 
 #[test]
-fn diagnose_prints_the_fence_line_then_the_freeze_line_after_the_inventory_line_0730_0743() {
+fn diagnose_prints_the_fence_line_after_the_inventory_line_0730() {
 	let fixture = Fixture::new();
 	fixture.logs(&[("2026-10-23", 1)]);
 	let mut deps = fixture.deps();
 	deps.fence = Some("fence: not possible (bwrap is not installed; install bubblewrap)".to_owned());
-	deps.freeze = Some("freeze: not possible (/proc/swaps lists no swap device; add zram or a swap file)".to_owned());
 	let (code, out) = run(&deps);
 	assert_eq!(code.unwrap(), 0);
 	assert_eq!(
 		out,
-		[
-			"inventory: none approved yet",
-			"fence: not possible (bwrap is not installed; install bubblewrap)",
-			"freeze: not possible (/proc/swaps lists no swap device; add zram or a swap file)",
-		]
+		["inventory: none approved yet", "fence: not possible (bwrap is not installed; install bubblewrap)",]
 	);
 }
 

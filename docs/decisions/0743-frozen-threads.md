@@ -1,6 +1,6 @@
 # 0743 Frozen threads
 
-- Status: v1 (decided 2026-12-01)
+- Status: dropped (built 2026-12-01; deleted 2026-12-03: it failed its keep rule, and he answered to delete it)
 - Kind: product, seam
 - Phase/slice: 0.3 program, part five (U3; Linux)
 - Date: 2026-12-01
@@ -36,3 +36,11 @@ His words of 2026-12-01: "do everything even the later one", and on the evaluati
 - New settings `threads.idle` and `threads.frozenMaxMinutes`; new journal kind `frozen`; `woke` gains `from` and `ms` on a thaw; `slept` and `frozen` gain `pane`, the pane a key wakes. Plan appendix I, `docs/abi.md`, the manual.
 - The service thaws every frozen scope when it stops, so no frozen process outlives it; a service that is killed outright leaves a frozen scope frozen until `systemctl --user kill <unit>.scope` or a write of `0` to its `cgroup.freeze`.
 - `h6-memory --asleep` (step 12) measures both ways; the result goes into this record's Measured section, and a failed rule deletes the code.
+
+## Measured: frozen threads are deleted
+2026-12-03, on the quiet PC (Omarchy, btrfs, `/dev/zram0` and a swap file), R (0.3.0, real model), `jocasta-bench h6-memory --tools omp --threads 0,1,4,8 --runs 1 --asleep` once with `threads.idle: sleep` and once with `threads.idle: freeze` (`~/thesis/data/linux-pc/2026-12-03/h6-memory-R-sleep/` and `h6-memory-R-freeze/`, each with its README):
+- 8 threads resting, RSS of the one Jocasta tree: asleep 896.6 MB, frozen 2,746.8 MB.
+- A frozen thread's pane: 235–236 MB RSS (the scope's own charge after `memory.reclaim` was 9–11 MB; RSS counts the pages it shares with the other omps) against the rule's 60 MB: **fails**.
+- A frozen thread's wake: 1.24 ms (under 1 s: passes). A sleeping thread's wake: 800.5 ms against the rule's "over 3 s": **fails**; sleep is already fast enough that freezing buys nothing a person notices.
+
+The rule fails on two of its three parts. His answer of 2026-12-03: delete it, as the rule says. Deleted by his answer: the settings `threads.idle` and `threads.frozenMaxMinutes`, the freeze, thaw, reclaim and swap check in `kernel/fence.rs`, the freeze path of the sleep rule (`kernel/sleep.rs`), the board's and `jocasta why`'s `frozen`, the journal kind `frozen` and `woke`'s `from: "frozen"`, the `freeze:` line of `jocasta diagnose`, the frozen pane's wake in the shell, and the freeze mode of `h6-memory --asleep` (which stays and measures sleep). `slept` keeps its `pane`. The manual, `docs/abi.md` and plan appendix I say so; no seam row named the settings.

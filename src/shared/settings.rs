@@ -158,12 +158,6 @@ fn rule_of(key: &str) -> Option<KeyRule> {
 			MEMORY_DEFAULT,
 			false,
 		),
-		"threads.idle" => rule("threads.idle must be sleep or freeze", "a reported thread sleeps (sleep)", false),
-		"threads.frozenMaxMinutes" => rule(
-			"threads.frozenMaxMinutes must be a number of minutes, 1 or more",
-			"a frozen thread sleeps after 240 minutes",
-			false,
-		),
 		"threads.maxRunning" => rule(
 			"threads.maxRunning must be a whole number of threads, 0 or more (0 = no limit)",
 			RUNNING_DEFAULT,
@@ -505,12 +499,6 @@ fn check_threads(value: &Value, faults: &mut Vec<Fault>) {
 				faults.push(fault(&["threads"], name, false));
 			}
 			"quotaHoldAt" => {}
-			"idle" if !matches!(value.as_str(), Some("sleep" | "freeze")) => {
-				faults.push(fault(&["threads"], name, false))
-			}
-			"idle" => {}
-			"frozenMaxMinutes" if !is_minutes(value) => faults.push(fault(&["threads"], name, false)),
-			"frozenMaxMinutes" => {}
 			"maxWallMinutes" if !is_minutes(value) => faults.push(fault(&["threads"], name, false)),
 			"maxWallMinutes" => {}
 			_ => faults.push(fault(&["threads"], name, true)),
@@ -814,53 +802,6 @@ pub fn read_max_memory_gb() -> Option<f64> {
 	let settings = read_settings().ok()?;
 	check_settings(&settings, "threads.maxMemoryGb").ok()?;
 	settings.get("threads")?.get("maxMemoryGb")?.as_f64().filter(|gb| *gb > 0.0)
-}
-
-/// `threads.idle` (0743): what the sleep rule does to a thread's pane.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ThreadIdle {
-	/// Its omp ends and the pane shows the sleeper (0676).
-	Sleep,
-	/// Its scope is frozen and its memory pushed out to swap, where the machine allows it; else it sleeps.
-	Freeze,
-}
-
-impl ThreadIdle {
-	/// The setting's value as `jocasta.yaml` spells it.
-	pub fn as_str(self) -> &'static str {
-		match self {
-			Self::Sleep => "sleep",
-			Self::Freeze => "freeze",
-		}
-	}
-}
-
-/// `threads.idle` (0743): `sleep` when unset or bad.
-pub fn read_thread_idle() -> ThreadIdle {
-	let Ok(settings) = read_settings() else { return ThreadIdle::Sleep };
-	if check_settings(&settings, "threads.idle").is_err() {
-		return ThreadIdle::Sleep;
-	}
-	match settings.get("threads").and_then(|threads| threads.get("idle")).and_then(Value::as_str) {
-		Some("freeze") => ThreadIdle::Freeze,
-		_ => ThreadIdle::Sleep,
-	}
-}
-
-/// `threads.frozenMaxMinutes` (0743): how long a thread stays frozen before it is thawed and put to sleep; 240 when
-/// unset or bad.
-pub fn read_frozen_max_minutes() -> f64 {
-	const DEFAULT: f64 = 240.0;
-	let Ok(settings) = read_settings() else { return DEFAULT };
-	if check_settings(&settings, "threads.frozenMaxMinutes").is_err() {
-		return DEFAULT;
-	}
-	settings
-		.get("threads")
-		.and_then(|threads| threads.get("frozenMaxMinutes"))
-		.and_then(Value::as_f64)
-		.filter(|minutes| *minutes >= 1.0)
-		.unwrap_or(DEFAULT)
 }
 
 /// `threads.maxWallMinutes` (0750): the minutes a thread may run from its start before it is stopped and he is asked;
@@ -1455,21 +1396,6 @@ mod tests {
 		assert_eq!(settings_problems().len(), 1);
 		write_settings(&env, "threads:\n  quotaHoldAt: most\n");
 		assert_eq!(read_quota_hold_at(), 0.85);
-	}
-
-	#[test]
-	fn threads_idle_is_sleep_unless_freeze_and_a_frozen_thread_sleeps_after_240_minutes_unless_set_0743() {
-		let env = temp_jocasta();
-		assert_eq!(read_thread_idle(), ThreadIdle::Sleep);
-		assert_eq!(read_frozen_max_minutes(), 240.0);
-		write_settings(&env, "threads:\n  idle: freeze\n  frozenMaxMinutes: 30\n");
-		assert_eq!(settings_problems(), Vec::<String>::new());
-		assert_eq!(read_thread_idle(), ThreadIdle::Freeze);
-		assert_eq!(read_frozen_max_minutes(), 30.0);
-		write_settings(&env, "threads:\n  idle: hibernate\n  frozenMaxMinutes: 0\n");
-		assert_eq!(settings_problems().len(), 2);
-		assert_eq!(read_thread_idle(), ThreadIdle::Sleep);
-		assert_eq!(read_frozen_max_minutes(), 240.0);
 	}
 
 	#[test]

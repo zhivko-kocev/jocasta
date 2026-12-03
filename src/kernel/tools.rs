@@ -962,12 +962,8 @@ impl Tools {
 	/// `thread_stop` and `jocasta thread stop` (0544): one Escape into its omp; the command waits for his Allow first.
 	pub async fn stop(&self, thread: &ThreadRef, door: Door) -> Result<String> {
 		let name = thread.with(|t| subject(t));
-		let pane_id = thread.with(|t| t.pane_id.clone());
-		if self.c.launched.asleep(&pane_id) {
+		if self.c.launched.asleep(&thread.with(|t| t.pane_id.clone())) {
 			return Ok(format!("{name} is asleep; nothing is running to stop."));
-		}
-		if self.c.sleep.frozen(&pane_id) {
-			return Ok(format!("{name} is frozen; nothing is running to stop."));
 		}
 		if door == Door::Cli {
 			let ask = Confirmation {

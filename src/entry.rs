@@ -186,17 +186,6 @@ async fn run_uninstall_route() -> Result<i32> {
 	run_uninstall(&paths, &deps, &ConsoleIo::new()).await
 }
 
-/// `jocasta diagnose`'s freeze line (0743): whether this machine can freeze a thread, and `threads.idle`.
-fn freeze_diagnose_line() -> String {
-	use crate::kernel::fence::{freeze_line, freeze_missing, freeze_possible};
-	let possible = freeze_possible(
-		freeze_missing(),
-		std::path::Path::new(crate::kernel::fences::CGROUP_ROOT),
-		std::path::Path::new("/proc"),
-	);
-	freeze_line(&possible, crate::shared::settings::read_thread_idle().as_str())
-}
-
 async fn run_diagnose_route() -> Result<i32> {
 	let deps = DiagnoseDeps {
 		data_dir: data_dir(),
@@ -214,7 +203,6 @@ async fn run_diagnose_route() -> Result<i32> {
 		now: None,
 		fence: Some(crate::kernel::fence::probe().line()),
 		platform: Some(crate::shared::platform::diagnose_line()),
-		freeze: Some(freeze_diagnose_line()),
 	};
 	run_diagnose(&deps, &out).await
 }

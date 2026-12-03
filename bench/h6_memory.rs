@@ -8,9 +8,9 @@
 //! seconds, then sums Jocasta's processes: the tree of the one `jocasta` process `jocasta-service.json` names (the
 //! service, the shell and every pane with its omp and MCP processes, 0683) and each thread pane's tree on its own.
 //! Count 0 is Jocasta and the boss alone. With `--asleep` (0743), after the largest count it waits until every thread
-//! of the run has reported and rests (its last `slept`, `frozen` or `woke` line in the journal is a `slept` or a
-//! `frozen`, as `threads.idle` chose), sums the tree again (condition `<n> threads asleep` or `<n> threads frozen`),
-//! then wakes one with its pane key, as a key in its tab does, and times it until omp is idle in its pane (`wakeMs`).
+//! of the run has reported and sleeps (its last `slept` or `woke` line in the journal is a `slept`), sums the tree
+//! again (condition `<n> threads asleep`), then wakes one with its pane key, as a key in its tab does, and times it
+//! until omp is idle in its pane (`wakeMs`).
 //! Competitors: each tool in a pty of its own, `--idle` seconds after its prompt is ready, then with
 //! `--turn` once more after one scripted prompt (a model call). A tool the VM runs unsigned (0506: opencode) gets no
 //! prompt; h6-memory.json's `skipped` says why. Windows reads private bytes; POSIX only RSS.
@@ -68,7 +68,7 @@ pub struct H6Row {
 	/// Per pane, for Jocasta's thread panes.
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub per_pane: Option<Vec<PaneMemory>>,
-	/// `--asleep` (0743): how the threads rested, `asleep` or `frozen` (`asleep and frozen` when both).
+	/// `--asleep` (0743): how the threads rested, `asleep`.
 	#[serde(skip_serializing_if = "Option::is_none")]
 	pub rest: Option<String>,
 	/// `--asleep`: one thread's wake, from its pane key's wake to omp idle in its pane, in milliseconds.
@@ -80,18 +80,16 @@ pub struct H6Row {
 const REST_WAIT: Duration = Duration::from_secs(30 * 60);
 const WAKE_WAIT: Duration = Duration::from_secs(120);
 
-/// A thread that rests, by its last `slept` or `frozen` line in the journal (0743).
+/// A thread that sleeps, by its last `slept` line in the journal (0743).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rested {
 	pub thread: String,
-	/// `slept` or `frozen`.
-	pub kind: String,
-	/// The pane a key wakes: the sleeper's, or the frozen omp's.
+	/// The sleeper's pane, which a key wakes.
 	pub pane: String,
 }
 
-/// The threads the journal's `text` shows resting now, from lines at or after `since_ms`: each thread's last `slept`,
-/// `frozen` or `woke` line, when it is not a `woke` and names its pane. In the order they came to rest.
+/// The threads the journal's `text` shows asleep now, from lines at or after `since_ms`: each thread's last `slept` or
+/// `woke` line, when it is a `slept` and names its pane. In the order they went to sleep.
 pub fn rested(text: &str, since_ms: i64) -> Vec<Rested> {
 	let mut last: Vec<(String, Option<Rested>)> = Vec::new();
 	for line in text.lines().filter_map(|line| serde_json::from_str::<Value>(line).ok()) {
@@ -100,27 +98,17 @@ pub fn rested(text: &str, since_ms: i64) -> Vec<Rested> {
 		else {
 			continue;
 		};
-		if at < since_ms || !matches!(kind, "slept" | "frozen" | "woke") {
+		if at < since_ms || !matches!(kind, "slept" | "woke") {
 			continue;
 		}
-		let now = (kind != "woke").then(|| line["pane"].as_str()).flatten().map(|pane| Rested {
-			thread: thread.to_owned(),
-			kind: kind.to_owned(),
-			pane: pane.to_owned(),
-		});
+		let now = (kind == "slept")
+			.then(|| line["pane"].as_str())
+			.flatten()
+			.map(|pane| Rested { thread: thread.to_owned(), pane: pane.to_owned() });
 		last.retain(|(seen, _)| seen != thread);
 		last.push((thread.to_owned(), now));
 	}
 	last.into_iter().filter_map(|(_, now)| now).collect()
-}
-
-/// How `rested` threads rest, as the row's word: `asleep`, `frozen`, or `asleep and frozen`.
-pub fn rest_word(rested: &[Rested]) -> &'static str {
-	match (rested.iter().any(|r| r.kind == "slept"), rested.iter().any(|r| r.kind == "frozen")) {
-		(true, true) => "asleep and frozen",
-		(false, true) => "frozen",
-		_ => "asleep",
-	}
 }
 
 const SHORT_BRIEF: &str = "Benchmark H6: reply with the single word ready and change nothing.";
@@ -236,7 +224,7 @@ fn print_h6_plan(args: &BenchArgs, settings: &H6Settings) {
 			),
 			format!("{} runs per condition; working set and private bytes (Windows) per process tree", args.runs),
 			if settings.asleep {
-				"--asleep: after the largest count, once every thread reported and rests (asleep or frozen, by the journal), the tree again, then one woken with its pane key and timed to omp idle".to_owned()
+				"--asleep: after the largest count, once every thread reported and sleeps (by the journal), the tree again, then one woken with its pane key and timed to omp idle".to_owned()
 			} else {
 				"no --asleep: the threads' rested memory and wake are not measured".to_owned()
 			},
@@ -279,13 +267,13 @@ async fn jocasta_row(jocasta: &SandboxJocasta, count: u64, run: u64) -> Result<H
 	})
 }
 
-/// `--asleep` (0743): once the run's `count` threads rest (the journal's lines since `since_ms`), the tree's row again
-/// with how they rest, and the wake of the last to rest, timed.
+/// `--asleep` (0743): once the run's `count` threads sleep (the journal's lines since `since_ms`), the tree's row again,
+/// and the wake of the last to sleep, timed.
 async fn asleep_row(jocasta: &SandboxJocasta, count: u64, run: u64, since_ms: i64) -> Result<H6Row> {
 	let data = PathBuf::from(&jocasta.sandbox.data_dir);
 	let journal = data.join("journal.jsonl");
 	println!(
-		"waiting for the {count} h6 threads to report and rest: approve their plans in the sandbox and keep another tab in front (a focused pane never rests)"
+		"waiting for the {count} h6 threads to report and sleep: approve their plans in the sandbox and keep another tab in front (a focused pane never sleeps)"
 	);
 	let started = std::time::Instant::now();
 	let resting = loop {
@@ -294,22 +282,20 @@ async fn asleep_row(jocasta: &SandboxJocasta, count: u64, run: u64, since_ms: i6
 			break now;
 		}
 		if started.elapsed() > REST_WAIT {
-			return Err(Error::other(format!("{} of {count} h6 threads rested within 30 minutes", now.len())));
+			return Err(Error::other(format!("{} of {count} h6 threads slept within 30 minutes", now.len())));
 		}
 		tokio::time::sleep(Duration::from_secs(2)).await;
 	};
 	let mut row = jocasta_row(jocasta, count, run).await?;
-	let word = rest_word(&resting);
-	row.condition = format!("{count} threads {word}");
-	row.rest = Some(word.to_owned());
-	let woken = resting.last().expect("at least one thread rests");
+	row.condition = format!("{count} threads asleep");
+	row.rest = Some("asleep".to_owned());
+	let woken = resting.last().expect("at least one thread sleeps");
 	row.wake_ms = Some(wake_one(jocasta, &data, woken).await?);
 	Ok(row)
 }
 
 /// Wakes `woken`'s pane as a key in its tab does (the `cli` command `wake` with its pane key from `<data>/panes.json`)
-/// and times it until a pane in its folder runs omp idle: the woken omp, in a new pane after a sleep (0676), in the
-/// same one after a freeze (0743).
+/// and times it until a new pane in its folder runs omp idle (a wake respawns the pane, 0676).
 async fn wake_one(jocasta: &SandboxJocasta, data: &Path, woken: &Rested) -> Result<f64> {
 	let panes: Value = serde_json::from_str(&fs::read_to_string(data.join("panes.json"))?)
 		.map_err(|error| Error::other(format!("panes.json: {error}")))?;
@@ -328,7 +314,7 @@ async fn wake_one(jocasta: &SandboxJocasta, data: &Path, woken: &Rested) -> Resu
 		let idle = jocasta.bench_panes().await?.into_iter().any(|pane| {
 			pane.info.cwd.as_deref() == Some(Path::new(cwd))
 				&& pane.info.agent_state == AgentState::Idle
-				&& (woken.kind == "frozen" || pane.info.pane_id != woken.pane)
+				&& pane.info.pane_id != woken.pane
 		});
 		if idle {
 			return Ok(started.elapsed().as_secs_f64() * 1000.0);

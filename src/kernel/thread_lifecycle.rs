@@ -537,7 +537,8 @@ impl ThreadLifecycle {
 	}
 
 	/// A task's run ended at `head` (0400, 0413): a task end when its branch has new commits, a plan waiting for his
-	/// approval in its pane, else a turn.
+	/// approval in its pane, else a turn. A turn that ends with its report in and nothing new to review sleeps at once,
+	/// as a reviewed thread does after its handoff (0764).
 	async fn task_run_ended(
 		&self,
 		thread: &ThreadRef,
@@ -574,12 +575,26 @@ impl ThreadLifecycle {
 			Some(path) => ctx.sessions.lock().await.read(&path, false).last_line.clone(),
 			None => stats.and_then(|stats| stats.last_line.clone()),
 		};
-		thread.with(|t| show(t, ThreadState::Idle));
+		// Its report is in and no commit came since its base or its last review: nothing to review, so it sleeps now.
+		let reported = thread.with(|t| {
+			show(t, ThreadState::Idle);
+			let reported = ctx.review.report_in(t);
+			t.sleep_when_idle |= reported;
+			reported
+		});
 		let said = match last_line.filter(|line| !line.is_empty()) {
 			Some(line) => format!("finished its turn: {}", quoted(&line)),
 			None => "finished its turn".to_owned(),
 		};
 		ctx.events.thread(thread, &said, ToastPriority::Normal, None).await;
+		if reported {
+			let sleeps = Arc::clone(&ctx);
+			ctx.calls.spawn(async move {
+				if let Err(error) = sleeps.sleep.now().await {
+					sleeps.warn(error);
+				}
+			});
+		}
 		Ok(())
 	}
 

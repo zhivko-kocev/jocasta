@@ -257,12 +257,12 @@ fn progress_of(agent: Option<&PaneAgent>) -> Option<String> {
 	(!parts.is_empty()).then(|| parts.join(" · "))
 }
 
-/// A sleeping or frozen thread's row says so after its line (0676, 0743): `review ready · asleep`, `… · frozen`.
-fn rest_after(line: String, rest: Option<&str>) -> String {
-	match (rest, line.is_empty()) {
-		(None, _) => line,
-		(Some(rest), true) => rest.to_owned(),
-		(Some(rest), false) => format!("{line} · {rest}"),
+/// A sleeping thread's row says so after its line (0676): `review ready · asleep`.
+fn asleep_after(line: String, asleep: bool) -> String {
+	match (asleep, line.is_empty()) {
+		(false, _) => line,
+		(true, true) => "asleep".to_owned(),
+		(true, false) => format!("{line} · asleep"),
 	}
 }
 
@@ -816,18 +816,12 @@ impl StatusViews {
 		let facts = c.thread_facts.get(&thread.with(|t| t.path.clone()));
 		let pane_id = thread.with(|t| t.pane_id.clone());
 		let agent = c.bridge.agent(&pane_id);
-		let rest = if c.launched.asleep(&pane_id) {
-			Some("asleep")
-		} else if c.sleep.frozen(&pane_id) {
-			Some("frozen")
-		} else {
-			None
-		};
+		let asleep = c.launched.asleep(&pane_id);
 		thread.with(|t| DayThread {
 			pane_id: t.pane_id.clone(),
 			title: t.title.clone(),
 			project: Some(t.project.name.clone()),
-			line: rest_after(rail_line(t, look.as_ref().map(|look| &look.brief)), rest),
+			line: asleep_after(rail_line(t, look.as_ref().map(|look| &look.brief)), asleep),
 			overlaps: (!overlaps.is_empty()).then_some(overlaps),
 			state: t.shown,
 			changed_at: t.changed_at,

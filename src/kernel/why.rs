@@ -29,8 +29,6 @@ pub enum Wait {
 	Room { running: usize, most: u64 },
 	/// Its pane sleeps (0676).
 	Asleep,
-	/// Its scope is frozen (0743).
-	Frozen,
 	/// Its plan waits in omp's Plan Review.
 	Plan,
 	/// Its question waits.
@@ -43,16 +41,8 @@ pub enum Wait {
 	Nothing,
 }
 
-/// Where an open thread's pane rests, when it does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Resting {
-	Awake,
-	Asleep,
-	Frozen,
-}
-
-/// Why an open thread waits: his pause first, then a stop, then what waits on him, then its sleep or freeze.
-pub fn thread_wait(t: &Thread, resting: Resting) -> Wait {
+/// Why an open thread waits: his pause first, then a stop, then what waits on him, then its sleep.
+pub fn thread_wait(t: &Thread, asleep: bool) -> Wait {
 	if is_paused(t) {
 		return Wait::Paused;
 	}
@@ -62,12 +52,11 @@ pub fn thread_wait(t: &Thread, resting: Resting) -> Wait {
 	if !t.contract.his_part.is_empty() {
 		return Wait::HisPart(t.contract.his_part.clone());
 	}
-	match (phase(t), resting) {
-		("plan ready", _) => Wait::Plan,
-		("awaiting you", _) => Wait::Answer,
-		("done", _) => Wait::Review,
-		(_, Resting::Asleep) => Wait::Asleep,
-		(_, Resting::Frozen) => Wait::Frozen,
+	match phase(t) {
+		"plan ready" => Wait::Plan,
+		"awaiting you" => Wait::Answer,
+		"done" => Wait::Review,
+		_ if asleep => Wait::Asleep,
 		_ => Wait::Nothing,
 	}
 }
@@ -163,7 +152,6 @@ fn reason_and_move(wait: &Wait, thread: &str) -> (String, String) {
 			),
 		),
 		Wait::Asleep => ("asleep".to_owned(), format!("a key in its tab, or {send}")),
-		Wait::Frozen => ("frozen".to_owned(), format!("a key in its tab, or {send}; it is thawed first")),
 		Wait::Plan => ("awaiting your plan approval".to_owned(), "approve or reject the plan in its pane".to_owned()),
 		Wait::Answer => ("awaiting your answer".to_owned(), "answer its question in its pane".to_owned()),
 		Wait::HisPart(names) => (
@@ -195,15 +183,8 @@ pub fn shell_word(title: &str) -> String {
 pub fn thread_why(c: &ServiceContext, wanted: &str) -> Result<String> {
 	match c.threads.find(wanted) {
 		Ok(thread) => {
-			let pane_id = thread.with(|t| t.pane_id.clone());
-			let resting = if c.launched.asleep(&pane_id) {
-				Resting::Asleep
-			} else if c.sleep.frozen(&pane_id) {
-				Resting::Frozen
-			} else {
-				Resting::Awake
-			};
-			Ok(thread.with(|t| why_text(&subject(t), phase(t), &thread_wait(t, resting), &t.title)))
+			let asleep = c.launched.asleep(&thread.with(|t| t.pane_id.clone()));
+			Ok(thread.with(|t| why_text(&subject(t), phase(t), &thread_wait(t, asleep), &t.title)))
 		}
 		Err(error) => {
 			let pending = c.pending.find(wanted).ok_or(error)?;
