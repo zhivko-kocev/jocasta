@@ -227,19 +227,22 @@ async fn fake_service(reply: Value) -> (u16, Calls) {
 	(port, calls)
 }
 
-/// A bridge answering `cli` lines with `reply`; the port its pipe or socket is named for, and what it read.
+/// A bridge answering `cli` lines with `reply`; the port its pipe or socket is named for, and what it read. It holds
+/// the port while it serves, as a service does, so the name stays its own.
 #[cfg(unix)]
 async fn fake_service(reply: Value) -> (u16, Calls) {
-	let port = crate::shared::fsx::free_port().unwrap();
+	let (hold, port) = crate::shared::fsx::held_port().unwrap();
 	let calls = Calls::default();
 	let seen = Arc::clone(&calls);
 	let address = bridge_address(port);
 	std::fs::create_dir_all(std::path::Path::new(&address).parent().unwrap()).unwrap();
+	let _ = std::fs::remove_file(&address);
 	let listener = tokio::net::UnixListener::bind(&address).unwrap();
 	tokio::spawn(async move {
 		let (stream, _) = listener.accept().await.unwrap();
 		serve(Box::new(stream), reply, seen).await;
 		let _ = std::fs::remove_file(address);
+		drop(hold);
 	});
 	(port, calls)
 }
@@ -292,7 +295,8 @@ async fn a_command_goes_over_the_bridge_with_the_token_exit_0_done_1_refused_3_w
 	assert_eq!(*deps.err.borrow(), ["jocasta: Jocasta isn't running; start it with jocasta."]);
 
 	// jocasta-service.json names a live process, but nothing serves its bridge.
-	let deps = at(crate::shared::fsx::free_port().unwrap());
+	let (_hold, port) = crate::shared::fsx::held_port().unwrap();
+	let deps = at(port);
 	let worktrees = request(CliWord::Worktree, &["leftover"]);
 	assert_eq!(run_cli_command(&worktrees, &deps).await, EXIT.not_running);
 	assert_eq!(*deps.err.borrow(), ["jocasta: Jocasta isn't running; start it with jocasta."]);
@@ -321,7 +325,8 @@ async fn status_json_prints_the_services_line_and_running_false_with_exit_3_when
 	assert_eq!(*deps.out.borrow(), [line]);
 	assert!(deps.err.borrow().is_empty());
 	// No service file, or a service file whose bridge nothing serves: JSON on stdout, nothing on stderr.
-	for deps in [Deps::default(), at(crate::shared::fsx::free_port().unwrap())] {
+	let (_hold, port) = crate::shared::fsx::held_port().unwrap();
+	for deps in [Deps::default(), at(port)] {
 		assert_eq!(run_status_json(&deps).await, EXIT.not_running);
 		assert_eq!(*deps.out.borrow(), [r#"{"running":false}"#]);
 		assert!(deps.err.borrow().is_empty());
@@ -330,12 +335,13 @@ async fn status_json_prints_the_services_line_and_running_false_with_exit_3_when
 
 #[tokio::test]
 async fn status_json_says_running_false_no_answer_with_exit_3_when_the_service_doesnt_answer_in_2_s() {
-	let port = crate::shared::fsx::free_port().unwrap();
+	let (_port_hold, port) = crate::shared::fsx::held_port().unwrap();
 	let address = bridge_address(port);
 	// The bridge is there and takes the connection, but the service never answers (a start that hangs).
 	#[cfg(unix)]
 	let _held = {
 		std::fs::create_dir_all(std::path::Path::new(&address).parent().unwrap()).unwrap();
+		let _ = std::fs::remove_file(&address);
 		tokio::net::UnixListener::bind(&address).unwrap()
 	};
 	#[cfg(windows)]

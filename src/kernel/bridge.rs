@@ -400,6 +400,7 @@ struct Inner {
 	connect_wait: Mutex<Duration>,
 	/// The panes of paused threads (0759): no prompt and no handoff goes into them until released.
 	held: Mutex<HashSet<String>>,
+	port_hold: Mutex<Option<std::net::TcpListener>>,
 	#[cfg(test)]
 	recording: Mutex<Option<Recording>>,
 }
@@ -431,6 +432,7 @@ impl Bridge {
 				tasks: Mutex::new(Vec::new()),
 				connect_wait: Mutex::new(Duration::from_millis(CONNECT_WAIT_MS)),
 				held: Mutex::new(HashSet::new()),
+				port_hold: Mutex::new(None),
 				#[cfg(test)]
 				recording: Mutex::new(None),
 			}),
@@ -712,15 +714,21 @@ impl Bridge {
 		tokio::time::timeout(Duration::from_millis(ms), closed.wait_for(|closed| *closed)).await.is_ok()
 	}
 
-	/// Starts listening on the service's `port`; `token` is the CLI peers' (the service file's). `service` is held weakly.
-	pub fn listen(&self, port: u16, token: &str, service: &Arc<dyn BridgeService>) -> Result<()> {
+	/// Starts listening on `port`, held by the caller until the bridge stopped (the socket is named for its holder),
+	/// or for port 0 on a free one it holds till then; the port. `token` is the CLI peers'; `service` is held weakly.
+	pub fn listen(&self, port: u16, token: &str, service: &Arc<dyn BridgeService>) -> Result<u16> {
+		let (hold, port) = match port {
+			0 => crate::shared::fsx::held_port().map(|(hold, port)| (Some(hold), port))?,
+			port => (None, port),
+		};
 		let address = bridge_address(port);
 		*locked(&self.inner.token) = token.to_owned();
 		*locked(&self.inner.service) = Some(Arc::downgrade(service));
 		let accept = listener(self, &address)?;
 		locked(&self.inner.tasks).push(accept);
 		*locked(&self.inner.address) = Some(address);
-		Ok(())
+		*locked(&self.inner.port_hold) = hold;
+		Ok(port)
 	}
 
 	/// Gives a bridge that never listens the address a listening one would have, for tests of what is placed beside it.
@@ -742,6 +750,7 @@ impl Bridge {
 		if let Some(address) = locked(&self.inner.address).take() {
 			let _ = std::fs::remove_file(address);
 		}
+		locked(&self.inner.port_hold).take();
 	}
 
 	fn service(&self) -> Option<Arc<dyn BridgeService>> {
@@ -800,9 +809,9 @@ fn listener(bridge: &Bridge, address: &str) -> Result<JoinHandle<()>> {
 	}))
 }
 
-/// The bridge's own folder (0702, #15): made with mode 0700, refused when someone other than `uid` owns it (a
-/// `/tmp/jocasta-<uid>` another user made first), and cleared of `bridge-*.sock` files nothing listens on any more
-/// (runs that were killed).
+/// The bridge's own folder (0702, #15): made 0700, refused when another user owns it (a `/tmp/jocasta-<uid>` made
+/// first), and cleared of killed runs' sockets: `bridge-<port>.sock` is the holder's of 127.0.0.1:`<port>`, so dead
+/// when the port binds (a connect can't tell: a starting service's refuses one between its bind and its listen).
 #[cfg(unix)]
 fn prepare_socket_dir(dir: &std::path::Path, uid: u32) -> Result<()> {
 	use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -817,11 +826,9 @@ fn prepare_socket_dir(dir: &std::path::Path, uid: u32) -> Result<()> {
 	std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
 	for entry in std::fs::read_dir(dir)?.flatten() {
 		let name = entry.file_name();
-		let name = name.to_string_lossy();
-		if name.starts_with("bridge-")
-			&& name.ends_with(".sock")
-			&& std::os::unix::net::UnixStream::connect(entry.path())
-				.is_err_and(|error| error.kind() == std::io::ErrorKind::ConnectionRefused)
+		let port = name.to_str().and_then(|n| n.strip_prefix("bridge-")?.strip_suffix(".sock")?.parse().ok());
+		if let Some(port @ 1..) = port
+			&& let Ok(_hold) = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))
 		{
 			let _ = std::fs::remove_file(entry.path());
 		}

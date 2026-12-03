@@ -400,6 +400,14 @@ pub fn free_port() -> Result<u16> {
 	Ok(TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port())
 }
 
+/// A free loopback port and the listener that holds it until dropped: what names a bridge's socket stays this process's
+/// while the socket lives (a port only seen free may be the next service's).
+pub fn held_port() -> Result<(TcpListener, u16)> {
+	let hold = TcpListener::bind(("127.0.0.1", 0))?;
+	let port = hold.local_addr()?.port();
+	Ok((hold, port))
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;

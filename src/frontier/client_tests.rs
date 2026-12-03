@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use super::*;
 use crate::kernel::service_file::{ServiceFile, write_service_file};
-use crate::shared::fsx::free_port;
+use crate::shared::fsx::held_port;
 use crate::shared::testing::temp_jocasta;
 
 const TOKEN: &str = "t0ken";
@@ -26,13 +26,16 @@ async fn a_service_file_whose_process_is_gone_means_no_service_the_one_not_runni
 #[tokio::test]
 async fn a_service_file_naming_a_live_process_with_nothing_listening_on_its_port_is_the_same_text_0581_ux_13() {
 	let _j = temp_jocasta();
-	name_service(free_port().unwrap());
+	// The port is held, so no service started meanwhile serves a bridge of that name.
+	let (_hold, port) = held_port().unwrap();
+	name_service(port);
 	assert_eq!(ask_push(&push()).await.unwrap_err(), NOT_RUNNING);
 }
 
-/// A bridge on `port` that welcomes a CLI peer and lets its one push go.
+/// A bridge on `port` that welcomes a CLI peer and lets its one push go; it keeps `hold`, the port's listener, until
+/// its socket is gone, as a service does.
 #[cfg(unix)]
-fn fake_bridge(port: u16) -> tokio::task::JoinHandle<()> {
+fn fake_bridge(hold: std::net::TcpListener, port: u16) -> tokio::task::JoinHandle<()> {
 	use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 	let address = crate::kernel::bridge_wire::bridge_address(port);
@@ -51,6 +54,7 @@ fn fake_bridge(port: u16) -> tokio::task::JoinHandle<()> {
 		let answer = json!({ "t": "result", "id": push["id"], "ok": true, "allow": true });
 		write.write_all(format!("{answer}\n").as_bytes()).await.unwrap();
 		let _ = std::fs::remove_file(&address);
+		drop(hold);
 	})
 }
 
@@ -60,14 +64,14 @@ async fn in_a_fenced_pane_where_the_services_pid_isnt_visible_the_bridge_decides
 	use crate::kernel::service_file::running_service_where;
 
 	let _j = temp_jocasta();
-	let port = free_port().unwrap();
+	let (hold, port) = held_port().unwrap();
 	write_service_file(&ServiceFile { port, token: TOKEN.to_owned(), pid: 2_u32.pow(31) - 2 }, None).unwrap();
 	assert_eq!(
 		ask_push_at(running_service_where(|_| true), &push()).await.unwrap_err(),
 		NOT_RUNNING,
 		"nothing listens"
 	);
-	let bridge = fake_bridge(port);
+	let bridge = fake_bridge(hold, port);
 	let answer = ask_push_at(running_service_where(|_| true), &push()).await.unwrap();
 	assert!(answer.allow, "the service was asked and its answer kept");
 	bridge.await.unwrap();

@@ -322,7 +322,7 @@ pub async fn start_server(mut options: ServerOptions) -> Result<JocastaServer> {
 	let tokens = Tokens { api: random_hex() };
 	let bridge = options.bridge.get_or_insert_with(Bridge::new).clone();
 	bridge.set_secrets(stored_secrets(Some(&tokens.api)));
-	let mut undo: Undo = vec![StopStep::new("the bridge", bridge_stop(&bridge))];
+	let mut undo: Undo = Vec::new();
 	match start_rest(&mut options, bridge, tokens, &mut undo).await {
 		Ok(server) => Ok(server),
 		Err(error) => {
@@ -654,6 +654,8 @@ async fn start_rest(
 	// The panes' omps connect to the bridge on the port the server got (0675); it listens before the service starts the
 	// boss, whose environment names it.
 	bridge.listen(handle.port(), &tokens.api, &(Arc::clone(&service) as Arc<dyn BridgeService>))?;
+	// Undone before the server: the socket is named for the port, so it goes while the port is still this process's.
+	undo.push(StopStep::new("the bridge", bridge_stop(&bridge)));
 	undo.push(StopStep::sync("jocasta-service.json", || {
 		remove_service_file(std::process::id());
 		Ok(())

@@ -38,7 +38,7 @@ use crate::kernel::tool_specs::{ToolSpec, tools_for};
 use crate::kernel::tools::{Caller, ToolReply};
 use crate::shared::clock::now_ms;
 use crate::shared::errors::{Context, Error, Result};
-use crate::shared::fsx::{free_port, remove_tree};
+use crate::shared::fsx::remove_tree;
 use crate::shared::install::shipped_config_dir;
 use crate::shared::jsonl::append_jsonl;
 
@@ -240,11 +240,11 @@ async fn start(trial: &LayerTrial, running: &mut Running, layer: &Path) -> Resul
 	});
 	running.trial = Some(state.clone());
 	// The trial's omp loads the same extension a pane does, and its bridge answers from this process (0675). The
-	// bridge's name is made from a port number nothing needs to listen on.
+	// bridge's name is made from a port it holds while it listens, so no service started meanwhile takes the name.
 	let key = random_hex::<24>()?;
 	let service: Arc<dyn BridgeService> = Arc::new(TrialService { trial: state.clone(), key: key.clone() });
 	let bridge = Bridge::new();
-	bridge.listen(free_port()?, &random_hex::<24>()?, &service)?;
+	bridge.listen(0, &random_hex::<24>()?, &service)?;
 	let address = bridge.address().unwrap_or_default();
 	running.bridge = Some((bridge, service));
 	let title = brief_title(&trial.prompt);

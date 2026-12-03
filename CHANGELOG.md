@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **One machine of record (0763, his answer):** the PC's runs replace the Windows rows of the benchmark; the laptop column of `bench/README.md`'s "Two machines" is not run for 0.3.
+- **A starting service no longer loses its bridge socket to another one's cleanup (0702):** each start cleared the bridge folder of `bridge-*.sock` files a connect was refused on, and a socket refuses connects for a moment between its bind and its listen, so a Jocasta (or a test) starting at the same time removed it and the start failed with `No such file or directory` (seen in the 0.3.1 release run on macOS and in local runs). A socket is now removed only while its port can be bound and is held for the removal, since only the holder of 127.0.0.1:`<port>` makes `bridge-<port>.sock`; a bridge with no service port (a layer-bench trial's) holds a free port while it listens, and a failed start removes its socket before it gives up its port.
 
 ## 0.3.1 (2026-12-02)
 

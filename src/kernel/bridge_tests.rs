@@ -17,7 +17,7 @@ use crate::frontier::server::helpers::{
 };
 use crate::frontier::server::server::ServerOptions;
 use crate::kernel::bridge_wire::{CliPeer, connect, line_of};
-use crate::shared::fsx::free_port;
+use crate::shared::fsx::held_port;
 use crate::shared::testing::temp_jocasta;
 
 const SECRET: &str = "abcdefgh12345678";
@@ -106,8 +106,7 @@ impl Rig {
 		let service: Arc<dyn BridgeService> = stand.clone();
 		let bridge = Bridge::new();
 		bridge.set_secrets(Secrets::new([SECRET.to_owned()]));
-		let port = free_port().unwrap();
-		bridge.listen(port, TOKEN, &service).unwrap();
+		let port = bridge.listen(0, TOKEN, &service).unwrap();
 		let address = bridge.address().unwrap();
 		Self { bridge, stand, address, port, _service: service }
 	}
@@ -635,22 +634,30 @@ async fn an_omp_that_starts_again_takes_the_place_of_the_one_before_it() {
 	sent.await.unwrap().unwrap();
 }
 
-/// The bridge's folder is its own, 0700 and the user's; sockets nothing listens on are removed, live ones and other
-/// files kept (0702, #15).
+/// The bridge's folder is its own, 0700 and the user's; a socket whose port nobody holds is a killed run's and is
+/// removed. One whose port is held stays, even while it refuses connections, as a starting service's does between its
+/// bind and its listen (a connect-based sweep removed it and that start failed); other files stay (0702, #15).
 #[cfg(unix)]
 #[test]
-fn the_socket_folder_is_private_and_cleared_of_dead_sockets_0702() {
+fn the_socket_folder_is_private_and_cleared_only_of_sockets_whose_port_nobody_holds_0702() {
 	use std::os::unix::fs::{MetadataExt, PermissionsExt};
 	// A socket's path must fit 108 bytes, so the folder is a short one under /tmp, removed at the end.
 	let dir = std::path::PathBuf::from(format!("/tmp/jocasta-test-{}", uuid::Uuid::new_v4().simple()));
 	std::fs::create_dir_all(&dir).unwrap();
-	drop(std::os::unix::net::UnixListener::bind(dir.join("bridge-1.sock")).unwrap());
-	let live = std::os::unix::net::UnixListener::bind(dir.join("bridge-2.sock")).unwrap();
+	let socket = |port: u16| dir.join(format!("bridge-{port}.sock"));
+	// Three ports held at once are three; the dead one's is given up after.
+	let [(dead_hold, dead), (_starting_hold, starting), (_live_hold, live_port)] =
+		[(); 3].map(|()| held_port().unwrap());
+	drop(std::os::unix::net::UnixListener::bind(socket(dead)).unwrap());
+	drop(dead_hold);
+	drop(std::os::unix::net::UnixListener::bind(socket(starting)).unwrap());
+	let live = std::os::unix::net::UnixListener::bind(socket(live_port)).unwrap();
 	std::fs::write(dir.join("notes.txt"), "").unwrap();
 	let uid = std::fs::metadata(&dir).unwrap().uid();
 	prepare_socket_dir(&dir, uid).unwrap();
-	assert!(!dir.join("bridge-1.sock").exists(), "a dead socket is removed");
-	assert!(dir.join("bridge-2.sock").exists(), "a live one stays");
+	assert!(!socket(dead).exists(), "a socket whose port nobody holds is removed");
+	assert!(socket(starting).exists(), "one whose port is held stays though it refuses connections");
+	assert!(socket(live_port).exists(), "a live one stays");
 	assert!(dir.join("notes.txt").exists());
 	assert_eq!(std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o700);
 	drop(live);
