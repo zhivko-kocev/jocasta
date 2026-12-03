@@ -757,7 +757,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0753](0753-mutants.md) | Mutants: how strong the tests are on the lines a thread changed | product, seam, dependency | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0746](0746-the-contract-block.md) | The contract block: paths, his parts and the decisions that are his | product, seam, file format | v1 | 0.3 program, part six | 2026-12-01 |  |
 | [0751](0751-the-merge-train.md) | The merge train: finishes land one at a time, each tested on trunk | product, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
-| [0758](0758-the-credential-broker.md) | The credential broker: a fenced thread's model calls without his logins in the fence | product, security, seam, file format | v1 | 0.3 program, the kernel | 2026-12-01 |  |
+| [0758](0758-the-credential-broker.md) | The credential broker: a fenced thread's model calls without his logins in the fence | product, security, seam, file format | v1 | 0.3 program, the kernel | 2026-12-01 | 0765 |
 | [0750](0750-budgets-in-a-tree.md) | Budgets in a tree: a day's, a project's and a thread's wall time | product, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0755](0755-thread-units.md) | Thread units: a thread start kept as a file | product, seam, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0760](0760-the-craft-pages.md) | The craft pages: a brief in Markdown, the week's three, your craft, what is new, and your calls | product, seam, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
@@ -768,3 +768,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0761](0761-h11s-three-cases-settled.md) | H11's three cases settled by his answers | benchmark | v1 | 0.3 program, part nine | 2026-12-02 |  |
 | [0762](0762-pin-project-lite-0-2-19-before-its-seventh-day.md) | pin-project-lite 0.2.19 before its seventh day | process | v1 | 0.3.1 | 2026-12-02 |  |
 | [0763](0763-one-machine-of-record.md) | One machine of record: the PC | benchmark | v1 | 0.3 program, part nine | 2026-12-03 |  |
+| [0765](0765-a-relaunch-keeps-its-gateway-token.md) | A relaunch keeps its gateway token | security | v1 | 0.3.2 | 2026-12-03 |  |

@@ -149,8 +149,10 @@ impl Broker {
 	}
 
 	/// The agent folder the thread `task` of `project` (its folder `thread_dir`) runs from, served by the gateway: the
-	/// pair started first when it isn't running (`omp` is how omp starts), a new client token for the thread, its agent
-	/// folder written, the worktree's session folder made. An error leaves the thread to run as before, with his logins.
+	/// pair started first when it isn't running (`omp` is how omp starts), the thread's client token (the one its agent
+	/// folder already holds while the clients file still names it for the same providers, so a relaunch doesn't wait
+	/// for the gateway's next read; else a new one), its agent folder written, the worktree's session folder made. An
+	/// error leaves the thread to run as before, with his logins.
 	pub async fn serve(
 		&self,
 		omp: &[String],
@@ -159,15 +161,23 @@ impl Broker {
 		worktree: &Path,
 	) -> Result<Served> {
 		let serving = self.ensure(omp).await?;
-		let token = new_token();
 		let clients = clients_file();
-		set_client(&clients, &client_name(project, task), Some((&token_sha256(&token), &serving.providers)))?;
-		// The gateway reads the new client within 10 s; a model call before that gets `401` and the first turn fails.
+		let name = client_name(project, task);
+		let dir = thread_dir.join(AGENT_DIR);
+		let token = match held_token(&dir.join(MODELS_FILE), &clients, &name, &serving.providers) {
+			Some(token) => token,
+			None => {
+				let token = new_token();
+				set_client(&clients, &name, Some((&token_sha256(&token), &serving.providers)))?;
+				token
+			}
+		};
+		// The gateway reads a new client within 10 s; a model call before that gets `401` and the first turn fails. A
+		// held token is known already: the first look answers.
 		if !token_taken(serving.port, &token, TOKEN_WAIT).await {
 			let line = format!("the credential gateway didn't take {task}'s token in {} s", TOKEN_WAIT.as_secs());
 			log(LogLevel::Warn, "broker", &line, None);
 		}
-		let dir = thread_dir.join(AGENT_DIR);
 		std::fs::create_dir_all(&dir)?;
 		write_atomically(&dir.join(MODELS_FILE), models_yml(serving.port, &token, &serving.providers), Some(0o600))?;
 		let his = omp_agent_dir(None);
@@ -308,24 +318,43 @@ pub fn token_sha256(token: &str) -> String {
 	hex(&Sha256::digest(token.as_bytes()))
 }
 
-/// Sets the client `name` in the clients file at `file` (its token's digest, and each provider as `<provider>/*`), or
-/// removes it with `None`; the other clients are kept. Written atomically, 0600.
-pub fn set_client(file: &Path, name: &str, entry: Option<(&str, &[String])>) -> Result<()> {
-	let mut clients: Map<String, Value> = std::fs::read_to_string(file)
+/// The clients file at `file`, as a map; an empty one when it is missing or unreadable.
+fn read_clients(file: &Path) -> Map<String, Value> {
+	std::fs::read_to_string(file)
 		.ok()
 		.and_then(|text| serde_json::from_str::<Value>(&text).ok())
 		.and_then(|value| value.as_object().cloned())
-		.unwrap_or_default();
+		.unwrap_or_default()
+}
+
+/// A client's entry: its token's digest, and each provider as `<provider>/*`.
+fn client_entry(digest: &str, providers: &[String]) -> Value {
+	let models: Vec<String> = providers.iter().map(|provider| format!("{provider}/*")).collect();
+	json!({ "tokenSha256": digest, "models": models })
+}
+
+/// Sets the client `name` in the clients file at `file` (its token's digest, and each provider as `<provider>/*`), or
+/// removes it with `None`; the other clients are kept. Written atomically, 0600.
+pub fn set_client(file: &Path, name: &str, entry: Option<(&str, &[String])>) -> Result<()> {
+	let mut clients = read_clients(file);
 	match entry {
 		Some((digest, providers)) => {
-			let models: Vec<String> = providers.iter().map(|provider| format!("{provider}/*")).collect();
-			clients.insert(name.to_owned(), json!({ "tokenSha256": digest, "models": models }));
+			clients.insert(name.to_owned(), client_entry(digest, providers));
 		}
 		None => {
 			clients.remove(name);
 		}
 	}
 	write_atomically(file, format!("{}\n", serde_json::to_string_pretty(&clients)?), Some(0o600))
+}
+
+/// The token a thread's `models.yml` at `models` holds, while the clients file at `clients` names it for the client
+/// `name` with exactly `providers`: the gateway knows it already, so a relaunch keeps it. None for any other.
+fn held_token(models: &Path, clients: &Path, name: &str, providers: &[String]) -> Option<String> {
+	let text = std::fs::read_to_string(models).ok()?;
+	let token = text.lines().find_map(|line| line.trim().strip_prefix("apiKey: "))?.trim();
+	let entry = read_clients(clients).remove(name)?;
+	(!token.is_empty() && entry == client_entry(&token_sha256(token), providers)).then(|| token.to_owned())
 }
 
 /// A served thread's `models.yml`: each provider the gateway serves, sent to the gateway's reserved name with the

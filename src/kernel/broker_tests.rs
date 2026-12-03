@@ -124,3 +124,45 @@ async fn a_launch_waits_until_the_gateway_has_read_the_threads_new_token() {
 		.unwrap();
 	assert!(answer.status().is_success(), "the pane's first model call gets {}", answer.status());
 }
+
+#[tokio::test]
+async fn a_relaunch_keeps_the_token_the_gateway_knows_and_doesnt_wait_for_its_next_read() {
+	let _jocasta = temp_jocasta();
+	let broker = Broker::default();
+	let port = fake_gateway(Duration::from_millis(1_500)).await;
+	broker.pretend(port, &["anthropic"]);
+	let (omp, dir) = (["omp".to_owned()], task_dir("p1", "t1"));
+	let serve = || broker.serve(&omp, ("p1", "t1"), &dir, Path::new("/w"));
+	let token_of = |served: &Served| {
+		let models = std::fs::read_to_string(served.dir.join(MODELS_FILE)).unwrap();
+		models.lines().find_map(|line| line.trim().strip_prefix("apiKey: ")).unwrap().to_owned()
+	};
+	let first = token_of(&serve().await.unwrap());
+	let started = Instant::now();
+	let again = token_of(&serve().await.unwrap());
+	assert!(started.elapsed() < Duration::from_millis(1_000), "the relaunch waited for the gateway's next read");
+	assert_eq!(again, first, "the relaunch kept the thread's token");
+	// A token the clients file no longer names (the thread forgotten) is never taken up again.
+	broker.forget("p1", "t1");
+	let started = Instant::now();
+	let fresh = token_of(&serve().await.unwrap());
+	assert_ne!(fresh, first);
+	assert!(started.elapsed() >= Duration::from_millis(1_000), "served before the gateway re-read its clients");
+}
+
+#[test]
+fn a_held_token_counts_only_while_the_clients_file_names_it_for_the_same_providers() {
+	let dir = temp_dir("broker-held");
+	let (models, clients) = (dir.path().join(MODELS_FILE), dir.path().join(CLIENTS_FILE));
+	let anthropic = ["anthropic".to_owned()];
+	assert_eq!(held_token(&models, &clients, "thread-p1-t1", &anthropic), None, "no models.yml yet");
+	std::fs::write(&models, models_yml(41_234, "abc123", &anthropic)).unwrap();
+	assert_eq!(held_token(&models, &clients, "thread-p1-t1", &anthropic), None, "no client yet");
+	set_client(&clients, "thread-p1-t1", Some((&token_sha256("abc123"), &anthropic))).unwrap();
+	assert_eq!(held_token(&models, &clients, "thread-p1-t1", &anthropic).as_deref(), Some("abc123"));
+	assert_eq!(held_token(&models, &clients, "thread-p1-t2", &anthropic), None, "another thread's name");
+	let more = ["anthropic".to_owned(), "openai-codex".to_owned()];
+	assert_eq!(held_token(&models, &clients, "thread-p1-t1", &more), None, "the gateway serves other providers now");
+	set_client(&clients, "thread-p1-t1", Some((&token_sha256("other"), &anthropic))).unwrap();
+	assert_eq!(held_token(&models, &clients, "thread-p1-t1", &anthropic), None, "the client holds another token");
+}
