@@ -220,7 +220,9 @@ Measured on the PC (2026-12-02/03): H10 on R fenced held 0758's expectation; H11
 
 Frozen threads deleted and a report with nothing to review sleeps (2026-12-03, records 0743 and 0764, his answers): on the quiet PC, 8 resting threads held 2,747 MB frozen against 897 MB asleep, a frozen pane 235–236 MB against the rule's 60 MB, and a sleeping thread woke in 800.5 ms against the rule's "over 3 s", so 0743 failed its keep rule and its code is deleted (0743's Measured section); `h6-memory --asleep` measures sleep only. A thread that reports with no new commit, which gets no review, now sleeps at once after its report (0764), so H6's threads rest without an operator prompt.
 
-Next: why a sleeping fenced thread takes 4.8 s to come back after a crash (H3 on R, addressed by 0765), then the thesis's final copy.
+0.3.2 (2026-12-03): frozen threads deleted (0743), a report with nothing to review sleeps (0764), a relaunch keeps its gateway token (0765; fenced recovery 5.0 s to 0.75 s), the bridge-socket race and the fake surface's race that made v0.3.0's and v0.3.1's release builds fail; v0.3.0 and v0.3.1 are tags without downloads, 0.3.2 is the first 0.3 with them. Tag `v0.3.2` is his.
+
+Next: the thesis's final copy (plan step 58).
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 
