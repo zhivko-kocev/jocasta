@@ -216,7 +216,9 @@ Settled (H11 on `main`, one run, stand-in model; record 0761): six of nine cases
 
 0.3.1 (2026-12-02): the kernel folder (step 36), the fenced fallback fix (a thread the broker can't serve starts again) and the H11 answers (0761); tag `v0.3.1` is his. ultron `v0.4.0` is tagged on `fe879fc`.
 
-Next: the rest of the measurements by kernel duty on F and R (0738): H11, the F reruns, the timing instruments on a quiet machine, then the keep-or-delete pass of frozen threads (0743).
+Measured on the PC (2026-12-02/03): H10 on R fenced held 0758's expectation; H11 on R passes every case under 0761; F reruns with the mise fix replace the first F runs (kept as `*-mise-artifact`). The PC is the one machine of record (2026-12-03, record 0763, his answer): the Windows rows are not run for 0.3. `v0.3.1` is tagged on `cc66c29` (v0.3.0's release build failed on the train tests' missing git identity; v0.3.1 is the first 0.3 with downloads).
+
+Next: the timing instruments on the quiet PC (footprint, H5, H6 with sleep and freeze), his look at the frozen-thread numbers (0743), why a sleeping fenced thread takes 4.8 s to come back after a crash (H3 on R), then the thesis's final copy.
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

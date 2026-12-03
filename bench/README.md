@@ -73,7 +73,8 @@ fixed before the long runs. The task benchmark refuses only an omp folder that w
 The thesis measures Jocasta on his PC (Linux, `linux-pc`) and on his Windows 11 ThinkPad E14 (`win-laptop`). Every
 script writes into `<thesis>/data/<machine>/<date>/<script>`, one folder per script; each summary's `conditions` name
 the machine (`machine`, `ompVersion`, `jocastaCommit`). Results stay outside the repo and uncommitted (the thesis kit's
-`data/` is git-ignored).
+`data/` is git-ignored). For 0.3 the PC is the one machine of record (0763, his answer of 2026-12-03): the laptop column
+below is not run for the thesis.
 
 | Script | PC (Linux) | Laptop (Windows 11) |
 |---|---|---|

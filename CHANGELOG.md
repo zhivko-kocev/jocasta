@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **One machine of record (0763, his answer):** the PC's runs replace the Windows rows of the benchmark; the laptop column of `bench/README.md`'s "Two machines" is not run for 0.3.
+
 ## 0.3.1 (2026-12-02)
 
 - **pin-project-lite 0.2.19 before its seventh day (0762, his answer):** its maintainer yanked every earlier release for a soundness fix; the lock takes 0.2.19 at once, a one-time exception to 0627.

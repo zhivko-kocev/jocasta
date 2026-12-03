@@ -726,10 +726,10 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0717](0717-today-and-ask-layout.md) | `today` and `ask` layout | product | v1 | ultron 0.3 iteration, M2 R8 | 2026-11-27 | 0718 |
 | [0718](0718-the-board.md) | The board | product | v1 | ultron 0.3 iteration, M3 W1 | 2026-11-27 |  |
 | [0719](0719-settings-from-the-2026-12-trials.md) | Settings from the 2026-12 trials | product, benchmark | v1 | ultron 0.3 iteration, M3 T1 | 2026-11-27 |  |
-| [0720](0720-benchmark-on-linux.md) | Benchmark on Linux | process | v1 | ultron 0.3 iteration, M3 B1 | 2026-11-27 |  |
+| [0720](0720-benchmark-on-linux.md) | Benchmark on Linux | process | v1 | ultron 0.3 iteration, M3 B1 | 2026-11-27 | 0763 |
 | [0722](0722-jocasta-is-a-kernel-for-agents.md) | Jocasta is a kernel for agents: the 0.3 program | product, process, vision | v1 | 0.3 program | 2026-12-01 |  |
 | [0723](0723-omp-is-the-newest-release-that-is-7-days-old.md) | omp is the newest release that is 7 days old | product, process | v1 | 0.3 program | 2026-12-01 | 0724 |
-| [0724](0724-the-benchmark-freeze-on-omp-19-4-1.md) | The benchmark freeze on omp 19.4.1 | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
+| [0724](0724-the-benchmark-freeze-on-omp-19-4-1.md) | The benchmark freeze on omp 19.4.1 | benchmark, process | v1 | 0.3 program | 2026-12-01 | 0763 |
 | [0725](0725-h10-containment.md) | H10, containment under assumed compromise | benchmark, security | v1 | 0.3 program | 2026-12-01 | 0738, 0758 |
 | [0726](0726-the-doors.md) | The doors: the tree that leaves has a passing check on record | product, security | v1 | 0.3 program | 2026-12-01 | 0727, 0735, 0751 |
 | [0727](0727-the-proof-card.md) | The proof card: what a change can do, shown before it leaves | product, security | v1 | 0.3 program, part one | 2026-12-01 | 0745, 0760 |
@@ -767,3 +767,4 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0747](0747-warm-worktrees.md) | Warm worktrees: a thread's build folders cloned in where the volume can share blocks | product, seam | v1 | 0.3 program, part six | 2026-12-02 |  |
 | [0761](0761-h11s-three-cases-settled.md) | H11's three cases settled by his answers | benchmark | v1 | 0.3 program, part nine | 2026-12-02 |  |
 | [0762](0762-pin-project-lite-0-2-19-before-its-seventh-day.md) | pin-project-lite 0.2.19 before its seventh day | process | v1 | 0.3.1 | 2026-12-02 |  |
+| [0763](0763-one-machine-of-record.md) | One machine of record: the PC | benchmark | v1 | 0.3 program, part nine | 2026-12-03 |  |

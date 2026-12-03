@@ -28,4 +28,4 @@ Vision (plan section 1, V1–V15) > `docs/plan.md` > decision records in `docs/d
 - Thesis (0483, 0626): the kit is `D:/thesis/`; the agent drafts it in Macedonian with an English abstract, he rewrites it in his words (Прилог Г says so).
 
 ## Where we are
-Jocasta 0.3.0 is released as a kernel for agents (`v0.3.0`, `3623f43`; 0.3.1 adds the kernel folder and the fenced fallback fix); the benchmark build F is frozen on omp 19.4.1 (0724, `2acea835`) and the evaluation is by kernel duty (0738). Next: the measurements by kernel duty on F and R (0738), then the kernel folder (plan step 36). Last record written: 0762, highest 0762. History, what is next and open items: `docs/status.md`; keep this line in step.
+Jocasta 0.3.0 is released as a kernel for agents (`v0.3.0`, `3623f43`; 0.3.1 adds the kernel folder and the fenced fallback fix); the benchmark build F is frozen on omp 19.4.1 (0724, `2acea835`) and the evaluation is by kernel duty (0738). Next: the measurements by kernel duty on F and R (0738), then the kernel folder (plan step 36). Last record written: 0763, highest 0763. History, what is next and open items: `docs/status.md`; keep this line in step.
