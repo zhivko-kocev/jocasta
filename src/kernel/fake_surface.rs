@@ -146,6 +146,9 @@ impl FakeSurface {
 		self.record(method, args);
 		Ok(())
 	}
+	/// Notes a call. A call that changes the workspace or pane lists is noted after the change, never before: a test
+	/// that waits for the call, on its own thread, reads what the call made (a wait that saw the note while the pane
+	/// wasn't in the list yet took the project's pane for the thread's).
 	fn record(&self, method: &str, args: Vec<Value>) {
 		self.state().calls.push(Call { method: method.to_owned(), args });
 	}
@@ -258,9 +261,9 @@ impl FakeSurface {
 		if let (Some(base), Value::Object(map)) = (&opts.base, &mut recorded) {
 			map.insert("base".to_owned(), json!(base));
 		}
-		self.record("createWorktree", vec![json!(workspace_id), recorded]);
 		let id = self.new_workspace(&opts.title, &path.display().to_string());
 		let pane = self.add_pane((&id, &path.display().to_string()), Some(&opts.command), None, Some(&env));
+		self.record("createWorktree", vec![json!(workspace_id), recorded]);
 		let (fails, up) = {
 			let inner = self.state();
 			(inner.create_worktree_fails.clone(), inner.omp_up_on_create)
@@ -353,13 +356,13 @@ impl Surface for FakeSurface {
 			if let (Some(env), Value::Object(map)) = (&tab.env, &mut recorded) {
 				map.insert("env".to_owned(), env_json(env));
 			}
-			self.record("createTab", vec![json!(workspace_id), recorded]);
 			let pane = self.add_pane(
 				(workspace_id, &tab.cwd.display().to_string()),
 				Some(&tab.command),
 				None,
 				tab.env.as_ref(),
 			);
+			self.record("createTab", vec![json!(workspace_id), recorded]);
 			Ok(TabPane { tab_id: pane.tab_id, pane_id: pane.pane_id })
 		})
 	}
@@ -374,13 +377,14 @@ impl Surface for FakeSurface {
 
 	fn move_workspace<'a>(&'a self, workspace_id: &'a str, index: usize) -> BoxFuture<'a, SurfaceResult<()>> {
 		Box::pin(async move {
-			self.record("moveWorkspace", vec![json!(workspace_id), json!(index)]);
 			let mut inner = self.state();
 			if let Some(at) = inner.workspace_list.iter().position(|w| w.id == workspace_id) {
 				let moved = inner.workspace_list.remove(at);
 				let index = index.min(inner.workspace_list.len());
 				inner.workspace_list.insert(index, moved);
 			}
+			drop(inner);
+			self.record("moveWorkspace", vec![json!(workspace_id), json!(index)]);
 			Ok(())
 		})
 	}
@@ -391,7 +395,6 @@ impl Surface for FakeSurface {
 			if let (Some(env), Value::Object(map)) = (&opts.env, &mut recorded) {
 				map.insert("env".to_owned(), env_json(env));
 			}
-			self.record("respawn", vec![json!(pane_id), recorded]);
 			let target = self.state().pane_list.iter().find(|p| p.pane_id == pane_id).cloned();
 			let Some(target) = target else { panic!("no pane {pane_id}") };
 			self.state().pane_list.retain(|pane| pane.tab_id != target.tab_id);
@@ -401,6 +404,7 @@ impl Surface for FakeSurface {
 				Some(&target.tab_id),
 				opts.env.as_ref(),
 			);
+			self.record("respawn", vec![json!(pane_id), recorded]);
 			Ok(TabPane { tab_id: pane.tab_id, pane_id: pane.pane_id })
 		})
 	}
