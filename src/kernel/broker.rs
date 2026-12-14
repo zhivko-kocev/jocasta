@@ -45,7 +45,7 @@ const MODELS_DB: &str = "models.db";
 
 /// The names in his agent folder a served pane's omp loads: the snapshot's settings files and skills, and the files and
 /// folders the inventory (0728) hashes. Each that exists is bound read-only into the thread's agent folder.
-pub const SETTINGS: [&str; 15] = [
+pub const SETTINGS: [&str; 16] = [
 	"config.yml",
 	"config.yaml",
 	"settings.json",
@@ -61,6 +61,7 @@ pub const SETTINGS: [&str; 15] = [
 	"commands",
 	"hooks",
 	"tools",
+	"rules",
 ];
 
 /// The variables that carry a model provider's key, send a provider elsewhere than the gateway, or name his broker; a

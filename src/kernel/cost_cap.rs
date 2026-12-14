@@ -63,6 +63,7 @@ async fn over_budget(
 	if choice == raise_label(raise) {
 		thread.with(|t| {
 			t.stuck = None;
+			t.limited = None;
 			t.budget_asked = false;
 			if let Some(task) = t.task.as_mut() {
 				task.budget = Some(budget + raise);
@@ -114,6 +115,7 @@ async fn ask_more_time(
 	if popup.answer().await == more_time_label(more) {
 		thread.with(|t| {
 			t.stuck = None;
+			t.limited = None;
 			t.wall_asked = false;
 			t.wall_more_minutes += more;
 		});

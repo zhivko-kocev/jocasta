@@ -1,5 +1,8 @@
 # 0740: the non-test files under src/ whose code names omp (tests/tree_checks.rs `omp_names`). A new file fails.
 src/entry.rs
+# 0770: reads omp's sessions at omp's prices; 0771: omp's context files by its load order.
+src/frontier/server/advice.rs
+src/frontier/server/context_weight.rs
 src/frontier/server/boss.rs
 src/frontier/server/change_surface.rs
 src/frontier/server/day_poll.rs

@@ -16,6 +16,7 @@ use crate::frontier::server::closing;
 use crate::frontier::server::day::local;
 use crate::frontier::server::task_file::project_tasks;
 use crate::kernel::context::ServiceContext;
+use crate::kernel::limit_wait::WAITS_TEXT;
 use crate::shared::errors::{Error, Result};
 
 /// The morning brief is built from this hour (local) on.
@@ -163,6 +164,7 @@ fn work_graph(c: &Arc<ServiceContext>, today: &Today) -> (Vec<FlowNode>, Vec<Flo
 		let id = t.task.as_ref().map_or_else(|| format!("pane:{}", t.pane_id), |task| task.id.clone());
 		let (state, detail) = match (&t.stuck, t.shown) {
 			(Some(stuck), _) => (NodeState::Failed, Some(stuck.clone())),
+			(None, _) if t.limited.is_some() => (NodeState::Pending, Some(WAITS_TEXT.to_owned())),
 			(None, ThreadState::Working) => (NodeState::Active, Some("working".to_owned())),
 			(None, ThreadState::Blocked) => (NodeState::Active, Some("waits on you".to_owned())),
 			(None, ThreadState::Done) => (NodeState::Done, Some("review ready".to_owned())),

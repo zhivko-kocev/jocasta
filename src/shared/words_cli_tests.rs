@@ -85,7 +85,9 @@ fn the_reads_go_at_once_and_every_change_asks_his_allow() {
 		source: None,
 		retire_when: Some("the client retries".into()),
 	};
-	let reads = [WordCall::Today, WordCall::Ps, WordCall::Why { thread: "Retry".into() }];
+	let reads = [WordCall::Today, WordCall::Usage { days: 30 }, WordCall::Ps, WordCall::Why { thread: "Retry".into() }];
+	assert_eq!(serde_json::Value::Object(reads[1].request().args), json!({ "days": 30 }));
+	assert_eq!(reads[1].request().command, "usage");
 	let changes = [
 		WordCall::Note { project: "acme".into(), text: "x".into() },
 		WordCall::Remind { text: "x".into(), at: "09:30".into(), project: None },

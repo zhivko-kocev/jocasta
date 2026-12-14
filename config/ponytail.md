@@ -5,7 +5,8 @@ Omarchy's AGENTS.md). Jocasta changed three things, per 0612: the "Keep the stru
 and the "shortest working diff" bullet became one bullet ("Add nothing the task does not need. ..."); the comment bullet
 now asks for a comment on each exported function, class and type; the line about agents working on the ponytail repo
 itself is removed. Everything else is upstream's text verbatim. Appended to every project and thread pane's system
-prompt (0421, 0427) and used by the eval variant `ponytail`; delete this file to turn it off.
+prompt (0421, 0427) and used by the eval variant `ponytail`; delete this file to turn it off. The "Running tests" bullet
+"Save test output to a file and read it there." is gone (0772): omp keeps a long output as an artifact by itself.
 
 MIT License
 
@@ -63,7 +64,6 @@ Never cut: validation at trust boundaries, error handling that prevents data los
 
 ## Running tests
 
-- Save test output to a file and read it there.
 - Don't re-run tests just to see their output again or to double-check a pass.
 - A new test must fail without your change; check that it does.
 - No tests that only check that code didn't change.

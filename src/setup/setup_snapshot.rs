@@ -37,6 +37,7 @@ fn snapshot_files(paths: &SetupPaths) -> Result<Vec<SnapshotFile>> {
 		file("lsp.json", shipped("lsp.json")?),
 		file("WATCHDOG.md", shipped("WATCHDOG.md")?),
 		file("skills/mise/SKILL.md", asset(paths, &["omp", "skills", "mise", "SKILL.md"])?),
+		file("rules/jocasta-new-dependency.md", shipped("rules/jocasta-new-dependency.md")?),
 		SnapshotFile { relative: "secrets.yml".to_owned(), text: shipped("secrets.yml")?, only_when_missing: true },
 	])
 }

@@ -34,6 +34,7 @@ src/kernel/finish.rs crate::frontier::server::status
 src/kernel/finish.rs crate::frontier::server::task_file
 src/kernel/finish.rs crate::frontier::server::wording
 src/kernel/inventory.rs crate::frontier::server::wording
+src/kernel/limit_wait.rs crate::frontier::protocol
 src/kernel/own_surface.rs crate::frontier::client
 src/kernel/own_surface.rs crate::frontier::server::boss
 src/kernel/own_surface.rs crate::frontier::shell

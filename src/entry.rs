@@ -203,8 +203,17 @@ async fn run_diagnose_route() -> Result<i32> {
 		now: None,
 		fence: Some(crate::kernel::fence::probe().line()),
 		platform: Some(crate::shared::platform::diagnose_line()),
+		context: context_line(),
 	};
 	run_diagnose(&deps, &out).await
+}
+
+/// `jocasta diagnose`'s context-files line (0771): the projects in the catalog; none when it can't be read.
+fn context_line() -> Option<String> {
+	use crate::frontier::server::context_weight::{context_weight, diagnose_line};
+	let catalog = crate::shared::schema::open_catalog().ok()?;
+	let projects = crate::shared::projects::list_projects(&catalog, None).ok()?;
+	diagnose_line(&projects.iter().map(context_weight).collect::<Vec<_>>())
 }
 
 /// 0472: the read-only omp opens as a tab of the running Jocasta's boss workspace, which the service makes (it reaches

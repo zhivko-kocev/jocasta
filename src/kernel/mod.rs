@@ -23,6 +23,7 @@ pub mod guard;
 pub mod inventory;
 pub mod journal;
 pub mod ledger;
+pub mod limit_wait;
 pub mod line_rpc;
 pub mod own_surface;
 pub mod pane_launch;

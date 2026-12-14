@@ -1,7 +1,10 @@
 //! `jocasta why <thread>` (0741), the `cli` command `thread why`: a thread's or a waiting start's phase, why it waits and
 //! what moves it, from what the service already holds. No model and no Allow.
 
+use chrono::{Local, TimeZone};
+
 use crate::kernel::context::ServiceContext;
+use crate::kernel::limit_wait::WAITS_TEXT;
 use crate::kernel::pending::{Hold, Pending, running_threads, start_hold};
 use crate::kernel::thread::{Thread, is_paused, phase, subject};
 use crate::shared::errors::Result;
@@ -18,6 +21,9 @@ pub enum Wait {
 	Paused,
 	/// Stopped until he answers, as the thread holds it: `stuck: …` or `over budget: …` (0677, 0686).
 	Stopped(String),
+	/// Waits for quota (0769): the provider's rate limit ended its turn; the 5h window's reset when known, and when it
+	/// is tried again.
+	Limited { resets_at: Option<i64>, next_try: i64 },
 	/// A waiting start whose `after` threads aren't in trunk yet (0687): their names.
 	Parents(Vec<String>),
 	/// A waiting start that failed to start, or whose parent was stopped or closed unmerged.
@@ -48,6 +54,9 @@ pub fn thread_wait(t: &Thread, asleep: bool) -> Wait {
 	}
 	if let Some(stopped) = &t.stuck {
 		return Wait::Stopped(stopped.clone());
+	}
+	if let Some(limited) = t.limited {
+		return Wait::Limited { resets_at: limited.resets_at, next_try: limited.next_try };
 	}
 	if !t.contract.his_part.is_empty() {
 		return Wait::HisPart(t.contract.his_part.clone());
@@ -101,6 +110,13 @@ fn reason_and_move(wait: &Wait, thread: &str) -> (String, String) {
 			(stopped.clone(), format!("give it more time in its over-time question, or {send} to go on as it is"))
 		}
 		Wait::Stopped(stopped) => (stopped.clone(), format!("{send} with what to do next; your word ends the stop")),
+		Wait::Limited { resets_at, next_try } => (
+			match resets_at {
+				Some(reset) => format!("{WAITS_TEXT}; the 5h window resets at {}", hhmm(*reset)),
+				None => format!("{WAITS_TEXT}; it is tried again at {}", hhmm(*next_try)),
+			},
+			format!("it goes on by itself; {send} to go on now"),
+		),
 		Wait::Parents(names) => (
 			format!("waits on {}", names.join(", ")),
 			format!(
@@ -166,6 +182,11 @@ fn reason_and_move(wait: &Wait, thread: &str) -> (String, String) {
 		),
 		Wait::Nothing => ("it waits on nothing of yours".to_owned(), format!("nothing to do; {send} steers it")),
 	}
+}
+
+/// `ms` as local `HH:MM`.
+fn hhmm(ms: i64) -> String {
+	Local.timestamp_millis_opt(ms).single().map_or_else(String::new, |at| at.format("%H:%M").to_string())
 }
 
 /// `<name>: <phase>`, the reason, then `To move it: <key or command>`.

@@ -35,6 +35,7 @@ pub const SEAMS: &[(&str, &str, &str)] = &[
 	("command:jocasta push-hook", "live", ""),
 	("command:jocasta fence-bridge", "live", ""),
 	("command:jocasta today", "live", ""),
+	("command:jocasta usage", "live", ""),
 	("command:jocasta ps", "live", ""),
 	("command:jocasta top", "live", ""),
 	("command:jocasta log", "live", ""),

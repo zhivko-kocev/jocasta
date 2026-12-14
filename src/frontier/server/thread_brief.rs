@@ -26,6 +26,7 @@ use crate::kernel::context::ServiceContext;
 use crate::kernel::egress::EGRESS_LOG;
 use crate::kernel::egress_list::{Allowlist, network_of};
 use crate::kernel::fences::{class_label, fence_label};
+use crate::kernel::limit_wait::WAITS_TEXT;
 use crate::kernel::thread::{Thread, ThreadRef};
 use crate::kernel::worktrees::git_out;
 use crate::shared::clock::now_ms;
@@ -258,6 +259,9 @@ fn facts(t: &Thread, trunk: Option<&str>, git: &Git, spent: Option<f64>) -> Sect
 	}
 	if let Some(stuck) = &t.stuck {
 		rows.push(fact("Stopped", stuck.clone()));
+	}
+	if t.limited.is_some() {
+		rows.push(fact("Waits", WAITS_TEXT.to_owned()));
 	}
 	Section::Facts { heading: None, rows }
 }

@@ -89,7 +89,7 @@ While threads work, you keep talking to the boss. It tells you when one needs yo
 ## Requirements
 
 - **Windows 11, Linux (x64) or macOS (Apple silicon).** Windows 11 is in daily use; the Linux and macOS builds pass the test suite in CI.
-- **[omp](https://github.com/can1357/oh-my-pi)** on your PATH and signed in to a model provider: run `omp`, then `/login`. Use the newest omp release that is at least 7 days old (0723): Jocasta isn't pinned to one, a weekly check against the newest omp reports what breaks before that release is old enough, and this release was last checked with omp 19.4.1. Jocasta names no model: the boss and threads use your omp model roles, and a `--heavy` thread uses your `slow` role.
+- **[omp](https://github.com/can1357/oh-my-pi)** on your PATH and signed in to a model provider: run `omp`, then `/login`. Use the newest omp release that is at least 7 days old (0723): Jocasta isn't pinned to one, a weekly check against the newest omp reports what breaks before that release is old enough, and this release was last checked with omp 19.6.1 (0766). Jocasta names no model: the boss and threads use your omp model roles, and a `--heavy` thread uses your `slow` role.
 - The terminal shell needs no install: it is built into `jocasta`.
 - **git**, version 2.54 or newer for the push check.
 - **[mise](https://mise.jdx.dev)**: installs Jocasta on Linux and macOS. On every system, setup pins gh with it, and each project can have its own check and test tasks.
@@ -196,7 +196,7 @@ Questions that need your permission appear in front of whatever you're doing, dr
 | `jocasta setup --yes` | Apply them without asking (for install scripts); the list is still printed |
 | `jocasta setup --refresh <file>` | Put `jocasta.json` or `mcp.json` back to the shipped version, keeping a backup |
 | `jocasta project list \| add <path> \| remove <name or id>` | Manage projects |
-| `jocasta thread new <project> "<brief>" [--done-when "<cmd>"] [--heavy] [--whenever] [--when away] [--path <glob>] [--mine <name>]` | Start a thread from the command line (`--when away` keeps it for the night shift, while your platform says you're away; `--whenever` lets your other waiting starts go first; a heavy start waits while every account's 5-hour window is at 85% or more); `--path` keeps its changes inside the globs, `--mine` names a part you write yourself (it builds around it and waits for you) |
+| `jocasta thread new <project> "<brief>" [--done-when "<cmd>"] [--heavy] [--whenever] [--when away] [--path <glob>] [--mine <name>] [--budget <usd>] [--after <thread>]` | Start a thread from the command line (`--when away` keeps it for the night shift, while your platform says you're away; `--whenever` lets your other waiting starts go first; a heavy start waits while every account's 5-hour window is at 85% or more); `--path` keeps its changes inside the globs, `--mine` names a part you write yourself (it builds around it and waits for you); `--budget` stops it at that many dollars, `--after` starts it once that thread is merged |
 | `jocasta thread new <project> --from <unit> [--set <name>=<value>]...` | Start a thread from a unit you wrote: a start you reuse, kept as a YAML file with `{{name}}` places that `--set` fills; `jocasta thread units <project>` lists them |
 | `jocasta thread list \| status \| send \| stop \| finish` | Inspect and steer threads (`send`, `stop` and `finish` ask for your permission) |
 | `jocasta worktree leftover \| remove <path>` | List or remove leftover worktrees |
@@ -205,6 +205,7 @@ Questions that need your permission appear in front of whatever you're doing, dr
 | `jocasta board` | Open the board *(0.2)* |
 | `jocasta today`, `jocasta ps`, `jocasta top` | Print today, list the threads, open the board *(0.3)* |
 | `jocasta why <thread>` | Say why a thread waits and what moves it *(0.3)* |
+| `jocasta usage [--days <n>]` | Say where the last days' spend went, each part at 10% or more with what to change, and how heavy each project's context files are *(0.4)* |
 | `jocasta log [-f] [--thread <id>] [--kind <kind>]` | Print the journal, one line per event, even with Jocasta closed *(0.3)* |
 | `jocasta try <project> "<what if>" [--n 1..3]`, `jocasta try graduate <sketch>` | Try an idea as a quick sketch (no plan, no review, $2 at most, never merged; asks for your permission), and turn a good one into a real thread *(0.3)* |
 | `jocasta note`, `remind`, `inbox done`, `worklog`, `review big-picture`, `lesson` | Do what the boss's tools do, without asking the boss; each asks for your permission first *(0.3)* |

@@ -39,6 +39,7 @@ use crate::kernel::checks::{CheckRun, CheckSpec, How, gate_reply, short_tree};
 use crate::kernel::context::{Calls, Link, ServiceContext};
 use crate::kernel::contract;
 use crate::kernel::journal::{About, WaitedFor};
+use crate::kernel::limit_wait;
 use crate::kernel::pending::ThreadKind;
 use crate::kernel::thread::{
 	Phase, ReviewResult, ReviewRunning, Thread, ThreadRef, ThreadReview, set_phase, show, subject,
@@ -1026,13 +1027,14 @@ impl ReviewFlow {
 		self.tripped(&thread.pane_id).map(|breaker| breaker.tail).unwrap_or_default()
 	}
 
-	/// His word ends a tripped breaker and the count (0677): `thread_send` calls it. An over-budget stop isn't ended
-	/// here, only by raising the budget.
+	/// His word ends a tripped breaker and the count (0677), and a wait for quota (0769): `thread_send` calls it. An
+	/// over-budget stop isn't ended here, only by raising the budget.
 	pub fn reset_breaker(&self, thread: &ThreadRef) {
 		let pane_id = thread.with(|t| {
 			if t.stuck.as_deref().is_some_and(|stuck| stuck.starts_with("stuck:")) {
 				t.stuck = None;
 			}
+			t.limited = None;
 			t.pane_id.clone()
 		});
 		self.st().breakers.remove(&pane_id);
@@ -1165,6 +1167,10 @@ impl ReviewFlow {
 		let c = self.link.ctx();
 		let ends = now_ms() + c.options.pane_check_wait_ms.unwrap_or(PANE_CHECK_WAIT_MS);
 		let Some(pane_id) = c.launched.pane_of_key(Some(pane_key)) else { return Ok(String::new()) };
+		// A turn the provider's rate limit ended is not continued by a check (0769).
+		if c.bridge.session(&pane_id).is_some_and(|session| limit_wait::ended_on_limit(Path::new(&session))) {
+			return Ok(String::new());
+		}
 		let place = if c.layer { self.place_of_pane(&pane_id)? } else { None };
 		let Some(place) = place else { return Ok(String::new()) };
 		let Some(tree) = c.checks.tree_key(&place.path).await? else { return Ok(String::new()) };

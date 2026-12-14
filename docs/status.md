@@ -222,7 +222,9 @@ Frozen threads deleted and a report with nothing to review sleeps (2026-12-03, r
 
 0.3.2 (2026-12-03): frozen threads deleted (0743), a report with nothing to review sleeps (0764), a relaunch keeps its gateway token (0765; fenced recovery 5.0 s to 0.75 s), the bridge-socket race and the fake surface's race that made v0.3.0's and v0.3.1's release builds fail; v0.3.0 and v0.3.1 are tags without downloads, 0.3.2 is the first 0.3 with them. Tag `v0.3.2` is his.
 
-Next: the thesis's final copy (plan step 58).
+0.4.0 (2026-12-14, records 0766–0773 by his answers of that day, from Claude Code's and omp's cost guides and a search of the session history): checked with omp 19.6.1 before its seventh day, once (0766); `jocasta thread new --budget/--after` (0767); omp's own limit handling in the snapshot (0768); a thread whose turn the provider's rate limit ended waits for quota and goes on (0769); `jocasta usage` and the weekly brief's "Where the spend went" (0770); the weight of context files in `usage` and `diagnose` (0771); the new-dependency stream rule and `rules/` in the inventory (0772); `status --json` carries `budgetDay` and `quota`, which ultron 0.4.1's bar shows (0773); serde_json 1.0.157 for that day's advisories, and the yanked serde and owned_ttf_parser replaced before their seventh day, once (0774). 0.4.0 was built after the measurements and is not a measured version. Tags `v0.4.0` (Jocasta) and `v0.4.1` (ultron) are his.
+
+Next: the thesis cut to seven chapters is done (`D:/thesis`, 2026-12-14); then its final copy (plan step 58).
 
 Update this file when a slice's records are written, when its build lands, and when a grilling session stops (name the next slice); keep `AGENTS.md`'s one current-state line in step.
 

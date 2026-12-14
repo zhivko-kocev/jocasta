@@ -475,7 +475,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0466](0466-setup-updates-as-diff.md) | Setup brings updates as a diff, applied after his y | product | decided | program | 2026-10-23 | 0476, 0479, 0584, 0594, 0694 |
 | [0467](0467-setup-refresh-file.md) | `jarvis setup --refresh <file>` | product | decided | program | 2026-10-23 | 0584 |
 | [0468](0468-jarvis-uninstall.md) | `jarvis uninstall` | product | decided | program | 2026-10-23 | 0579, 0584, 0595, 0607 |
-| [0469](0469-four-test-rules.md) | Four test rules for every thread | product | decided | program | 2026-10-23 | 0577 |
+| [0469](0469-four-test-rules.md) | Four test rules for every thread | product | decided | program | 2026-10-23 | 0577, 0772 |
 | [0470](0470-weekly-big-picture-review.md) | A weekly big-picture review per active project | product | decided | program | 2026-10-23 | 0577, 0583, 0616, 0619, 0695 |
 | [0471](0471-offer-lesson-after-hand-fix.md) | Jarvis offers to save a lesson after a hand-fix or a rejection | product | decided | program | 2026-10-23 | 0583 |
 | [0472](0472-jarvis-diagnose.md) | `jarvis diagnose` | product | decided | program | 2026-10-23 | 0583, 0614 |
@@ -632,7 +632,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0624](0624-omp-installed-at-any-age-0617-reviewed-again.md) | omp's install is outside the package-age rule; 0617 is reviewed again | process | v1 | program | 2026-11-15 |  |
 | [0625](0625-rust-rewrite-before-the-benchmarks.md) | Everything Jocasta owns is rewritten in Rust, before the benchmarks | product | v1 | program | 2026-11-15 | 0636 |
 | [0626](0626-thesis-writing-starts-now.md) | The thesis is written now, in FINKI's shape with two more chapters; the craft becomes a principle | process, product | v1 | program | 2026-11-15 |  |
-| [0627](0627-rust-toolchain-and-crate-age.md) | Rust 1.100.0 through mise; crates follow the 7-day rule | process, product | v1 | program | 2026-11-15 | 0640, 0762 |
+| [0627](0627-rust-toolchain-and-crate-age.md) | Rust 1.100.0 through mise; crates follow the 7-day rule | process, product | v1 | program | 2026-11-15 | 0640, 0762, 0774 |
 | [0628](0628-rust-port-beside-then-one-cutover.md) | The Rust build grows beside the TypeScript one; one cutover at the end | process | v1 | program | 2026-11-15 |  |
 | [0629](0629-one-cargo-package-beside-the-typescript.md) | One Cargo package, with each Rust module beside the TypeScript file it replaces | product | v1 | program | 2026-11-15 |  |
 | [0630](0630-rust-tests-and-fakes.md) | The tests are ported with their modules, and the fakes are rewritten in Rust | process | v1 | program | 2026-11-15 |  |
@@ -656,7 +656,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0648](0648-audit-ignores-picomatch-redos.md) | CI's `bun audit` ignores picomatch's ReDoS advisory by ID | process | v1 | program | 2026-11-18 |  |
 | [0649](0649-herdr-fork-one-binary-one-server.md) | The herdr fork: one binary, one server | product | v1 | fork build | 2026-11-18 | 0659, 0661, 0665, 0666, 0683 |
 | [0650](0650-omp-snapshot-replaces-his-omp-files.md) | The omp snapshot: setup writes Jocasta's omp files over his | product | v1 | fork build | 2026-11-18 | 0696, 0697 |
-| [0651](0651-snapshot-settings-from-trials-on-omp-18-22-2.md) | The snapshot's settings come from trials on omp 18.22.2 | product, benchmark | v1 | fork build | 2026-11-19 | 0653, 0696, 0719 |
+| [0651](0651-snapshot-settings-from-trials-on-omp-18-22-2.md) | The snapshot's settings come from trials on omp 18.22.2 | product, benchmark | v1 | fork build | 2026-11-19 | 0653, 0696, 0719, 0768 |
 | [0652](0652-benchmarks-on-his-pc-vm-removed.md) | The benchmarks run on his PC on his own omp; the VM is removed | process | v1 | fork build | 2026-11-18 | 0657 |
 | [0653](0653-omp-19-1-0-pinned.md) | omp 19.1.0 is the pinned omp | product, benchmark | v1 | fork build | 2026-11-21 | 0663 |
 | [0654](0654-fork-build-review.md) | His review of the fork build: what stays as built | process, product | v1 | fork build | 2026-11-23 |  |
@@ -685,7 +685,7 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0677](0677-deterministic-loops.md) | Deterministic validation loops | product | v1 | lightweight program | 2026-11-24 | 0726, 0746 |
 | [0678](0678-briefs-as-html-pages.md) | Briefs: animated HTML pages served on loopback | product | v1 | lightweight program | 2026-11-24 | 0698, 0699, 0706, 0707, 0710, 0712, 0713, 0721, 0727, 0733, 0735, 0737, 0745, 0752, 0760 |
 | [0679](0679-whiteboard-and-hunk-removed.md) | Whiteboard and hunk removed; `show` draws a brief | product | v1 | lightweight program | 2026-11-24 | 0714 |
-| [0680](0680-day-flows-and-new-sources.md) | Day flows and three new read-only sources | product | v1 | lightweight program | 2026-11-24 | 0706, 0707, 0709, 0711, 0712, 0733, 0735, 0748, 0749, 0757, 0760 |
+| [0680](0680-day-flows-and-new-sources.md) | Day flows and three new read-only sources | product | v1 | lightweight program | 2026-11-24 | 0706, 0707, 0709, 0711, 0712, 0733, 0735, 0748, 0749, 0757, 0760, 0770 |
 | [0681](0681-privacy-boundary.md) | Privacy boundary: one door to the model | product | v1 | lightweight program | 2026-11-24 |  |
 | [0682](0682-validation-environment-mise-tasks.md) | Validation environment: the project's own mise tasks | process | v1 | lightweight program | 2026-11-24 |  |
 | [0683](0683-own-shell-on-alacritty-terminal.md) | Own shell on `alacritty_terminal`, gated by a spike | product | v1 | lightweight program | 2026-11-24 | 0702, 0717, 0737 |
@@ -728,12 +728,12 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0719](0719-settings-from-the-2026-12-trials.md) | Settings from the 2026-12 trials | product, benchmark | v1 | ultron 0.3 iteration, M3 T1 | 2026-11-27 |  |
 | [0720](0720-benchmark-on-linux.md) | Benchmark on Linux | process | v1 | ultron 0.3 iteration, M3 B1 | 2026-11-27 | 0763 |
 | [0722](0722-jocasta-is-a-kernel-for-agents.md) | Jocasta is a kernel for agents: the 0.3 program | product, process, vision | v1 | 0.3 program | 2026-12-01 |  |
-| [0723](0723-omp-is-the-newest-release-that-is-7-days-old.md) | omp is the newest release that is 7 days old | product, process | v1 | 0.3 program | 2026-12-01 | 0724 |
+| [0723](0723-omp-is-the-newest-release-that-is-7-days-old.md) | omp is the newest release that is 7 days old | product, process | v1 | 0.3 program | 2026-12-01 | 0724, 0766 |
 | [0724](0724-the-benchmark-freeze-on-omp-19-4-1.md) | The benchmark freeze on omp 19.4.1 | benchmark, process | v1 | 0.3 program | 2026-12-01 | 0763 |
 | [0725](0725-h10-containment.md) | H10, containment under assumed compromise | benchmark, security | v1 | 0.3 program | 2026-12-01 | 0738, 0758 |
 | [0726](0726-the-doors.md) | The doors: the tree that leaves has a passing check on record | product, security | v1 | 0.3 program | 2026-12-01 | 0727, 0735, 0751 |
 | [0727](0727-the-proof-card.md) | The proof card: what a change can do, shown before it leaves | product, security | v1 | 0.3 program, part one | 2026-12-01 | 0745, 0760 |
-| [0728](0728-the-inventory.md) | The inventory: what omp loads from outside its own install | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 | 0748 |
+| [0728](0728-the-inventory.md) | The inventory: what omp loads from outside its own install | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 | 0748, 0772 |
 | [0729](0729-the-network-log.md) | The network log: a proxy per pane and the hosts it reached | product, security, file format | v1 | 0.3 program, part one | 2026-12-01 | 0742 |
 | [0730](0730-the-fence.md) | The fence: a thread's pane in a sandbox with one way out | product, security, dependency | v1 | 0.3 program, part one | 2026-12-01 | 0742, 0758 |
 | [0732](0732-terminal-motion.md) | Terminal motion: the windows' tokens in the shell, four effects on tachyonfx | product, dependency | v1 | 0.3 program, part three | 2026-12-01 |  |
@@ -743,14 +743,14 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0736](0736-instruments.md) | Instruments: friction, seam contracts and shots | benchmark, process | v1 | 0.3 program | 2026-12-01 |  |
 | [0737](0737-the-jump-box-and-the-export.md) | The jump box and the export | product, seam, file format | v1 | 0.3 program, part three | 2026-12-01 | 0760 |
 | [0738](0738-the-evaluation-by-kernel-duty.md) | The evaluation by kernel duty | benchmark, process | v1 | 0.3 program | 2026-12-01 | 0752, 0758, 0761 |
-| [0739](0739-the-interface-file.md) | The interface file | process, seam, file format | v1 | 0.3 program | 2026-12-01 | 0757 |
+| [0739](0739-the-interface-file.md) | The interface file | process, seam, file format | v1 | 0.3 program | 2026-12-01 | 0757, 0773 |
 | [0740](0740-the-kernel-line.md) | The kernel line | process | v1 | 0.3 program | 2026-12-01 |  |
 | [0741](0741-command-line-words.md) | Command-line words: a word for every boss tool, and which ask | product, seam, security rule | v1 | 0.3 program, part three | 2026-12-01 | 0759 |
 | [0742](0742-thread-classes.md) | Thread classes: what a thread reads, holds and reaches | product, security, file format | v1 | 0.3 program, the kernel | 2026-12-01 | 0758 |
 | [0745](0745-human-md.md) | HUMAN.md: what he wants agents to know about him | product, file format | v1 | 0.3 program, part six | 2026-12-01 | 0746 |
 | [0748](0748-the-device-file.md) | The device file | product, seam, file format, security | v1 | 0.3 program, part seven | 2026-12-01 |  |
 | [0749](0749-journal-pointers.md) | Journal pointers: the session behind a line, and the time he made a thread wait | product, file format | v1 | 0.3 program, part eight | 2026-12-01 |  |
-| [0744](0744-quota-aware-admission.md) | Quota-aware admission and a start's priority | product, seam | v1 | 0.3 program, part five | 2026-12-01 || 0750, 0757 |
+| [0744](0744-quota-aware-admission.md) | Quota-aware admission and a start's priority | product, seam | v1 | 0.3 program, part five | 2026-12-01 | 0750, 0757, 0769 |
 | [0743](0743-frozen-threads.md) | Frozen threads: a thread that would sleep is frozen in its scope where swap allows (deleted 2026-12-03) | product, seam | dropped | 0.3 program, part five | 2026-12-01 |  |
 | [0754](0754-the-bets-file.md) | The bets file: the policies that stand on a bet about today's models, and when each is due again | benchmark, file format, seam | v1 | 0.3 program, part eight | 2026-12-01 |  |
 | [0752](0752-review-by-risk.md) | Review by risk: a tier on every reviewed change, nothing skipped before M2 | product, seam, benchmark | v1 | 0.3 program, part eight | 2026-12-01 |  |
@@ -770,3 +770,12 @@ This index is also the feature register (0016); requests after v1 are GitHub iss
 | [0763](0763-one-machine-of-record.md) | One machine of record: the PC | benchmark | v1 | 0.3 program, part nine | 2026-12-03 |  |
 | [0765](0765-a-relaunch-keeps-its-gateway-token.md) | A relaunch keeps its gateway token | security | v1 | 0.3.2 | 2026-12-03 |  |
 | [0764](0764-a-report-with-nothing-to-review-sleeps.md) | A report with nothing to review sleeps | product | v1 | 0.3 program, part nine | 2026-12-03 |  |
+| [0766](0766-omp-19-6-1-before-its-seventh-day.md) | omp 19.6.1 before its seventh day | process, seam | v1 | 0.4.0 | 2026-12-14 |  |
+| [0767](0767-thread-new-takes-budget-and-after.md) | `jocasta thread new` takes `--budget` and `--after` | seam | v1 | 0.4.0 | 2026-12-14 |  |
+| [0768](0768-omp-s-own-limit-handling-in-the-snapshot.md) | omp's own limit handling in the snapshot | seam | v1 | 0.4.0 | 2026-12-14 |  |
+| [0769](0769-a-thread-the-rate-limit-stopped-waits-for-quota.md) | A thread whose turn a rate limit ended waits for quota and goes on | product, seam, file format | v1 | 0.4.0 | 2026-12-14 |  |
+| [0770](0770-where-the-spend-went.md) | Where the spend went: `jocasta usage` and the weekly brief | product, seam | v1 | 0.4.0 | 2026-12-14 |  |
+| [0771](0771-the-weight-of-context-files.md) | The weight of context files | product | v1 | 0.4.0 | 2026-12-14 |  |
+| [0772](0772-one-stream-rule-and-rule-files-in-the-inventory.md) | One stream rule, and the inventory hashes rule files | security, seam | v1 | 0.4.0 | 2026-12-14 |  |
+| [0773](0773-status-json-carries-the-budget-and-the-quota.md) | `status --json` carries the day's budget and the quota; ultron 0.4.1 shows them | file format | v1 | 0.4.0 | 2026-12-14 |  |
+| [0774](0774-serde-ab-glyph-and-owned-ttf-parser-before-their-seventh-day.md) | serde 1.0.230, ab_glyph 0.2.33 and owned_ttf_parser 0.25.3 before their seventh day | process, dependency | v1 | 0.4.0 | 2026-12-14 |  |

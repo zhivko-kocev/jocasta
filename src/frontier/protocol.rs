@@ -152,7 +152,7 @@ pub fn js_number_text(x: f64) -> String {
 }
 
 /// [`js_number`] for an optional field (skipped when absent).
-fn js_number_opt<S: Serializer>(value: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
+pub fn js_number_opt<S: Serializer>(value: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
 	match value {
 		Some(value) => js_number(value, serializer),
 		None => serializer.serialize_none(),

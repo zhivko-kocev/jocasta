@@ -56,6 +56,9 @@ pub struct DiagnoseDeps {
 	/// The device file's line (`platform: acme 1.2 (presence, secrets)`, 0748), printed after the fence's; none
 	/// prints nothing.
 	pub platform: Option<String>,
+	/// The context files' line (`context: acme-api about 1,800 tokens a request (AGENTS.md)`, 0771), printed after the
+	/// platform's; none prints nothing.
+	pub context: Option<String>,
 }
 
 /// What `recent_log` read: the text and the files it came from.
@@ -204,6 +207,9 @@ pub async fn run_diagnose(deps: &DiagnoseDeps, print: &(dyn Fn(&str) + Send + Sy
 		print(line);
 	}
 	if let Some(line) = &deps.platform {
+		print(line);
+	}
+	if let Some(line) = &deps.context {
 		print(line);
 	}
 	if let Some(line) = phone_line(&read_ntfy(), &deps.data_dir) {

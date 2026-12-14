@@ -62,7 +62,6 @@ Never cut: validation at trust boundaries, error handling that prevents data los
 ## Running tests
 
 <important if="you are running or writing tests">
-- Save test output to a file and read it there.
 - Don't re-run tests just to see their output again or to double-check a pass.
 - A new test must fail without your change; check that it does.
 - No tests that only check that code didn't change.

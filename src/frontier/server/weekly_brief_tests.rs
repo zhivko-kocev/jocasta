@@ -29,6 +29,7 @@ fn input() -> WeeklyInput {
 		hosts: HostsWeek { contacted: 5, new: 2 },
 		friction: None,
 		spend_by_role: RoleSpend::default(),
+		advice: Vec::new(),
 		three: Vec::new(),
 		craft: crate::frontier::server::weekly_craft::Craft::default(),
 		sketches: (0, 0, 0.0),
@@ -64,6 +65,7 @@ fn the_brief_has_the_planned_sections_each_with_a_row_even_when_empty() {
 		headings,
 		[
 			"Production and cost",
+			"Where the spend went",
 			"The week in the journal",
 			"What each check cost",
 			"Stuck and over budget",
@@ -74,15 +76,16 @@ fn the_brief_has_the_planned_sections_each_with_a_row_even_when_empty() {
 		]
 	);
 	assert_eq!(rows(&brief, 0)[1], ("acme-api cost".to_owned(), "$12.50".to_owned()));
-	assert_eq!(rows(&brief, 1)[1], ("Gate fail rate".to_owned(), "1 of 4 (25%)".to_owned()));
-	assert_eq!(rows(&brief, 2), [("Checks".to_owned(), "no cost recorded yet".to_owned())]);
-	assert_eq!(rows(&brief, 3)[0].0, "No thread was stuck or over budget.");
-	assert_eq!(rows(&brief, 4)[0].0, "No worktree is left on disk.");
-	assert_eq!(rows(&brief, 5)[0].0, "Scorecard, acme-api: clippy: 3");
-	assert_eq!(rows(&brief, 5)[0].1, "/data/scorecard/2026-W47.txt");
-	assert_eq!(rows(&brief, 5)[1].0, "Drift review, acme-api: no drift found");
-	assert_eq!(rows(&brief, 6)[0].0, "No thread landed or went this week.");
-	assert_eq!(rows(&brief, 7)[3], ("Your calls".to_owned(), "0 of 0 sizes, 0 of 0 first-pass".to_owned()));
+	assert_eq!(rows(&brief, 1)[0].0, "Nothing took 10% of the week's spend or more.");
+	assert_eq!(rows(&brief, 2)[1], ("Gate fail rate".to_owned(), "1 of 4 (25%)".to_owned()));
+	assert_eq!(rows(&brief, 3), [("Checks".to_owned(), "no cost recorded yet".to_owned())]);
+	assert_eq!(rows(&brief, 4)[0].0, "No thread was stuck or over budget.");
+	assert_eq!(rows(&brief, 5)[0].0, "No worktree is left on disk.");
+	assert_eq!(rows(&brief, 6)[0].0, "Scorecard, acme-api: clippy: 3");
+	assert_eq!(rows(&brief, 6)[0].1, "/data/scorecard/2026-W47.txt");
+	assert_eq!(rows(&brief, 6)[1].0, "Drift review, acme-api: no drift found");
+	assert_eq!(rows(&brief, 7)[0].0, "No thread landed or went this week.");
+	assert_eq!(rows(&brief, 8)[3], ("Your calls".to_owned(), "0 of 0 sizes, 0 of 0 first-pass".to_owned()));
 }
 
 #[test]
@@ -192,13 +195,13 @@ fn a_project_week_has_the_lines_the_cost_of_threads_open_in_the_window_and_what_
 #[test]
 fn the_journal_section_ends_with_the_hosts_and_the_latest_friction_shares_when_there_are_any() {
 	let without = build(&input());
-	let labels = |brief: &Brief| rows(brief, 1).into_iter().map(|(label, _)| label).collect::<Vec<_>>();
+	let labels = |brief: &Brief| rows(brief, 2).into_iter().map(|(label, _)| label).collect::<Vec<_>>();
 	assert_eq!(labels(&without).last().map(String::as_str), Some("Hosts contacted"));
-	assert_eq!(rows(&without, 1).last().unwrap().1, "5 (2 new)");
+	assert_eq!(rows(&without, 2).last().unwrap().1, "5 (2 new)");
 	let mut with = input();
 	with.friction = Some(Friction { search_or_read: (59.2, 5097), env_setup: (9.5, 5097), failed: (3.7, 51614) });
 	let brief = build(&with);
-	let found = rows(&brief, 1);
+	let found = rows(&brief, 2);
 	let tail: Vec<(&str, &str)> =
 		found[found.len() - 3..].iter().map(|(label, value)| (label.as_str(), value.as_str())).collect();
 	assert_eq!(

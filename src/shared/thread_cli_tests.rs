@@ -176,6 +176,34 @@ fn a_start_from_a_unit_takes_from_and_each_set_and_units_lists_a_projects_0755()
 	}
 }
 
+#[test]
+fn thread_new_takes_budget_and_after_as_thread_start_does_0767() {
+	assert_eq!(
+		request(CliWord::Thread, &["new", "acme", "Fix it", "--budget", "20", "--after", "t-1", "--after", "t-2"]),
+		expected(
+			"thread new",
+			json!({ "project": "acme", "brief": "Fix it", "budget": 20.0, "after": ["t-1", "t-2"] }),
+			false
+		)
+	);
+	for list in [
+		&["new", "acme", "Fix it", "--budget", "abc"][..],
+		&["new", "acme", "Fix it", "--budget", "0"],
+		&["new", "acme", "Fix it", "--budget", "inf"],
+		&["new", "acme", "Fix it", "--budget", "5", "--budget", "6"],
+		&["new", "acme", "Fix it", "--budget"],
+		&["new", "acme", "Fix it", "--after"],
+	] {
+		match cli_request(CliWord::Thread, &words(list)) {
+			Err(Error::User { message, exit_code }) => {
+				assert_eq!(i32::from(exit_code), EXIT.usage, "{list:?}");
+				assert_eq!(message, THREAD_USAGE, "{list:?}");
+			}
+			other => panic!("no usage error for {list:?}: {other:?}"),
+		}
+	}
+}
+
 /// What a fake service read: the hello and each `cli` line, as sent.
 type Calls = Arc<Mutex<Vec<Value>>>;
 

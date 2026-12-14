@@ -753,6 +753,8 @@ async fn status_json_gives_the_counts_todays_spend_and_every_open_thread_0700() 
 	assert_eq!(status["version"], env!("CARGO_PKG_VERSION"));
 	assert_eq!(status["blocked"], 1);
 	assert!(status["needsYou"].is_u64() && status["underway"].is_u64() && status["spendToday"].is_number());
+	// No `budget.dayUsd` and no `omp usage` answer yet (0773).
+	assert_eq!((&status["budgetDay"], &status["quota"]), (&Value::Null, &json!([])));
 	assert_eq!(status["threads"].as_array().unwrap().len(), 1);
 	let row = &status["threads"][0];
 	assert_eq!(

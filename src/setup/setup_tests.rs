@@ -169,6 +169,10 @@ impl Harness {
 		self.paths.omp_agent_dir.join("skills").join("mise").join("SKILL.md")
 	}
 
+	fn dependency_rule(&self) -> PathBuf {
+		self.paths.omp_agent_dir.join("rules").join("jocasta-new-dependency.md")
+	}
+
 	fn mise_file(&self) -> PathBuf {
 		self.paths.mise_config_dir.join("conf.d").join("jocasta.toml")
 	}
@@ -340,6 +344,7 @@ async fn y_writes_every_file_marks_each_migration_and_a_second_run_has_nothing_t
 	assert_eq!(read(&h.lsp()), asset_text("omp/lsp.json"));
 	assert_eq!(read(&h.watchdog()), asset_text("omp/WATCHDOG.md"));
 	assert_eq!(read(&h.mise_skill()), asset_text("omp/skills/mise/SKILL.md"));
+	assert_eq!(read(&h.dependency_rule()), asset_text("omp/rules/jocasta-new-dependency.md"));
 	assert_eq!(read(&h.secrets()), asset_text("omp/secrets.yml"));
 	// Nothing was replaced: no backups.
 	assert_eq!(h.backups(), None);
@@ -723,6 +728,11 @@ fn the_shipped_config_yml_carries_the_decided_values_that_his_own_file_held_wher
 	assert_eq!(config["modelRoles"]["commit"], "ollama/qwen3:4b, anthropic/claude-haiku-5-5:low");
 	// Polish and To English the same way (0711).
 	assert_eq!(config["modelRoles"]["polish"], "ollama/qwen3:4b, anthropic/claude-haiku-5-5:low");
+	// Unattended threads at a usage limit: switch accounts or fall back first, never wait on a question; Anthropic's
+	// low-priority lane at the 5-hour limit (0768).
+	assert_eq!(config["retry"]["usageAwareFallback"], json!(true));
+	assert_eq!(config["retry"]["usageReservePolicy"], "auto");
+	assert_eq!(config["providers"]["anthropic"], json!({"slowMode": "auto"}));
 }
 
 #[tokio::test]

@@ -176,6 +176,8 @@ fn the_words_of_0741_route_with_their_arguments_and_bad_usage_is_clap_s_exit_2()
 	use crate::shared::words_cli::{LessonWords, LogWords, WordCall};
 	let s = |text: &str| text.to_owned();
 	assert_eq!(go(&["today"]), Route::Word(WordCall::Today));
+	assert_eq!(go(&["usage"]), Route::Word(WordCall::Usage { days: 7 }));
+	assert_eq!(go(&["usage", "--days", "30"]), Route::Word(WordCall::Usage { days: 30 }));
 	assert_eq!(go(&["ps"]), Route::Word(WordCall::Ps));
 	assert_eq!(go(&["top"]), Route::Board { window: false });
 	assert_eq!(go(&["log"]), Route::Log(LogWords::default()));
@@ -241,13 +243,17 @@ fn the_words_of_0741_route_with_their_arguments_and_bad_usage_is_clap_s_exit_2()
 		&["review", "big-picture"],
 		&["lesson", "acme", "--title", "t", "--when", "w"],
 		&["log", "--kind"],
+		&["usage", "--days", "0"],
+		&["usage", "--days", "367"],
+		&["usage", "--days", "x"],
 	] {
 		let error = refused(args);
 		assert!(error.use_stderr(), "{args:?}");
 		assert_eq!(error.exit_code(), 2, "{args:?}");
 	}
 	let text = help();
-	for word in ["today", "ps", "top", "log", "why", "note", "remind", "inbox", "worklog", "review", "lesson"] {
+	for word in ["today", "usage", "ps", "top", "log", "why", "note", "remind", "inbox", "worklog", "review", "lesson"]
+	{
 		assert!(text.contains(&format!("\n  {word} ")), "{word} missing from {text}");
 	}
 }

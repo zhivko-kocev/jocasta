@@ -13,6 +13,7 @@ use serde_json::Value;
 use crate::frontier::brief::layout::lay_out;
 use crate::frontier::brief::model::{Brief, Fact, ListRow, Section};
 use crate::frontier::brief::store;
+use crate::frontier::server::advice;
 use crate::frontier::server::boss::boss_home;
 use crate::frontier::server::day_briefs::weekly_id_of;
 use crate::frontier::server::production::{WeeklyNumbers, production_lines, weekly_numbers};
@@ -130,6 +131,8 @@ pub struct WeeklyInput {
 	pub friction: Option<Friction>,
 	/// The week's spend by role (0750).
 	pub spend_by_role: RoleSpend,
+	/// Where the week's spend went (0770): a row per part at 10% or more.
+	pub advice: Vec<ListRow>,
 	/// The week's landed and removed threads, the picked ones first (0760).
 	pub three: Vec<ListRow>,
 	/// His part of the week (0760).
@@ -188,6 +191,10 @@ pub fn build(input: &WeeklyInput) -> Brief {
 	}
 	let sections = vec![
 		Section::Facts { heading: Some("Production and cost".to_owned()), rows: production },
+		Section::List {
+			heading: Some("Where the spend went".to_owned()),
+			rows: none(input.advice.clone(), "Nothing took 10% of the week's spend or more."),
+		},
 		Section::Facts { heading: Some("The week in the journal".to_owned()), rows: journal },
 		Section::Facts { heading: Some("What each check cost".to_owned()), rows: costs },
 		Section::List {
@@ -235,6 +242,7 @@ pub fn trouble_rows<S: AsRef<str>>(
 		};
 		let text = |key: &str| value.get(key).and_then(Value::as_str).unwrap_or_default();
 		let what = match text("kind") {
+			"stuck" if value.get("limit").is_some() => "stuck: the provider's rate limit ended its turn 3×".to_owned(),
 			"stuck" => format!("stuck: {} failed 3×", text("gate")),
 			"over_budget" => {
 				let number = |key: &str| value.get(key).and_then(Value::as_f64).unwrap_or_default();
@@ -379,6 +387,11 @@ pub(crate) async fn refresh(c: &Arc<ServiceContext>, monday: &str) -> Result<()>
 	let sessions_dir = c.sessions.lock().await.dir.clone();
 	let mains: Vec<(String, PathBuf)> = c.places.listed().into_iter().map(|p| (p.name, p.main_path)).collect();
 	let spend_by_role = spend_by_role(&sessions_dir, now, &boss_home(), &mains).await;
+	let (week_spend, context) = advice::window_spend(c, 7, now).await;
+	let advice: Vec<ListRow> = advice::advice(&week_spend, &context)
+		.into_iter()
+		.map(|row| ListRow { text: row.text, url: None, note: None })
+		.collect();
 	let mut projects = Vec::new();
 	let mut all_records: Vec<(String, String, Vec<TaskRecord>)> = Vec::new();
 	let mut names: HashMap<String, (String, String)> = HashMap::new();
@@ -420,6 +433,7 @@ pub(crate) async fn refresh(c: &Arc<ServiceContext>, monday: &str) -> Result<()>
 		hosts: hosts_week(&egress_lines(&all_records), from, to, &Allowlist::load()),
 		friction: latest_friction(&data_dir().join("friction")),
 		spend_by_role,
+		advice,
 		three: three_rows(&candidates(&all_records, from, to), &Picks::load(&iso_week)),
 		craft: craft(journal.lines(), from, to),
 		sketches: sketch_week(all_records.iter().flat_map(|(_, _, records)| records), from, to),

@@ -6,6 +6,18 @@
   "blocked": 1,
   "underway": 1,
   "spendToday": 4.5,
+  "budgetDay": 40,
+  "quota": [
+    {
+      "window": "5h",
+      "used": 0.42,
+      "resetsAt": "2026-12-14T15:00:00Z"
+    },
+    {
+      "window": "7d",
+      "used": 0.18
+    }
+  ],
   "threads": [
     {
       "project": "acme",

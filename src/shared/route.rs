@@ -10,7 +10,7 @@ use crate::shared::words_cli::{LessonWords, LogWords, WordCall};
 /// surface, `setup [--refresh <file> | --yes]`, `uninstall`, `diagnose`, `status --json`, `project …`, `thread …`,
 /// `worktree leftover|remove <path>`, `view <brief-id>`, `brief open <spec.json | ->`, `brief export <id> [--out <file>]`,
 /// `board` (and `top`), `today`, `ps`, `log`, `why`, `note`, `remind`, `inbox done`, `worklog`, `review big-picture`,
-/// `lesson`, `try [graduate]` (0756), `--version`;
+/// `lesson`, `try [graduate]` (0756), `usage [--days <n>]` (0770), `--version`;
 /// and, not listed in the help, `push-hook <remote> <address>`, the `pre-push` hook git runs in every Jocasta pane
 /// (0613), and `fence-bridge --socket <path> --port <n> -- <command…>`, which runs inside a fenced pane's sandbox
 /// (0730). `--help` and a word that is no command are not routes: [`route`] returns clap's error for them. The shell is
@@ -156,6 +156,13 @@ enum Word {
 	},
 	/// Today as the dock shows it, as text: what needs you, what's underway, the inbox and the calendar
 	Today,
+	/// Where the spend of the last days went, the parts at 10% or more with what to change, and the context files'
+	/// weight
+	Usage {
+		/// The days to look back, 1 to 366
+		#[arg(long, default_value_t = 7, value_parser = clap::value_parser!(u32).range(1..=366))]
+		days: u32,
+	},
 	/// The threads and the waiting starts, one line each (as `thread list`)
 	Ps,
 	/// The board (as `jocasta board`)
@@ -332,6 +339,7 @@ impl From<Word> for Route {
 			Word::Ps => Self::Word(WordCall::Ps),
 			Word::Log { follow, thread, kind } => Self::Log(LogWords { follow, thread, kind }),
 			Word::Why { thread } => Self::Word(WordCall::Why { thread }),
+			Word::Usage { days } => Self::Word(WordCall::Usage { days }),
 			Word::Note { project, text } => Self::Word(WordCall::Note { project, text }),
 			Word::Remind { text, at, project } => Self::Word(WordCall::Remind { text, at, project }),
 			Word::Inbox { word: InboxWord::Done { id } } => Self::Word(WordCall::InboxDone { id }),

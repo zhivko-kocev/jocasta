@@ -71,6 +71,7 @@ impl Fixture {
 			now: Some(1_792_751_400_000),
 			fence: None,
 			platform: None,
+			context: None,
 		}
 	}
 }

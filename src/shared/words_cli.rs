@@ -41,6 +41,10 @@ pub const BOSS_ONLY: &[(&str, &str)] =
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WordCall {
 	Today,
+	/// Where the spend went (0770), over the last `days` days.
+	Usage {
+		days: u32,
+	},
 	Ps,
 	Why {
 		thread: String,
@@ -98,6 +102,11 @@ impl WordCall {
 	pub fn request(&self) -> CliRequest {
 		let (command, args, asks) = match self {
 			Self::Today => ("today", Map::new(), false),
+			Self::Usage { days } => {
+				let mut args = Map::new();
+				args.insert("days".to_owned(), json!(days));
+				("usage", args, false)
+			}
 			Self::Ps => ("thread list", Map::new(), false),
 			Self::Why { thread } => ("thread why", object(&[("thread", Some(thread))]), false),
 			Self::Note { project, text } => ("note", object(&[("project", Some(project)), ("text", Some(text))]), true),

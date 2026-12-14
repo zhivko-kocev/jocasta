@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use jocasta::frontier::brief::spec;
 use jocasta::frontier::protocol::{
-	Board, BoardRow, ChecksLoad, PrCi, PrFacts, ThreadState, ToastLevel, ToastReason, Versioned,
+	Board, BoardRow, ChecksLoad, PrCi, PrFacts, QuotaSpan, QuotaWindow, ThreadState, ToastLevel, ToastReason, Versioned,
 };
 use jocasta::frontier::server::events::{NotificationLine, Toast};
 use jocasta::frontier::server::status::{StatusDocument, StatusFront, StatusThread};
@@ -79,6 +79,15 @@ fn status() -> String {
 		blocked: 1,
 		underway: 1,
 		spend_today: 4.5,
+		budget_day: Some(40.0),
+		quota: vec![
+			QuotaWindow {
+				window: QuotaSpan::FiveHours,
+				used: 0.42,
+				resets_at: Some("2026-12-14T15:00:00Z".to_owned()),
+			},
+			QuotaWindow { window: QuotaSpan::SevenDays, used: 0.18, resets_at: None },
+		],
 		threads,
 		front: StatusFront { project: Some("acme".to_owned()), thread: Some("Readme line".to_owned()) },
 	};
@@ -205,20 +214,33 @@ fn journal() -> String {
 				"session": session, "offset": 52_377
 			}),
 		),
-		line(AT + 5, "report", thread, json!({ "outcome": "done", "session": session, "offset": 53_010 })),
+		// The provider's rate limit ended a turn; the thread went on once the 5h window reset (0769).
+		line(
+			AT + 5,
+			"limited",
+			thread,
+			json!({ "tries": 1, "resets_at": AT + 3_600_000, "session": session, "offset": 52_377 }),
+		),
 		line(
 			AT + 6,
+			"resumed",
+			thread,
+			json!({ "waited_ms": 3_660_000, "tries": 1, "session": session, "offset": 52_377 }),
+		),
+		line(AT + 7, "report", thread, json!({ "outcome": "done", "session": session, "offset": 53_010 })),
+		line(
+			AT + 8,
 			"review_ready",
 			thread,
 			json!({ "notes": 2, "blocking": 0, "session": session, "offset": 61_442 }),
 		),
 		line(
-			AT + 7,
+			AT + 9,
 			"waited",
 			thread,
 			json!({ "ms": 1_260_000, "for": "review", "session": session, "offset": 61_442 }),
 		),
-		line(AT + 8, "finished", thread, json!({ "mode": "merge", "cost_usd": 1.2, "wall_ms": 900_000 })),
+		line(AT + 10, "finished", thread, json!({ "mode": "merge", "cost_usd": 1.2, "wall_ms": 900_000 })),
 	])
 }
 

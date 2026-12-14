@@ -19,7 +19,8 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::frontier::protocol::{
-	Hud, Leftover, ServerMessage, ThreadState, ToastLevel, ToastPriority, ToastReason, Today, TopThread, Versioned,
+	Hud, Leftover, QuotaWindow, ServerMessage, ThreadState, ToastLevel, ToastPriority, ToastReason, Today, TopThread,
+	Versioned, js_number_opt,
 };
 use crate::frontier::server::boss::boss_home;
 use crate::frontier::server::day::DayThread;
@@ -33,6 +34,7 @@ use crate::frontier::server::wording::{Overlap, money, overlap_said, review_said
 use crate::kernel::bridge::PaneAgent;
 use crate::kernel::context::{Link, ServiceContext};
 use crate::kernel::ledger::{ThreadLedger, ledger_line, thread_ledger};
+use crate::kernel::limit_wait::WAITS_TEXT;
 use crate::kernel::pane_launch::thread_budget;
 use crate::kernel::surface::{AgentState, PaneMetadata, STOP_PING_MS, SurfaceResult, Tokens, WorkspaceInfo};
 use crate::kernel::thread::{Thread, ThreadRef, subject, thread_state};
@@ -40,10 +42,10 @@ use crate::kernel::worktrees::{find_leftovers, git_out};
 use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
 use crate::shared::projects::{Project, list_projects};
-use crate::shared::settings::read_project_budgets_usd;
+use crate::shared::settings::{read_day_budget_usd, read_project_budgets_usd};
 
 /// `jocasta status --json`'s document (0700, 0739), sent under its `schema`: `{running, version, needsYou, blocked,
-/// underway, spendToday, threads, front}`.
+/// underway, spendToday, budgetDay, quota, threads, front}`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct StatusDocument<'a> {
@@ -56,6 +58,12 @@ pub struct StatusDocument<'a> {
 	pub underway: usize,
 	/// Today's spend as last counted, 0 until today's sessions were read.
 	pub spend_today: f64,
+	/// `budget.dayUsd`, null when unset (0773).
+	#[serde(serialize_with = "js_number_opt")]
+	pub budget_day: Option<f64>,
+	/// The subscription windows as the HUD last read them, 5h then 7d, each the most used across his accounts; empty
+	/// before `omp usage` answered (0773).
+	pub quota: Vec<QuotaWindow>,
 	pub threads: Vec<StatusThread>,
 	pub front: StatusFront,
 }
@@ -359,6 +367,11 @@ impl StatusViews {
 		self.ledger_waiting(thread, true).await.map(|ledger| ledger.spend)
 	}
 
+	/// `jocasta usage --days <days>` (0770): where the last `days` days' spend went and what to change.
+	pub async fn usage_text(&self, days: u32) -> String {
+		crate::frontier::server::advice::usage_report(&self.link.ctx(), days).await
+	}
+
 	/// A thread's spend past $50 (0541, PRM-11): omp warned in its pane, and the boss hears it once. A thread found in
 	/// herdr already past it was warned before this run.
 	pub async fn spend_passed(&self) {
@@ -657,6 +670,8 @@ impl StatusViews {
 			blocked: threads.iter().filter(|thread| thread.state == ThreadState::Blocked).count(),
 			underway: today.underway.len(),
 			spend_today: self.st().last_spend.unwrap_or(0.0),
+			budget_day: read_day_budget_usd(),
+			quota: c.day.quota(),
 			threads,
 			front,
 		};
@@ -831,7 +846,7 @@ impl StatusViews {
 			diff: facts.diff,
 			check: facts.check,
 			last_write_ms: facts.last_write_ms,
-			halted: t.stuck.clone(),
+			halted: t.stuck.clone().or_else(|| t.limited.map(|_| WAITS_TEXT.to_owned())),
 			progress: progress_of(agent.as_ref()),
 			budget: t.task.as_ref().and_then(thread_budget),
 			exposed: t

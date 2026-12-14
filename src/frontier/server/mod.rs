@@ -1,3 +1,4 @@
+pub mod advice;
 pub mod ask_question;
 pub mod asker;
 pub mod attention;
@@ -12,6 +13,7 @@ pub mod ci_watch;
 pub mod cleanroom;
 pub mod close;
 pub mod closing;
+pub mod context_weight;
 pub mod day;
 pub mod day_briefs;
 pub mod decisions;

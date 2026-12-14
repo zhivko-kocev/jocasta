@@ -15,6 +15,7 @@ use crate::kernel::checks::CheckSpec;
 use crate::kernel::context::Shared;
 use crate::kernel::contract::ContractState;
 use crate::kernel::journal::WaitedFor;
+use crate::kernel::limit_wait::Limited;
 use crate::kernel::proctree::{OmpProcesses, ProcessId};
 use crate::kernel::surface::AgentState;
 use crate::shared::errors::{Error, Result};
@@ -176,6 +177,9 @@ pub struct Thread {
 	/// Why it is stopped until he answers (0677, 0686): `stuck: <gate> failed 3×` or `over budget: $<spent> of
 	/// $<budget>`; the row shows it. Cleared by his `thread_send`, a raised budget or a new task.
 	pub stuck: Option<String>,
+	/// It waits for quota (0769): the provider's rate limit ended its last turn. Cleared by any other turn end, his
+	/// `thread_send`, and wherever `stuck` is cleared.
+	pub limited: Option<Limited>,
 	/// The over-budget question is open (0686): it is asked once.
 	pub budget_asked: bool,
 	/// The over-time question is open (0750): it is asked once.
@@ -257,6 +261,7 @@ impl Thread {
 			task: None,
 			report_asked: false,
 			stuck: None,
+			limited: None,
 			budget_asked: false,
 			wall_asked: false,
 			wall_more_minutes: 0.0,
@@ -427,6 +432,9 @@ pub fn phase(t: &Thread) -> &'static str {
 	}
 	if t.stuck.is_some() {
 		return "stuck";
+	}
+	if t.limited.is_some() {
+		return "waits for quota";
 	}
 	match t.phase {
 		Phase::Review => return "review",

@@ -137,7 +137,7 @@ fn each_follow_up_arm_differs_from_a6_in_its_one_part_only() {
 		),
 		body(&plain)
 	);
-	assert!(wrapped.contains("<important if=\"you are running or writing tests\">\n- Save test output"));
+	assert!(wrapped.contains("<important if=\"you are running or writing tests\">\n- Don't re-run tests"));
 }
 
 #[test]

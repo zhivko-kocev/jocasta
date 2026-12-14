@@ -171,6 +171,11 @@ fn rule_of(key: &str) -> Option<KeyRule> {
 			"no wall-time limit on a thread",
 			false,
 		),
+		"threads.resumeAfterLimit" => rule(
+			"threads.resumeAfterLimit must be true or false",
+			"a thread the rate limit stopped goes on once its quota has reset",
+			false,
+		),
 		"budget" => rule("budget must be a mapping", "no day or project budget", true),
 		"budget.dayUsd" => rule(
 			"budget.dayUsd must be a number of dollars above 0 (leave it out for no day budget)",
@@ -501,6 +506,8 @@ fn check_threads(value: &Value, faults: &mut Vec<Fault>) {
 			"quotaHoldAt" => {}
 			"maxWallMinutes" if !is_minutes(value) => faults.push(fault(&["threads"], name, false)),
 			"maxWallMinutes" => {}
+			"resumeAfterLimit" if !value.is_boolean() => faults.push(fault(&["threads"], name, false)),
+			"resumeAfterLimit" => {}
 			_ => faults.push(fault(&["threads"], name, true)),
 		}
 	}
@@ -795,6 +802,16 @@ pub fn read_quota_hold_at() -> f64 {
 		return DEFAULT;
 	}
 	settings.get("threads").and_then(|threads| threads.get("quotaHoldAt")).and_then(Value::as_f64).unwrap_or(DEFAULT)
+}
+
+/// `threads.resumeAfterLimit` (0769): whether a thread whose turn the provider's rate limit ended goes on once its quota
+/// has reset; true when unset or bad.
+pub fn read_resume_after_limit() -> bool {
+	let Ok(settings) = read_settings() else { return true };
+	if check_settings(&settings, "threads.resumeAfterLimit").is_err() {
+		return true;
+	}
+	settings.get("threads").and_then(|threads| threads.get("resumeAfterLimit")).and_then(Value::as_bool).unwrap_or(true)
 }
 
 /// `threads.maxMemoryGb` (0730): the memory a thread's scope may use, in gigabytes; none when unset or bad.

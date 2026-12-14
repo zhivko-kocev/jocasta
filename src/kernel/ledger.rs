@@ -615,16 +615,22 @@ pub fn waste_of(record: &SessionRecord) -> Waste {
 			failing.insert(&call.tool, 0);
 		}
 	}
-	waste.cache_miss_idle_minutes = cache_miss_idle_minutes(&record.requests);
-	waste.cache_misses = waste.cache_miss_idle_minutes.len();
+	let misses = cache_miss_gaps(&record.requests);
+	waste.cache_miss_idle_minutes = misses.iter().map(|(_, idle)| (*idle as f64 / 60_000.0).round() as u64).collect();
+	waste.cache_misses = misses.len();
 	waste.compactions = record.compactions.len();
 	waste
 }
 
-/// The idle minutes before each request that wrote a large cache after more than 5 minutes without a request on the
-/// same provider and model.
-fn cache_miss_idle_minutes(requests: &[RequestRow]) -> Vec<u64> {
-	let mut minutes = Vec::new();
+/// The requests of `record` that wrote a large cache after more than 5 minutes without a request on the same provider
+/// and model: the cold-cache wakes (`waste_of`'s cache misses; 0770).
+pub fn cache_misses(record: &SessionRecord) -> Vec<&RequestRow> {
+	cache_miss_gaps(&record.requests).into_iter().map(|(row, _)| row).collect()
+}
+
+/// [`cache_misses`] with the idle milliseconds before each.
+fn cache_miss_gaps(requests: &[RequestRow]) -> Vec<(&RequestRow, i64)> {
+	let mut misses = Vec::new();
 	let mut previous: HashMap<String, i64> = HashMap::new();
 	for row in requests {
 		let model = format!("{}/{}", row.provider.as_deref().unwrap_or(""), row.model);
@@ -633,11 +639,11 @@ fn cache_miss_idle_minutes(requests: &[RequestRow]) -> Vec<u64> {
 			&& at - before > CACHE_MISS_IDLE_MS
 			&& row.cache_write >= CACHE_MISS_WRITE_TOKENS
 		{
-			minutes.push(((at - before) as f64 / 60_000.0).round() as u64);
+			misses.push((row, at - before));
 		}
 		previous.insert(model, at);
 	}
-	minutes
+	misses
 }
 
 /// The agent's own requests (side requests left out).

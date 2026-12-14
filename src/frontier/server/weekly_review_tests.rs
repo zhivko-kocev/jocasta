@@ -259,12 +259,12 @@ async fn big_picture_review_starts_omp_headless_and_read_only_on_trunk_s_past_we
 	// The run's cost cap (0608), before print mode starts.
 	let at = argv.iter().position(|arg| arg == "--max-cost").unwrap();
 	assert_eq!(argv[at..at + 3], ["--max-cost", "25", "-p"]);
-	// omp's async jobs off, or print mode exits before the reviewer subagent answers; no advisor (0619).
+	// No advisor (0619); omp's print mode waits for the reviewer subagent by itself (`async.printWake`, 0766).
 	let headless = shipped_config_dir(None).join("headless.yml").to_string_lossy().into_owned();
 	let at = argv.iter().position(|arg| *arg == headless).unwrap();
 	assert_eq!(argv[at - 1], "--config");
 	let text = fs::read_to_string(&headless).unwrap();
-	assert!(text.contains("async:") && text.contains("advisor:"), "{text}");
+	assert!(!text.contains("async:") && text.contains("advisor:"), "{text}");
 	let prompt = prompt_of(&argv);
 	for part in [
 		"read-only",

@@ -52,13 +52,13 @@ use crate::kernel::allow::Confirm;
 use crate::kernel::bridge::{Bridge, BridgeService, PaneAgent, PaneEvent, Resolved, Role};
 use crate::kernel::checks::CheckRunner;
 use crate::kernel::context::{Link, ServiceContext};
-use crate::kernel::cost_cap;
 use crate::kernel::process::AbortSignal;
 use crate::kernel::push_gate::PushGate;
 use crate::kernel::push_hook::{PushAnswer, PushRequest};
 use crate::kernel::surface::{AgentState, StopWatch, Surface, SurfaceSnapshot, pane_text};
 use crate::kernel::tool_specs::{ToolSpec, bad_arguments, tools_for};
 use crate::kernel::tools::{Caller, ToolReply, Tools};
+use crate::kernel::{cost_cap, limit_wait};
 use crate::shared::day::{day_start, midnight_of};
 use crate::shared::errors::{Error, Result};
 use crate::shared::fsx::same_token;
@@ -847,10 +847,14 @@ impl JocastaService {
 				};
 				c.omps.host_reports(&who.pane_id, Some(state));
 				if matches!(event, PaneEvent::AgentEnd { .. }) {
-					// A thread at its cost cap is stopped and asked about after the turn that reached it (0686).
+					// A thread at its cost cap is stopped and asked about after the turn that reached it (0686); one whose
+					// turn the provider's rate limit ended waits for quota (0769).
 					let (c, pane_id) = (self.ctx.clone(), who.pane_id.clone());
 					tokio::spawn(async move {
 						if let Err(error) = cost_cap::after_turn(&c, &pane_id).await {
+							c.warn(error);
+						}
+						if let Err(error) = limit_wait::after_turn(&c, &pane_id).await {
 							c.warn(error);
 						}
 					});

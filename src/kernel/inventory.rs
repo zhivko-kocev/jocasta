@@ -32,9 +32,9 @@ use crate::shared::platform::PLATFORM_FILE;
 /// The approved state's file name in the data folder.
 pub const INVENTORY_FILE: &str = "inventory.json";
 
-/// The folders of omp's agent folder whose files omp loads: extensions, skills, agents, slash commands, and the hooks and
-/// tools omp runs.
-const USER_DIRS: [&str; 6] = ["extensions", "skills", "agents", "commands", "hooks", "tools"];
+/// The folders of omp's agent folder whose files omp loads: extensions, skills, agents, slash commands, the hooks and
+/// tools omp runs, and stream rules (0772).
+const USER_DIRS: [&str; 7] = ["extensions", "skills", "agents", "commands", "hooks", "tools", "rules"];
 /// The single files of omp's agent folder it loads as settings or servers.
 const USER_FILES: [&str; 5] = ["mcp.json", ".mcp.json", "config.yml", "config.yaml", "settings.json"];
 /// A project's own folder for omp, and the one file beside it.

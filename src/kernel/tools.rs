@@ -724,6 +724,13 @@ impl Tools {
 			"worktree remove" => self.remove_leftover(&args.text("path")?, Door::Cli).await,
 			// The words of 0741: the reads at once, the changes after his Allow (`words.rs`).
 			"today" => c.day.today_text(),
+			// Where the spend went (0770): 1 to 366 days, 7 when left out.
+			"usage" => {
+				let days =
+					args.values.get("days").map_or(Some(7), Value::as_u64).filter(|days| (1..=366).contains(days));
+				let days = days.ok_or_else(|| Error::user("usage: days is a whole number from 1 to 366."))?;
+				Ok(c.status.usage_text(days as u32).await)
+			}
 			"thread why" => thread_why(c, &args.text("thread")?),
 			"note" => self.note_word(&args).await,
 			"remind" => self.remind_word(&args).await,

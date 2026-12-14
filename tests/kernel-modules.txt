@@ -42,3 +42,4 @@ src/kernel/why.rs
 src/kernel/contract.rs
 src/kernel/broker.rs
 src/kernel/wheel.rs
+src/kernel/limit_wait.rs

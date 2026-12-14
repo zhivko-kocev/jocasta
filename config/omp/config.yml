@@ -136,6 +136,11 @@ retry:
       - "@smol"
     speech: []
     dictation: []
+  # Before a hard usage limit, move to another account of the same provider, then to the fallback chain above; inside
+  # omp's reserve (its default 10% left) with no account left, go on without asking, since a thread runs unattended
+  # (0768).
+  usageAwareFallback: true
+  usageReservePolicy: auto
 # No file passages sent to the `judge` role.
 find:
   enabled: "off"
@@ -154,6 +159,9 @@ secrets:
   enabled: true
 providers:
   cacheWarming: streaming
+  # At the 5-hour limit, take Anthropic's low-priority lane when it offers one instead of stopping (0768).
+  anthropic:
+    slowMode: auto
   # ChatGPT logins stay out of OpenAI's Daybreak program, whose sessions OpenAI may train on (0593).
   openai-codex:
     daybreak: false

@@ -19,11 +19,11 @@ use crate::frontier::server::day_briefs;
 use crate::frontier::server::task_file::find_task;
 use crate::frontier::server::{closing, sketches};
 use crate::kernel::context::{Finishing, Link, ServiceContext, Shared};
-use crate::kernel::cost_cap;
 use crate::kernel::pane_launch::{OmpBackoff, Respawn};
 use crate::kernel::surface::{AgentState, PaneInfo, SurfaceSnapshot};
 use crate::kernel::thread::{Phase, ReviewResult, Thread, ThreadPlan, ThreadRef, ThreadReview, is_idle};
 use crate::kernel::worktrees::git_out;
+use crate::kernel::{cost_cap, limit_wait};
 use crate::shared::clock::now_ms;
 use crate::shared::errors::{Error, Result};
 use crate::shared::pathkey::same_dir;
@@ -294,8 +294,10 @@ impl Inner {
 			self.step("hand commits", c.lifecycle.hand_commits(by_id)).await;
 			self.step("spend", async {
 				c.status.spend_passed().await;
-				// A working thread at its wall time stops as at its turn's end (0750).
+				// A working thread at its wall time stops as at its turn's end (0750); a thread the rate limit stopped
+				// goes on once its quota has reset (0769).
 				cost_cap::wall_tick(c);
+				limit_wait::tick(c, c.day.now_ms());
 				Ok::<_, Error>(())
 			})
 			.await;
