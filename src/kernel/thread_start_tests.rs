@@ -417,9 +417,18 @@ async fn a_sketch_past_its_days_loses_its_workspace_worktree_and_branch_once_075
 	fs::write(path.join("scratch.txt"), "uncommitted").unwrap();
 	crate::frontier::server::sketches::remove_old(&w.t.ctx).await.unwrap();
 	assert!(path.exists(), "not yet: it is new");
-	let mut record = record_of(&w, &pane.pane_id);
-	record.created_at -= 8 * 86_400_000;
-	crate::frontier::server::task_file::save_task(&record).unwrap();
+	// Eight days old, in memory and on disk under the writers' lock: a state change's task write that took its
+	// snapshot before would otherwise write the day-old record back.
+	{
+		let _writing = w.t.ctx.status.task_writing();
+		let thread = w.t.ctx.threads.get(&pane.pane_id).expect("a thread");
+		let record = thread.with(|t| {
+			let task = t.task.as_mut().expect("its task");
+			task.created_at -= 8 * 86_400_000;
+			task.clone()
+		});
+		crate::frontier::server::task_file::save_task(&record).unwrap();
+	}
 	crate::frontier::server::sketches::remove_old(&w.t.ctx).await.unwrap();
 	assert!(!path.exists(), "its worktree is gone, changes and all");
 	assert!(

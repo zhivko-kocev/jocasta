@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The sketch-removal test no longer fails now and then (0756):** it aged a sketch by writing its task file 8 days back while the thread kept the day-old record in memory, so a task write a state change had begun just before put the new date back, the sweep found nothing due and the worktree stayed (seen on macOS CI for v0.4.0 and in local runs, about one in four). The test ages the record in memory and on disk under the writers' lock; the sweep itself was right, since nothing but this test moves a record's date.
+
 ## 0.4.0 (2026-12-14)
 
 - **omp 19.6.1, before its seventh day (0766, his answer; once against 0723):** 0.4.0 is checked with omp 19.6.1. omp 19.4.10 removed `async.enabled`, so `config/headless.yml` no longer sets it; omp's print mode now waits for a background subagent's result by itself (`async.printWake`). The benchmark build stays on 19.4.1.
